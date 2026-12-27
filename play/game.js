@@ -210,7 +210,7 @@ function refreshStart() {
     settings.mode === 'training' ? '开始训练' : settings.mode === 'classic' ? '开始对决' : '开始闯关';
   $('#start-render-hint').textContent =
     settings.render === '3d'
-      ? '3D 舞台（像素角色）：手绘动漫风舞台 + 镜头推拉/抖动 + 墨线特效与切屏；人物与招式用像素版（同一套像素动作、刀光、残影）。GPU 实时渲染，30HX 级显卡可 60fps 以上。'
+      ? '3D 舞台（像素角色）：全景广角手绘动漫舞台 + 镜头抖动/墨线特效与切屏；人物与招式用像素版（同一套像素动作、刀光、残影），人物比像素模式更小、整幅舞台可见。GPU 实时渲染，30HX 级显卡可 60fps 以上。'
       : '像素（默认）：经典 2D 像素画面。也可以切到「3D 舞台（像素角色）」——手绘动漫舞台 + 像素人物，切换后会自动重新载入一次。';
   $('#start-helpbox').hidden = !helpOpen;
   const helpBtn = $('#start-help');

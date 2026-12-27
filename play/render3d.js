@@ -4328,16 +4328,18 @@ void main(){
     // of screen height), dolly out as the gap grows so both always stay framed.
     let dist;
     if (stage.hybrid) {
-      // pixel fighters are magnified (~1.36x) on the overlay; keep the dolly a
-      // touch wider so heads stay clear of the HUD and both sprites stay framed
-      dist = 12.6 + Math.max(0, gap - 2.7) * 0.55;
-      if (anyUlt) dist *= 0.95;
-      if (anyExec) dist *= 0.96;
-      if (fin) dist *= 0.95;
-      if (d.phase === 'awaken') dist *= 0.96;
+      // WIDE stadium shot: far dolly so the painted stage is the star and pixel
+      // fighters are ~24-35% of screen height. No dramatic push-in — only tiny
+      // 2-3% emphasis on ult/execute and a subtle hit punch. Gap only nudges the
+      // dolly for very wide separations.
+      dist = 24.0 + Math.max(0, gap - 10.0) * 0.45;
+      if (anyUlt) dist *= 0.98;
+      if (anyExec) dist *= 0.985;
+      if (fin) dist *= 0.985;
+      if (d.phase === 'awaken') dist *= 0.99;
       if (d.phase === 'ready') dist *= 1.02;
-      dist -= (stage.punch || 0) * 0.26;
-      dist = clamp(dist, 10.8, 22);
+      dist -= (stage.punch || 0) * 0.14;
+      dist = clamp(dist, 21, 34);
     } else {
       dist = 12.6 + Math.max(0, gap - 2.7) * 0.6;
       if (anyUlt) dist *= 0.93;
@@ -4357,7 +4359,8 @@ void main(){
     c.dist += (dist - c.dist) * k;
     c.follow += (follow - c.follow) * k;
     c.time = time;
-    const shake = (stage.shake || 0) * 0.06;
+    // the far hybrid dolly halves screen-space shake, so compensate amplitude
+    const shake = (stage.shake || 0) * (stage.hybrid ? 0.12 : 0.06);
     const shx = Math.sin(time * 91.3) * shake + Math.sin(time * 47.1) * shake * 0.5;
     const shy = Math.cos(time * 77.7) * shake * 0.75;
     const bob = Math.sin(time * 0.42) * 0.028;
@@ -7901,7 +7904,7 @@ void main(){
       this.moonDir = computeMoonDir(this.theme);
       this.time = 0;
       this._t = 0;
-      this.cam = { dist: 13.0, follow: 0, time: 0 };
+      this.cam = { dist: this.hybrid ? 24.0 : 13.0, follow: 0, time: 0 };
       this.lightning = null;
       this.lightningTimer = this.theme.sky.lightning > 0 ? 0.55 + Math.random() * 0.4 : 0;
       this._hazFlash = null;
@@ -7996,7 +7999,7 @@ void main(){
           this._lastVfxError = e;
         }
       }
-      try { this.ui.draw(d); } catch (e) {}
+      try { this.ui.draw(d); } catch (e) { this._lastVfxError = 'ui.draw: ' + e; }
       if (this.hybrid) { try { this._drawPixLayer(d); } catch (e) { this._lastVfxError = e; } }
     }
 
@@ -8121,8 +8124,13 @@ void main(){
       const rt = this.rt;
       const bgTex = this.art && this.art.bg, fgTex = this.art && this.art.fg;
       const followX = this.cam ? (this.cam.follow || 0) : 0;
-      const bgZoom = clamp(12.6 / Math.max(1, cam.dist), 0.93, 1.25);
-      const fgZoom = 1 + (bgZoom - 1) * 1.7;
+      const absF = Math.abs(followX);
+      // WIDE framing: the 16:9 painting fills the screen almost exactly (only a tiny
+      // crop so the parallax pan never exposes an edge); foreground gets extra depth.
+      const bgZoom = clamp(24 / Math.max(1, cam.dist), 1.0, 1.05) + absF * 0.0026;
+      const bgShift = [-followX * 0.0012, 0];
+      const fgZoom = 1.10 + absF * 0.0065;
+      const fgShift = [-followX * 0.0055, 0];
 
       // painted backdrop only — all fighters, weather, hazards and combat FX come
       // from the pixel Stage layer composited on top (see _drawPixLayer).
@@ -8141,7 +8149,7 @@ void main(){
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, bgTex);
         bp.set1i('uBg', 0);
-        bp.set2f('uShift', -followX * 0.0075, 0);
+        bp.set2f('uShift', bgShift[0], bgShift[1]);
         bp.set1f('uZoom', bgZoom);
         bp.set1f('uAspect', W / H);
         bp.set1f('uTime', time);
@@ -8209,7 +8217,7 @@ void main(){
         cp.set1f('uCinema', 0);
         cp.set3f('uCinemaCol', [1, 0.7, 0.2]);
         cp.set1f('uFgZoom', fgZoom);
-        cp.set2f('uFgShift', -followX * 0.019, 0);
+        cp.set2f('uFgShift', fgShift[0], fgShift[1]);
         cp.set1f('uFgAlpha', fgTex ? 1.0 : 0.0);
         cp.set3f('uShadowTint', this.grade.shadow);
         cp.set3f('uHighTint', this.grade.high);
@@ -8262,15 +8270,64 @@ void main(){
       const src = this.ui && this.ui.ctx && this.ui.ctx.canvas;
       const cam = this.camState;
       if (!src || !cam) return;
-      const FLOOR = 341, K = 1.36;
+      // WIDE stadium view: far camera (dist ~24) with a mild overlay magnification
+      // K=1.18 -> 白夜 ~25%, 赤鬼 ~28%, bosses ~30-35% of screen height.
+      const FLOOR = 341, K = 1.18;
       const follow = this.cam ? (this.cam.follow || 0) : 0;
+      // No follow drift: the pixel fighters' midpoint is pinned to the projected
+      // camera-follow point (= screen centre + shake), so fast steps/pushes don't
+      // make the fighters chase the camera; the painted stage barely pans.
+      let midUI = 384 + 38 * follow;
+      if (d && d.units && d.units[0] && d.units[1]) {
+        midUI = (finite(d.units[0].x, 384) + finite(d.units[1].x, 470)) * 0.5;
+      }
       const p0 = projectPoint(cam, [follow, 0, 0]);
       const p1 = projectPoint(cam, [follow + 1, 0, 0]);
       const cx0 = p0[0] * cw, cy0 = (1 - p0[1]) * ch;
       let S = ((p1[0] - p0[0]) * cw) / 38 * K;
-      if (!(S > 0.5) || !isFinite(S)) S = 3;
-      const e = cx0 - (384 + 38 * follow) * S;
+      if (!(S > 0.4) || !isFinite(S)) S = 1.45;
+      const e = cx0 - midUI * S;
       const f = cy0 - FLOOR * S;
+      // Ultimate wind-up veil: the pixel Stage's specialBackdrop only covers its
+      // 768x432 canvas, which is narrower than the wide screen; paint the outer
+      // border to match so the dark cut-in background fills the full frame.
+      let veil = 0, veilRGB = '8,15,43';
+      if (d && d.units) {
+        for (const u of d.units) {
+          if (u.act === 'attack' && attacks[u.attack] && attacks[u.attack].ult) {
+            const atk = attacks[u.attack];
+            const chg = clamp(u.age / Math.max(0.02, atk.wind), 0, 1);
+            const al = chg * clamp(1 - (u.age - atk.wind) * 2.4, 0, 1) * (u.id ? 0.54 : 0.76);
+            if (al > veil) { veil = al; veilRGB = u.id ? '38,0,13' : '8,15,43'; }
+          }
+        }
+      }
+      this._pixDbg = { veil, follow, S, e, f, cx0, cy0, cw, ch };
+      let reduced = false;
+      try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (veil > 0.01 && !reduced) {
+        const ux0 = e, ux1 = e + 768 * S, uy0 = f, uy1 = f + 432 * S;
+        // Did the pixel Stage actually paint its own dark ult backdrop this frame?
+        // (It skips it under prefers-reduced-motion.) If yes, match it only on the
+        // outer border; if not, paint the whole frame ourselves so the cut-in is
+        // always a clean full-screen darkening with no seams.
+        let pixelDark = false;
+        try {
+          const px = this.ui.ctx.getImageData(6, 6, 1, 1).data;
+          pixelDark = px[3] > 22 && px[0] < 120 && px[1] < 120 && px[2] < 150;
+        } catch (e) { pixelDark = true; }
+        const xa = Math.max(0, Math.min(cw, ux0)), xb = Math.max(0, Math.min(cw, ux1));
+        const ya = Math.max(0, Math.min(ch, uy0)), yb = Math.max(0, Math.min(ch, uy1));
+        ctx.fillStyle = 'rgba(' + veilRGB + ',' + veil.toFixed(3) + ')';
+        if (pixelDark) {
+          ctx.fillRect(0, 0, cw, ya);
+          ctx.fillRect(0, yb, cw, ch - yb);
+          ctx.fillRect(0, ya, xa, yb - ya);
+          ctx.fillRect(xb, ya, cw - xb, yb - ya);
+        } else {
+          ctx.fillRect(0, 0, cw, ch);
+        }
+      }
       ctx.setTransform(S, 0, 0, S, e, f);
       ctx.drawImage(src, 0, 0);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
