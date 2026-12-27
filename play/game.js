@@ -24,6 +24,8 @@ const actionFor = {
   KeyJ: 'slash',
   KeyK: 'block',
   KeyL: 'dash',
+  KeyS: 'charge',
+  ArrowDown: 'charge',
   Space: 'ult',
 };
 const announce = (msg = '') => {
@@ -38,7 +40,7 @@ function phaseUI() {
 }
 function onEvent(name, target, source, data) {
   stage.event(name, target, source, data);
-  sound.sfx(name, name === 'over' ? duel.winner : target);
+  sound.sfx(name, name === 'over' ? duel.winner : target, data);
   switch (name) {
     case 'reset':
       announce();
@@ -54,7 +56,7 @@ function onEvent(name, target, source, data) {
       break;
     case 'awaken':
       phaseUI();
-      announce('第二阶段');
+      announce(data?.final ? '终焉' : '第二阶段');
       break;
     case 'finish':
       if (target === 0) saveJourney(journey, duel.level, true);
@@ -83,16 +85,23 @@ function showMenu(end) {
   $('#headline').textContent = end ? (won ? '胜利' : '落败') : '暂停';
   $('#score').innerHTML = '白夜<strong>' + duel.wins[0] + '  -  ' + duel.wins[1] + '</strong>赤鬼';
   const stats = duel.stats;
+  const statsLine =
+    '最高连斩 <span>' +
+    stats.best +
+    '</span>　完美弹反 <span>' +
+    stats.parries +
+    '</span>　反击 <span>' +
+    stats.counters +
+    '</span>　拼刀 <span>' +
+    stats.clashes +
+    '</span>　奥义 <span>' +
+    stats.ults +
+    '</span>';
   $('#tips').innerHTML = end
-    ? '最高连斩 <span>' +
-      stats.best +
-      '</span>　完美弹反 <span>' +
-      stats.parries +
-      '</span>　奥义 <span>' +
-      stats.ults +
-      '</span><br>' +
+    ? statsLine +
+      '<br>' +
       (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。')
-    : '三局两胜，时间耗尽时血量高者获胜<br>按住斩击可连斩，<span>即将受击时格挡可弹反</span><br>重斩可破防，闪避可穿过对手<br>金色剑气蓄满后可释放奥义';
+    : '三局两胜，时间耗尽时血量高者获胜<br>J 五连斩（末段破防）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避（可按 J 接突进斩）· W 二段跳 · 空格奥义<br>金色霸气（破/投）不可硬挡：闪避、弹反或拉开距离';
   $('#go').textContent = end ? '再战一场' : duel.phase === 'ready' ? '开始对战' : '继续对战';
   $('#restart').hidden = end || duel.phase === 'ready';
   if (duel.encounter) {
@@ -105,24 +114,19 @@ function showMenu(end) {
     if (end) {
       $('#headline').textContent = complete ? '通关' : won ? '胜利' : '落败';
       $('#tips').innerHTML =
-        '最高连斩 <span>' +
-        stats.best +
-        '</span>　完美弹反 <span>' +
-        stats.parries +
-        '</span>　奥义 <span>' +
-        stats.ults +
-        '</span><br>' +
+        statsLine +
+        '<br>' +
         (complete
-          ? '六关尽破，天光重现。'
+          ? '八关尽破，天光重现。'
           : won
             ? '下一关 · ' + route[duel.level + 1].place + '　' + route[duel.level + 1].name
             : level.tip);
-      $('#go').textContent = complete ? '再闯六关' : won ? '下一关' : '重试本关';
+      $('#go').textContent = complete ? '再闯八关' : won ? '下一关' : '重试本关';
     } else {
       $('#tips').innerHTML =
         '<span>' +
         level.tip +
-        '</span><br>单局决胜，超时按剩余血量比例判定<br>刀落前格挡可弹反，剑气蓄满可释放奥义';
+        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>破/投</span>不可硬挡';
     }
   } else $('#restart').textContent = '重新对战';
   $('#go').focus({ preventScroll: true });
@@ -365,9 +369,10 @@ function frame(now) {
       duel.tick(1 / 120, held);
       accumulator -= 1 / 120;
     }
-    stage.update(dt, duel);
+    stage.update(dt * (duel.slow > 0 ? 0.4 : 1), duel);
     stage.draw(duel);
-    if (duel.phase === 'fight') sound.music(duel.awake || duel.units.some((f) => f.hp < 32));
+    if (duel.phase === 'fight')
+      sound.music(duel.enrage ? 2 : duel.awake || duel.units.some((f) => f.hp < 32) ? 1 : 0);
   }
   requestAnimationFrame(frame);
 }

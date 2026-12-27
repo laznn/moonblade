@@ -1,12 +1,12 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Moonblade — A Duel Beneath the Moon</title>
-<meta name="description" content="Moonblade: a fast, stylish single-player sword duel beneath the lunar sky. 刃月 · 月下对决." />
+<meta name="description" content="Moonblade: a fast, stylish single-player sword-fighting game beneath the lunar sky. 刃月 · 月下对决 — eight stages, parry counters, guard breaks, grapples and clashing blades." />
 <meta property="og:title" content="Moonblade — A Duel Beneath the Moon" />
-<meta property="og:description" content="A lone white-haired swordsman. Six realms. One blade under the lunar sky." />
+<meta property="og:description" content="A lone white-haired swordsman. Eight realms. One blade under the lunar sky." />
 <link rel="icon" href="assets/crest.svg" />
 <style>
   :root { color-scheme: dark; }
@@ -28,7 +28,7 @@
     background: radial-gradient(120px 120px at 82% 14%, rgba(255,238,196,.95), rgba(255,224,160,.45) 32%, transparent 70%);
     filter: blur(1px); opacity: .9;
   }
-  .wrap { position: relative; z-index: 1; max-width: 760px; }
+  .wrap { position: relative; z-index: 1; max-width: 780px; }
   .crest { width: 92px; height: 92px; object-fit: contain; opacity: .95; filter: drop-shadow(0 0 18px rgba(232,196,106,.35)); }
   h1 {
     margin: 18px 0 6px; font-size: clamp(46px, 11vw, 96px); letter-spacing: .16em;
@@ -40,7 +40,7 @@
   .sub { font-size: clamp(15px, 2.6vw, 21px); letter-spacing: .42em; text-transform: uppercase; color: #d9c7a2; margin: 0 0 4px; }
   .cn { font-size: clamp(15px, 2.4vw, 19px); letter-spacing: .34em; color: #bda67c; margin: 6px 0 22px; }
   .rule { width: 180px; height: 1px; margin: 0 auto 22px; background: linear-gradient(90deg, transparent, #e8c46a, transparent); }
-  .lead { font-size: clamp(15px, 2.3vw, 18px); line-height: 1.85; color: #d8c9b0; margin: 0 auto 30px; max-width: 560px; font-family: Georgia, "Songti SC", serif; }
+  .lead { font-size: clamp(15px, 2.3vw, 18px); line-height: 1.85; color: #d8c9b0; margin: 0 auto 26px; max-width: 590px; font-family: Georgia, "Songti SC", serif; }
   .play {
     display: inline-flex; align-items: center; gap: 12px;
     font-family: inherit; font-size: clamp(17px, 2.6vw, 21px); letter-spacing: .22em; text-transform: uppercase;
@@ -53,11 +53,14 @@
   .play:hover { transform: translateY(-2px) scale(1.02); filter: brightness(1.06); box-shadow: 0 16px 44px rgba(224,180,92,.42), inset 0 1px 0 rgba(255,255,255,.65); }
   .play:active { transform: translateY(0) scale(.99); }
   .play .tri { font-size: .8em; }
-  .meta { margin-top: 26px; font-size: 13px; letter-spacing: .12em; color: #9c8a70; font-family: Georgia, serif; }
-  .keys { margin-top: 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; font-size: 12.5px; color: #b9a98d; font-family: Georgia, serif; }
+  .meta { margin-top: 22px; font-size: 13px; letter-spacing: .12em; color: #9c8a70; font-family: Georgia, serif; }
+  .keys { margin-top: 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; font-size: 12.5px; color: #b9a98d; font-family: Georgia, serif; }
   .keys span { border: 1px solid rgba(232,196,106,.28); background: rgba(30,18,34,.55); border-radius: 6px; padding: 5px 10px; }
-  footer { position: relative; z-index: 1; margin-top: 34px; font-size: 12px; color: #7d6f5c; letter-spacing: .1em; font-family: Georgia, serif; }
-  @media (max-width: 480px) { .keys { font-size: 11.5px; } .play { padding: 14px 34px; } }
+  .feats { margin-top: 22px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; font-size: 12.5px; color: #e6cfa4; font-family: Georgia, serif; }
+  .feats b { color: #ffdf9b; font-weight: 600; }
+  .feats i { font-style: normal; border-bottom: 1px solid rgba(232,196,106,.35); padding-bottom: 2px; }
+  footer { position: relative; z-index: 1; margin-top: 32px; font-size: 12px; color: #7d6f5c; letter-spacing: .1em; font-family: Georgia, serif; }
+  @media (max-width: 480px) { .keys, .feats { font-size: 11.5px; } .play { padding: 14px 34px; } }
 </style>
 </head>
 <body>
@@ -68,24 +71,33 @@
     <p class="cn">刃月 · 月下对决</p>
     <div class="rule"></div>
     <p class="lead">
-      A lone white-haired swordsman rises from the moonlit terrace. Six realms stand in his path,
-      each guarded by a master of the blade. Read the glint of steel, parry at the last breath,
-      and answer with the crescent moon.
+      A lone white-haired swordsman rises from the moonlit terrace. Eight realms stand in his path,
+      each guarded by a master of the blade — and the deeper he goes, the smarter and crueller they fight.
+      Read the glint of steel, parry at the last breath, answer with the crescent moon.
     </p>
     <a class="play" href="play/index.html"><span class="tri">▶</span> Enter the Duel</a>
     <div class="keys">
       <span>A / D — move</span>
-      <span>W — jump</span>
-      <span>J — slash</span>
+      <span>W — jump · ×2 double jump</span>
+      <span>J — five-hit combo</span>
       <span>K — guard / parry</span>
-      <span>L — dash</span>
+      <span>L — dash · then J = lunge</span>
+      <span>S — charge slash</span>
       <span>Space — moon art</span>
       <span>Esc — pause</span>
+    </div>
+    <div class="feats">
+      <span><b>8</b> stages</span>
+      <span><i>parry → counter</i></span>
+      <span><i>guard break</i></span>
+      <span><i>grapple (unblockable)</i></span>
+      <span><i>blade clash</i></span>
+      <span><i>feints &amp; blink strikes</i></span>
+      <span><i>3-phase final boss</i></span>
+      <span><i>15 trial spells</i></span>
     </div>
     <p class="meta">Single-player · Browser game (HTML5) · Best in Chrome / Edge, landscape</p>
   </main>
   <footer>Moonblade · 刃月 — a fan-made browser fighting game</footer>
 </body>
 </html>
-
-

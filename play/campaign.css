@@ -78,7 +78,7 @@
 }
 #chapters {
   display: grid;
-  grid-template-columns: repeat(3, 279em);
+  grid-template-columns: repeat(4, 210em);
   gap: 15em;
 }
 .chapter {

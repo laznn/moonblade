@@ -59,14 +59,21 @@ class HUD {
       clockFace(sec);
       this.lastSec = sec;
     }
-    if (this.round !== d.round || this.level !== d.level || this.awake !== d.awake) {
+    if (this.round !== d.round || this.level !== d.level || this.awake !== d.awake || this.enrage !== d.enrage) {
       this.round = d.round;
       this.level = d.level;
       this.awake = d.awake;
+      this.enrage = d.enrage;
       $('#round').textContent = d.encounter
-        ? '第' + '一二三四五六'[d.level] + '关'
+        ? '第' + '一二三四五六七八'[d.level] + '关'
         : '第' + '一二三'[d.round - 1] + '回合';
-      $('#boss-stage').textContent = d.encounter?.boss ? (d.awake ? '二阶段' : '一阶段') : '';
+      $('#boss-stage').textContent = d.encounter?.boss
+        ? d.enrage
+          ? '终焉'
+          : d.awake
+            ? '二阶段'
+            : '一阶段'
+        : '';
     }
     d.units.forEach((f, i) => {
       const { prev, hp, current, ghost, power, pips } = this.sides[i];
@@ -164,6 +171,19 @@ const atlas = [
   ],
 ];
 const frames = { ronin: 0, oni: 1, raven: 2, fox: 3, emperor: 4 };
+// 不同招式的刀光形状：半径、弧高、张角、厚度、翻转、直线拖尾长度。
+const SLASH = {
+  lunge: { r: 148, h: 34, span: 2.1, thick: 26, dir: 1, bar: 210 },
+  counter: { r: 162, h: 64, span: 2.8, thick: 52, dir: 1, bar: 150 },
+  rise: { r: 128, h: 108, span: 2.1, thick: 36, dir: 1 },
+  cleave: { r: 152, h: 78, span: 2.9, thick: 50, dir: 1, bar: 120 },
+  charge: { r: 144, h: 84, span: 2.7, thick: 44, dir: 1, bar: 110 },
+  chargeMax: { r: 168, h: 88, span: 3.0, thick: 58, dir: 1, bar: 150 },
+  breaker: { r: 152, h: 82, span: 2.7, thick: 48, dir: 1 },
+  grab: { skip: true },
+  blink: { r: 152, h: 36, span: 2.1, thick: 28, dir: 1, bar: 160 },
+  dive: { r: 132, h: 92, span: 2.4, thick: 42, dir: 1 },
+};
 function loadSprites(name, id, elite = false) {
   const img = new Image();
   img.src = {
@@ -183,7 +203,12 @@ function loadSprites(name, id, elite = false) {
       c.imageSmoothingQuality = 'high';
       c.filter = id ? 'contrast(1.10) brightness(1.23) saturate(1.08)' : 'contrast(1.10) brightness(1.10)';
       if (elite)
-        c.filter += id === 2 ? ' hue-rotate(140deg) brightness(1.23)' : ' hue-rotate(22deg) saturate(1.45)';
+        c.filter +=
+          id === 2
+            ? ' hue-rotate(140deg) brightness(1.23)'
+            : id === 4
+              ? ' hue-rotate(-18deg) saturate(1.4) brightness(1.09) contrast(1.06)'
+              : ' hue-rotate(22deg) saturate(1.45)';
       c.drawImage(img, l, t, r - l, b - t, 0, 0, frame.width, frame.height);
       const white = document.createElement('canvas');
       white.width = frame.width;
@@ -204,6 +229,8 @@ function pose(f) {
     case 'recoil':
     case 'block':
       return 6;
+    case 'charge':
+      return 3;
     case 'hurt':
     case 'stun':
       return 7;
@@ -215,6 +242,7 @@ function pose(f) {
       return f.age < f.duration - 0.44 || !f.duration ? 3 : 5;
     case 'attack': {
       const a = attacks[f.attack];
+      if (f.attack === 'dive' && f.y > 0) return a.pose;
       if (f.age < a.wind) return a.pose === 4 && !a.ult ? 6 : 3;
       if (f.age > a.end - 0.127) return a.pose === 4 ? 5 : 6;
       return a.pose;
@@ -256,13 +284,20 @@ class Stage {
     ]);
     this.library = base;
     this.art = base.slice(0, 2);
-    this.variants = await Promise.all([loadSprites('raven', 2, true), loadSprites('oni', 1, true)]);
+    this.variants = await Promise.all([
+      loadSprites('raven', 2, true),
+      loadSprites('oni', 1, true),
+      loadSprites('fox', 3, true),
+      loadSprites('emperor', 4, true),
+    ]);
   }
   enter(d) {
     this.id = d.level;
     this.level = d.encounter || route[0];
     this.scenery.paint($('#landscape'), d.level);
-    this.art[1] = [3, 4].includes(d.level) ? this.variants[d.level - 3] : this.library[frames[this.level.unit]];
+    const elite = { 3: 0, 4: 1, 6: 2, 7: 3 };
+    this.art[1] =
+      d.level in elite ? this.variants[elite[d.level]] : this.library[frames[this.level.unit]];
     const hero = this.level;
     for (const side of this.hud.sides) side.prev = {};
     $('#place').textContent = d.encounter ? hero.place : '经典对决';
@@ -286,6 +321,8 @@ class Stage {
         [84, 5, 51],
         [82, 19, 58],
         [108, 10, 62],
+        [84, 5, 51],
+        [108, 10, 62],
       ][d.level];
       g.save();
       g.fillStyle = '#190f24';
@@ -302,6 +339,8 @@ class Stage {
     this.particles = [];
     this.trails = [];
     this.labels = [];
+    this.rings = [];
+    this.bolts = [];
     this.finisher = null;
     $('#messages').replaceChildren();
     this.shake = this.flash = this.nextGhost = 0;
@@ -312,7 +351,7 @@ class Stage {
     el.textContent = msg;
     el.style.color = color;
     $('#messages').append(el);
-    const rise = this.labels.filter((l) => l.f === f && l.age < 0.35).length * 24;
+    const rise = this.labels.filter((l) => l.f === f && l.age < 0.5).length * 26;
     this.labels.push({
       el,
       x: f.x,
@@ -323,7 +362,7 @@ class Stage {
       f,
     });
   }
-  burst(x, y, count, colors, speed = 1) {
+  burst(x, y, count, colors, speed = 1, kind = 'spark') {
     for (let i = 0; i < count; i++) {
       const a = rnd(-3.5, 0.48),
         v = rnd(50, 320) * speed;
@@ -332,11 +371,28 @@ class Stage {
         y,
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
-        life: rnd(0.12, 0.44),
-        size: rnd(0.6, 2.2),
+        life: kind === 'shard' ? rnd(0.3, 0.62) : rnd(0.12, 0.44),
+        size: kind === 'shard' ? rnd(1.4, 3.4) : rnd(0.6, 2.2),
         color: colors[i % colors.length],
+        kind,
+        rot: rnd(0, 6.28),
+        spin: rnd(-14, 14),
       });
     }
+  }
+  ring(x, y, color, r1 = 90, life = 0.32, width = 4) {
+    this.rings.push({ x, y, color, r1, life, width, t: 0 });
+  }
+  bolt(x1, y1, x2, y2, color, life = 0.17) {
+    const pts = [];
+    for (let i = 0; i <= 8; i++) {
+      const v = i / 8;
+      pts.push([
+        x1 + (x2 - x1) * v + (i && i < 8 ? rnd(-14, 14) : 0),
+        y1 + (y2 - y1) * v + (i && i < 8 ? rnd(-12, 12) : 0),
+      ]);
+    }
+    this.bolts.push({ pts, color, life, t: 0 });
   }
   echo(f) {
     this.trails.push({ x: f.x, y: f.y, art: this.art[f.id][pose(f)], dir: f.face, t: 0.148 });
@@ -347,37 +403,100 @@ class Stage {
     const cyan = ['#f4fffc', '#71f9ff', '#3dc9f1'];
     const red = ['#ffd869', '#ff6341', '#ff3326'];
     const f = target;
+    const fy = FLOOR - (f?.y || 0);
     switch (name) {
-      case 'hit':
-        this.shake = data.ult ? 8 : data.damage > 10 ? 4 : 2.5;
-        this.flash = data.ult ? 0.24 : 0.1;
-        if (data.ult)
-          this.finisher = { x: f.x, y: FLOOR - f.y - 66 * this.sy, dir: source.face, id: source.id, t: 0 };
+      case 'hit': {
+        const crit = data.ult || data.key === 'counter';
+        const big = crit || data.key === 'chargeMax' || data.key === 'cleave' || data.guardBreak;
+        const sx = f.x - 15 * source.face;
+        const sy = fy - 68 * this.sy;
+        this.shake = data.ult ? 10 : data.key === 'counter' ? 9 : data.grab ? 6 : data.damage > 10 ? 4.5 : 2.6;
+        this.flash = data.ult ? 0.26 : crit ? 0.22 : data.grab ? 0.15 : 0.1;
+        if (crit) this.finisher = { x: f.x, y: fy - 66 * this.sy, dir: source.face, id: source.id, t: 0 };
         this.burst(
-          f.x - 15 * source.face,
-          FLOOR - f.y - 68 * this.sy,
-          data.ult ? 64 : 30,
+          sx,
+          sy,
+          data.ult ? 72 : data.grab ? 22 : 32,
           source.id ? red : [...gold, ...cyan],
-          data.ult ? 1.55 : 1,
+          data.ult ? 1.6 : 1,
         );
-        this.label(f, '−' + data.damage, data.armor ? '#ffce97' : '#fff4c5', 0.42);
+        if (big) this.burst(sx, sy, 16, ['#ffffff', source.id ? '#ffcf6a' : '#b8fbff'], 1.9, 'shard');
+        this.ring(
+          sx,
+          sy,
+          data.grab ? '#ff9b6a' : source.id ? '#ff8b52' : '#8ff6ff',
+          data.ult ? 150 : data.grab ? 78 : 96,
+          0.34,
+          data.ult ? 7 : 4,
+        );
+        if (data.ult) this.ring(sx, sy, '#ffffff', 190, 0.42, 3);
+        this.label(
+          f,
+          (data.grab ? '擒 −' : '−') + data.damage,
+          data.grab ? '#ffc4a1' : data.armor ? '#ffce97' : '#fff4c5',
+          data.ult ? 0.55 : 0.42,
+        );
+        if (data.grab) this.label(f, '擒拿', '#ffb27a', 0.62, true);
         break;
+      }
       case 'guard':
-      case 'parry':
-        this.burst(
-          f.x + 18 * f.face,
-          FLOOR - f.y - 61 * this.sy,
-          name === 'guard' ? 22 : 59,
-          name === 'guard' ? gold : cyan,
-        );
+      case 'parry': {
+        const gx = f.x + 18 * f.face,
+          gy = FLOOR - f.y - 61 * this.sy;
+        this.burst(gx, gy, name === 'guard' ? 22 : 64, name === 'guard' ? gold : cyan, name === 'parry' ? 1.25 : 1);
+        if (name === 'parry') this.burst(gx, gy, 14, ['#ffffff', '#aefbff'], 1.7, 'shard');
+        this.ring(gx, gy, name === 'guard' ? '#ffd27a' : '#9ffcff', name === 'guard' ? 54 : 130, name === 'guard' ? 0.24 : 0.4, name === 'guard' ? 3 : 6);
         if (name === 'guard' && f.id) this.label(f, '反击', '#ffdd95', 0.38);
         if (name === 'parry') {
-          this.shake = 5;
+          this.shake = 6;
           this.flash = 0.34;
           this.label(f, '完美弹反', '#96ffff', 0.75);
+          this.bolt(f.x - 40 * f.face, FLOOR - f.y - 60, f.x + 70 * f.face, FLOOR - f.y - 120, '#b8fbff');
         }
         break;
+      }
+      case 'guardbreak': {
+        const gy = fy - 62 * this.sy;
+        this.burst(f.x, gy, 40, ['#fff3c0', '#ffb14a', '#ff5a36'], 1.35);
+        this.burst(f.x, gy, 16, ['#ffe9b0', '#c88a52'], 1.6, 'shard');
+        this.ring(f.x, gy, '#ffcf6a', 110, 0.34, 5);
+        this.shake = 7;
+        this.flash = 0.2;
+        this.label(f, '破防', '#ffd27a', 0.74, true);
+        this.label(f, '−' + data.damage, '#ffe4ae', 0.5);
+        break;
+      }
+      case 'clash': {
+        const mx = (f.x + source.x) / 2,
+          my = FLOOR - (f.y + source.y) / 2 - 66 * this.sy;
+        this.burst(mx, my, 46, ['#ffffff', '#ffe9a8', '#ffb347'], 1.5);
+        this.burst(mx, my, 14, ['#ffffff', '#ffd27a'], 1.8, 'shard');
+        this.ring(mx, my, '#fff3c9', 120, 0.32, 6);
+        this.bolt(f.x, my, source.x, my - 20, '#ffe9a8');
+        this.shake = 5;
+        this.flash = 0.18;
+        this.label(f, '拼刀', '#fff7cd', 0.64, true);
+        break;
+      }
+      case 'slam': {
+        const sy = FLOOR;
+        this.burst(f.x, sy, 30, ['#ffb07a', '#d9805a', '#ffe0b0'], 1.05);
+        this.burst(f.x, sy, 18, ['#ffe4bd', '#c98b6b'], 1.2, 'shard');
+        this.ring(f.x, sy, '#ffd9a0', 122, 0.3, 5);
+        this.ring(f.x, sy, '#ffffff', 70, 0.22, 3);
+        this.shake = 5;
+        break;
+      }
       case 'jump':
+        this.burst(
+          f.x,
+          FLOOR - f.y - 1,
+          data?.air ? 14 : 9,
+          data?.air ? cyan : ['#ff9865', '#c36255', '#ffc286'],
+          0.45,
+        );
+        if (data?.air) this.ring(f.x, FLOOR - f.y - 10, '#bff7ff', 46, 0.22, 3);
+        break;
       case 'land':
       case 'dash':
         this.burst(
@@ -388,6 +507,18 @@ class Stage {
           0.45,
         );
         break;
+      case 'feint':
+        this.burst(f.x + 28 * f.face, fy - 64 * this.sy, 12, ['#c9b8d8', '#8f7fa6'], 0.5);
+        this.label(f, '虚', '#d9c9ea', 0.34);
+        break;
+      case 'blink':
+        this.burst(f.x, fy - 62 * this.sy, 26, ['#b48cff', '#e8d6ff', '#5a2a9a'], 1.1);
+        this.ring(f.x, fy - 62 * this.sy, '#c9a3ff', 86, 0.28, 4);
+        this.flash = Math.max(this.flash, 0.12);
+        break;
+      case 'chargeStart':
+        this.ring(f.x + 20 * f.face, fy - 62 * this.sy, '#9ff6ff', 44, 0.3, 3);
+        break;
       case 'charged':
         this.label(f, '奥义就绪', '#ffe06c', 0.84);
         break;
@@ -395,22 +526,28 @@ class Stage {
         this.label(f, '剑气不足', '#ffe8bb', 0.45);
         break;
       case 'warning':
-        this.label(f, '破', '#fff4d9', 0.6, true);
+        this.label(f, data?.label || '破', data?.label === '投' ? '#ffd6a8' : '#fff4d9', 0.62, true);
+        if (data?.label === '投') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ff9b6a', 62, 0.3, 3);
         break;
       case 'awaken':
         this.clear();
-        this.shake = 6;
-        this.flash = 0.17;
-        this.burst(f.x, FLOOR - 50, 68, [this.level.hue, '#fff6b3'], 1.42);
+        this.shake = data?.final ? 9 : 6;
+        this.flash = data?.final ? 0.3 : 0.17;
+        this.burst(f.x, FLOOR - 50, data?.final ? 96 : 68, [this.level.hue, '#fff6b3'], 1.42);
+        this.ring(f.x, FLOOR - 70, this.level.hue, data?.final ? 240 : 180, 0.6, data?.final ? 9 : 6);
+        if (data?.final) this.bolt(f.x - 200, FLOOR - 200, f.x + 200, 40, '#fff0b0');
         break;
       case 'cast':
         this.label(f, trials[source].name, this.level.hue, 0.73, true);
+        this.ring(f.x, FLOOR - 60, this.level.hue, 60, 0.3, 3);
         break;
       case 'eruption':
         this.burst(f.x, FLOOR, 24, [f.color, 'white'], 0.74);
+        this.ring(f.x, FLOOR - 8, f.color, 62, 0.26, 3);
         break;
       case 'super':
         for (const l of this.labels) if (l.f === f && l.el.textContent === '奥义就绪') l.life = 0;
+        this.ring(f.x, fy - 64 * this.sy, f.id ? this.level.hue : '#8ff6ff', 120, 0.45, 5);
         this.label(
           f,
           f.id ? this.level.skill : '月影一闪',
@@ -433,11 +570,14 @@ class Stage {
     this.nextGhost -= dt;
     if (this.nextGhost <= 0 && d.freeze <= 0) {
       for (const f of d.units) {
+        const ta = attacks[f.attack];
         if (
           f.act === 'dash' ||
-          (attacks[f.attack]?.ult &&
-            f.age >= attacks[f.attack].wind - 0.08 &&
-            f.age < attacks[f.attack].wind + 0.13)
+          (f.act === 'charge' && f.charge > 0.45) ||
+          (ta && ['lunge', 'counter', 'blink', 'chargeMax', 'judgment'].includes(f.attack) && f.age >= ta.wind - 0.06 && f.age < ta.wind + 0.14) ||
+          (ta?.ult && f.age >= ta.wind - 0.08 && f.age < ta.wind + 0.13) ||
+          (f.act === 'attack' && ['chop', 'cleave', 'sweep', 'heavy', 'breaker'].includes(f.attack) && f.age >= ta.wind && f.age < ta.wind + ta.live) ||
+          (f.act === 'charge' && f.charge > 0.8)
         )
           this.echo(f);
       }
@@ -454,9 +594,13 @@ class Stage {
     for (const p of this.particles) {
       p.x += dt * p.vx;
       p.y += dt * p.vy;
-      p.vy += 590 * dt;
+      p.vy += (p.kind === 'shard' ? 480 : 590) * dt;
+      p.vx *= Math.exp(-0.8 * dt);
       p.life -= dt;
+      if (p.spin) p.rot = (p.rot || 0) + p.spin * dt;
     }
+    for (const r of this.rings) r.t += dt;
+    for (const b of this.bolts) b.t += dt;
     for (const g of this.trails) g.t -= dt;
     for (const l of this.labels) {
       l.age += dt;
@@ -470,6 +614,8 @@ class Stage {
     }
     this.labels = this.labels.filter((l) => l.life > l.age);
     this.trails = this.trails.filter((g) => g.t > 0);
+    this.rings = this.rings.filter((r) => r.t < r.life);
+    this.bolts = this.bolts.filter((b) => b.t < b.life);
     this.particles = this.particles.filter((p) => p.life > 0);
   }
   ambience(front) {
@@ -548,7 +694,7 @@ class Stage {
     if (f.act === 'dash') c.globalAlpha = 0.62;
     if (f.act === 'stun') c.translate(Math.sin(f.age * 32) * 2, 0);
     const a = attacks[f.attack];
-    if (a && f.age < a.wind && (a.armor || a.ult)) {
+    if (a && f.age < a.wind && (a.armor || a.ult || a.unblockable)) {
       const power = f.age / a.wind;
       this.glow(0, -61, 87, f.id ? '#ff3b0cea' : '#34e9ffff');
       c.fillStyle = f.id ? '#ffb332' : '#6effff';
@@ -558,7 +704,21 @@ class Stage {
       }
       if (power > 0.6) c.translate(Math.round(Math.sin(f.age * 107) * 1.5), 0);
     }
-    if (f.energy >= 100) this.glow(3, -51, 69, '#ffb12368');
+    if (f.act === 'charge') {
+      // 蓄力：盘旋的气旋与越来越亮的剑光
+      const p = f.charge;
+      this.glow(0, -64, 44 + 54 * p, f.id ? '#ff5a2eb8' : '#4fe9ffc0');
+      if (p >= 0.9) this.glow(0, -64, 92, f.id ? '#ffd27acc' : '#b8fbffcc');
+      for (let i = 0; i < 12; i++) {
+        const ang = t * 6.4 + i * 0.52,
+          rr = 26 + ((t * 96 + i * 17) % 48) * (0.45 + p);
+        c.fillStyle = i % 2 ? '#fff4cf' : f.id ? '#ffb347' : '#9ff7ff';
+        c.fillRect(Math.cos(ang) * rr, -64 + Math.sin(ang) * rr * 0.7, 2 + p * 2, 2 + p * 2);
+      }
+      if (p >= 0.9) c.translate(Math.round(Math.sin(t * 96) * 1.4), 0);
+    }
+    if (f.counterWindow > 0) this.glow(24, -62, 26 + Math.sin(t * 21) * 5, '#aefcffcc');
+    if (f.energy >= 100) this.glow(3, -51, 66 + Math.sin(t * 7) * 6, '#ffb12368');
     c.drawImage(art.frame, -art.x, -art.y + breath, art.frame.width, art.frame.height - breath);
     if (f.glow > 0) {
       c.globalAlpha = f.glow * 6;
@@ -581,12 +741,14 @@ class Stage {
     }
     if (f.act === 'block' && f.guardWindow > 0) this.glow(17, -65, 44, '#6affffac');
     if (f.id && a && f.age < a.wind && !lowMotion) {
-      // A short wind-up glint gives a consistent cue across different enemy moves.
-      const size = Math.round(15 * Math.max(0, 1 - Math.abs(a.wind - f.age - 0.23) * 11));
+      // 起手刀光：快招从第一帧就亮，慢招在落下前约 0.3 秒出现，方便读招。
+      const left = a.wind - f.age;
+      const lead = Math.min(0.2, a.wind * 0.8);
+      const size = Math.round(15 * Math.max(0, 1 - Math.abs(left - lead) * 11));
       if (size > 0) {
         const [x, y] = frame === 3 ? [-16, -131] : [22, -114];
-        this.glow(x, y, size * 2, '#ffae37f7');
-        c.fillStyle = '#fffcd6';
+        this.glow(x, y, size * 2, (a.warn ? '#ff5a2e' : '#ffae37') + 'f7');
+        c.fillStyle = a.warn ? '#ffe6cc' : '#fffcd6';
         c.fillRect(x - size, y - 1, size * 2, 2);
         c.fillRect(x - 1, y - size, 2, size * 2);
       }
@@ -597,11 +759,18 @@ class Stage {
     c.restore();
   }
   slash(f, a, p) {
-    const c = this.ctx,
-      boost = a.ult ? 1.4 : 1,
-      dir = a.pose === 4 ? -1 : 1;
-    const end = -1.68 + 2.62 * Math.min(1, p * 2.8);
-    const start = -1.68 + 2.6 * Math.max(0, (p - 0.19) / 0.81);
+    const c = this.ctx;
+    const st = SLASH[f.attack] || {};
+    if (st.skip) return;
+    const boost = a.ult ? 1.4 : 1;
+    const dir = st.dir || (a.pose === 4 ? -1 : 1);
+    const r = st.r || (a.pose === 4 ? 142 : 126);
+    const hh = st.h || 79;
+    const span = st.span || 2.62;
+    const depth = (st.thick || 39) / 39;
+    const start0 = -span * 0.64;
+    const end = start0 + span * Math.min(1, p * 2.8);
+    const start = start0 + span * Math.max(0, (p - 0.19) / 0.81);
     c.save();
     c.translate(0, -64);
     c.scale(boost, dir * boost);
@@ -610,21 +779,20 @@ class Stage {
     for (let j = 0; j < 3; j++) {
       c.fillStyle = (f.id ? ['#ff210f87', '#ff832ccf', '#ffefb9'] : ['#0e84c99a', '#45efffca', '#f0ffff'])[j];
       c.beginPath();
-      const r = a.pose === 4 ? 142 : 126;
       for (let i = 0; i <= 34; i++) {
         const v = i / 34,
           theta = start + (end - start) * v;
-        c.lineTo(Math.round(Math.cos(theta) * r), Math.round(79 * Math.sin(theta)));
+        c.lineTo(Math.round(Math.cos(theta) * r), Math.round(hh * Math.sin(theta)));
       }
       for (let i = 34; i >= 0; i--) {
         const v = i / 34,
           theta = start + (end - start) * v,
-          thick = [39, 17, 5][j] * Math.sin(v * Math.PI) * Math.min(1, (end - start) * 0.68);
-        c.lineTo(Math.round(Math.cos(theta) * (r - thick)), Math.round((79 - thick * 0.7) * Math.sin(theta)));
+          thick = [39, 17, 5][j] * depth * Math.sin(v * Math.PI) * Math.min(1, (end - start) * 0.68);
+        c.lineTo(Math.round(Math.cos(theta) * (r - thick)), Math.round((hh - thick * 0.7) * Math.sin(theta)));
       }
       c.fill();
     }
-    if (a.pose === 4) c.fillRect(21, -8, 131, 3);
+    if (st.bar || a.pose === 4) c.fillRect(21, -8, st.bar || 131, 3);
     c.restore();
   }
   specialBackdrop(d) {
@@ -682,11 +850,14 @@ class Stage {
   draw(d) {
     const c = this.ctx;
     this.awake = d.awake;
+    this.enrage = d.enrage;
     const signal = $('#signal');
     const hazard = d.hazards.find((h) => !h.spent && h.age < h.wait);
     signal.hidden = !hazard;
     if (hazard) {
-      const hint = hazard.speed ? '跳跃或弹反' : hazard.jump ? '跳跃或横移' : '横移躲避';
+      let hint;
+      if (hazard.speed) hint = hazard.jump > 200 ? '闪避或格挡（跳不过）' : '跳跃、弹反或闪避';
+      else hint = hazard.jump ? '跳跃或横移' : '横移躲避';
       const text = hazard.name + '　' + hint;
       if (signal.textContent !== text) signal.textContent = text;
     }
@@ -718,14 +889,55 @@ class Stage {
     }
     for (const h of d.hazards) if (h.age >= h.wait) this.scenery.hazard(this, h);
     this.specialCut();
+    for (const r of this.rings) {
+      const v = r.t / r.life;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = Math.max(0, 1 - v) * 0.9;
+      c.strokeStyle = r.color;
+      c.lineWidth = Math.max(1, r.width * (1 - v));
+      c.beginPath();
+      c.arc(r.x, r.y, 10 + (r.r1 - 10) * (1 - (1 - v) ** 2), 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
+    for (const b of this.bolts) {
+      const v = b.t / b.life;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = Math.max(0, 1 - v);
+      c.strokeStyle = b.color;
+      c.lineWidth = 3;
+      c.beginPath();
+      b.pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.stroke();
+      c.lineWidth = 1;
+      c.strokeStyle = '#ffffff';
+      c.stroke();
+      c.restore();
+    }
     for (const q of this.particles) {
       c.globalAlpha = Math.min(1, 7 * q.life);
-      c.strokeStyle = q.color;
-      c.lineWidth = q.size;
-      c.beginPath();
-      c.moveTo(q.x, q.y);
-      c.lineTo(q.x - q.vx * 0.039, q.y - q.vy * 0.039);
-      c.stroke();
+      if (q.kind === 'shard') {
+        c.save();
+        c.translate(q.x, q.y);
+        c.rotate(q.rot || 0);
+        c.fillStyle = q.color;
+        c.beginPath();
+        c.moveTo(-q.size * 1.5, 0);
+        c.lineTo(0, -q.size * 2.7);
+        c.lineTo(q.size * 1.5, 0);
+        c.lineTo(0, q.size * 1.7);
+        c.fill();
+        c.restore();
+      } else {
+        c.strokeStyle = q.color;
+        c.lineWidth = q.size;
+        c.beginPath();
+        c.moveTo(q.x, q.y);
+        c.lineTo(q.x - q.vx * 0.039, q.y - q.vy * 0.039);
+        c.stroke();
+      }
     }
     c.globalAlpha = 1;
     this.ambience(true);

@@ -613,13 +613,13 @@ button:disabled {
 }
 #keys {
   justify-content: space-between;
-  width: 79%;
+  width: 82%;
   color: #ffedcf;
   text-shadow: 1em 2em #130818;
 }
 .binding {
-  gap: 0.38em;
-  font-size: 21em;
+  gap: 0.32em;
+  font-size: 18.5em;
   white-space: nowrap;
 }
 .binding button,
@@ -853,6 +853,11 @@ h1 {
     top: 0;
     left: 35%;
     font-size: calc(var(--r) * 0.32);
+  }
+  #touchpad [data-key='charge'] {
+    top: 1%;
+    right: 2%;
+    font-size: calc(var(--r) * 0.34);
   }
 }
 @media (max-aspect-ratio: 11/10) {

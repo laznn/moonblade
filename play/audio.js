@@ -75,10 +75,13 @@ class Soundtrack {
   music(intense) {
     if (!this.ctx || this.muted || this.ctx.currentTime < this.next) return;
     const i = this.index++ % 64;
-    this.next = this.ctx.currentTime + (intense ? 0.146 : 0.173);
-    if (i % 8 === 0 || i % 16 === 11 || (intense && i % 8 === 6)) this.drum(i % 8 ? 0.12 : 0.23);
+    const level = Number(intense) || 0;
+    this.next = this.ctx.currentTime + (level === 2 ? 0.127 : level ? 0.146 : 0.173);
+    if (i % 8 === 0 || i % 16 === 11 || (level && i % 8 === 6) || (level === 2 && i % 8 === 3))
+      this.drum(i % 8 ? 0.12 : 0.23);
     if (i % 4 === 2) this.tone(3200, 630, 0.14, 0.054, 'noise');
     if (i % 16 === 0) this.tone(73.4, 73.4, 2.65, 0.094, 'triangle');
+    if (level === 2 && i % 16 === 8) this.tone(185, 92, 0.3, 0.2, 'triangle');
     const n = [146.83, 220, 293.66, 329.63, 349.23, 440, 523.25, 587.33];
     const notes = [
       2,
@@ -148,7 +151,7 @@ class Soundtrack {
     ];
     if (notes[i] != null) this.pluck(n[notes[i]], 0.085);
   }
-  sfx(name, unit) {
+  sfx(name, unit, data) {
     if (this.muted || !this.ctx) return;
     switch (name) {
       case 'start':
@@ -162,9 +165,17 @@ class Soundtrack {
         this.tone(922, 146, 0.16, 0.2, 'triangle');
         break;
       case 'hit':
-        this.drum(0.62);
-        this.tone(3600, 488, 0.28, 0.56, 'noise');
+        if (data?.grab) {
+          this.drum(0.72);
+          this.tone(190, 48, 0.46, 0.5, 'sawtooth');
+          this.tone(2400, 320, 0.3, 0.4, 'noise');
+          break;
+        }
+        this.drum(data?.ult ? 0.78 : 0.62);
+        this.tone(3600, 488, data?.ult ? 0.38 : 0.28, data?.ult ? 0.66 : 0.56, 'noise');
         this.tone(860, 68, 0.16, 0.28, 'sawtooth');
+        if (data?.key === 'counter' || data?.key === 'chargeMax')
+          [1320, 1980, 2960].forEach((h, i) => this.tone(h, h * 1.004, 0.42, 0.24 / (i + 1), 'triangle'));
         break;
       case 'parry':
       case 'guard':
@@ -172,6 +183,31 @@ class Soundtrack {
         [1108, 1661, 2751, 4465].forEach((h, i) =>
           this.tone(h, h * 0.998, name === 'parry' ? 0.92 : 0.34, 0.27 / (i + 1)),
         );
+        break;
+      case 'guardbreak':
+        this.drum(0.7);
+        this.tone(1800, 120, 0.36, 0.5, 'noise');
+        this.tone(320, 70, 0.34, 0.36, 'sawtooth');
+        break;
+      case 'clash':
+        this.tone(4600, 1400, 0.22, 0.5, 'noise');
+        [1660, 2490, 3320, 4980].forEach((h, i) => this.tone(h, h * 0.994, 0.5, 0.24 / (i + 1)));
+        this.drum(0.5);
+        break;
+      case 'chargeStart':
+        this.tone(240, 520, 0.3, 0.14, 'triangle');
+        break;
+      case 'feint':
+        this.tone(700, 2600, 0.1, 0.14, 'noise');
+        break;
+      case 'blink':
+        this.tone(2400, 180, 0.26, 0.34, 'noise');
+        this.tone(620, 220, 0.24, 0.18, 'triangle');
+        break;
+      case 'slam':
+        this.drum(0.66);
+        this.tone(120, 46, 0.42, 0.42, 'sine');
+        this.tone(2200, 160, 0.3, 0.3, 'noise');
         break;
       case 'charge':
       case 'charged':
@@ -192,6 +228,12 @@ class Soundtrack {
         this.tone(230, 73, 1.25, 0.32, 'triangle');
         this.pluck(440, 0.18, 0.4);
         this.pluck(659, 0.2, 0.56);
+        if (data?.final) {
+          this.drum(0.7, 0.6);
+          this.tone(116, 38, 1.8, 0.4, 'sawtooth');
+          this.pluck(880, 0.22, 0.72);
+          this.pluck(1174, 0.2, 0.9);
+        }
         break;
       case 'cast':
         this.tone(210, 740, 0.62, 0.18, 'triangle');

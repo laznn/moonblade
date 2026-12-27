@@ -17,7 +17,8 @@ class Scenery {
     const w = canvas.width,
       h = canvas.height;
     g.imageSmoothingEnabled = w < 1000;
-    if (id < 1 || id === 5) g.drawImage(this.images[id === 5 ? 2 : 0], 0, 0, w, h);
+    if (id === 5 || id === 7) g.drawImage(this.images[2], 0, 0, w, h);
+    else if (id < 1) g.drawImage(this.images[0], 0, 0, w, h);
     else {
       const col = (id - 1) % 2,
         row = id > 2 ? 1 : 0;
@@ -39,6 +40,7 @@ class Scenery {
   // Mid-air snow, drifting ash and slanting rain each move at different depths.
   weather(c, t, id, dust) {
     c.save();
+    const ember = { 1: '#c3ff86', 4: '#ff8332', 5: '#ffdf80', 6: '#ff5566', 7: '#ffe9a8' }[id] || '#ffdf80';
     for (const q of dust) {
       const n = (q.a % 3) + 1;
       if (id === 3) {
@@ -58,12 +60,27 @@ class Scenery {
           x = q.x + Math.sin(q.a + t) * 9;
         c.fillRect(x | 0, y | 0, n * 0.68, n * 0.68);
         c.fillRect(((x + 341) % 768) | 0, ((y + 147) % 351) | 0, 1.5, 1.5);
+      } else if (id === 7) {
+        // 太虚：缓缓上升的星屑与斜落的光尘
+        const x = (q.x + t * 9 + Math.cos(q.a + t) * 15) % W;
+        const y = (q.y + 356 - ((t * 15 * n) % 356)) % 356;
+        c.fillStyle = ember;
+        c.globalAlpha = 0.42 + Math.sin(q.a + 2 * t) * 0.42;
+        c.fillRect(x | 0, y | 0, n * 0.9, n * 0.9);
+        c.globalAlpha = 0.5;
+        c.fillRect(((x + 290 + t * 24) % W) | 0, (y + 120) % 356, 1, 6 + n * 2);
       } else {
         const x = (q.x + t * 7 + Math.cos(q.a + t) * 13) % W;
-        const y = (q.y + 356 - ((t * (id === 4 ? 31 : 8) * n) % 356)) % 356;
-        c.fillStyle = id === 1 ? '#c3ff86' : id === 4 ? '#ff8332' : '#ffdf80';
+        const y = (q.y + 356 - ((t * (id === 4 || id === 6 ? 31 : 8) * n) % 356)) % 356;
+        c.fillStyle = ember;
         c.globalAlpha = 0.54 + Math.sin(q.a + 3 * t) * 0.44;
-        c.fillRect(x | 0, y | 0, 2, id === 4 ? n * 1.6 : 2);
+        c.fillRect(x | 0, y | 0, 2, id === 4 || id === 6 ? n * 1.6 : 2);
+        if (id === 6) {
+          // 无间：下坠的灰烬
+          c.fillStyle = '#d8c3c8';
+          c.globalAlpha = 0.28;
+          c.fillRect(((x + 190) % W) | 0, (y + 170 + t * 9 * n) % 356, 1.6, 1.6);
+        }
       }
     }
     c.restore();
@@ -92,6 +109,12 @@ class Scenery {
           c.lineTo(dx + 12, -10);
           c.lineTo(dx, -3);
           c.fill();
+        }
+        if (h.jump > 200) {
+          // 光束预警：整条竖线都在发亮
+          c.fillStyle = teal + '2e';
+          c.fillRect(0, -340, 2 * 30, 340);
+          c.fillRect(0, -340, 3 * (h.dir || 1), 340);
         }
       } else {
         c.fillStyle = teal + '31';
@@ -125,23 +148,60 @@ class Scenery {
       }
     } else if (h.speed) {
       c.scale(h.dir, 1);
-      stage.glow(0, -29, 46, teal + 'b5');
-      for (let i = 0; i < 3; i++) {
-        c.fillStyle = [teal + '72', teal, light][i];
-        c.beginPath();
-        c.moveTo(-65, -2);
-        c.quadraticCurveTo(39 - i * 6, -7, -22, -69);
-        c.quadraticCurveTo(22 - i * 9, -14, -65, -2);
-        c.fill();
+      if (h.kind === 'beam') {
+        // 蚀月光束：一道贯穿天地的月白色光墙
+        stage.glow(0, -120, 150, teal + 'aa');
+        for (const [w, color, alpha] of [
+          [54, teal + '55', 0.9],
+          [30, teal + 'cc', 1],
+          [11, light, 1],
+        ]) {
+          c.globalAlpha = alpha;
+          c.fillStyle = color;
+          c.fillRect(-w / 2, -360, w, 360);
+        }
+        c.globalAlpha = 1;
+        for (let i = 0; i < 14; i++) {
+          const y = -((i * 61 + stage.clock * 420) % 360);
+          c.fillStyle = light;
+          c.fillRect(-18 + Math.sin(i * 7 + stage.clock * 8) * 12, y, 4, 26);
+        }
+        c.fillStyle = teal;
+        c.fillRect(-34, -12, 68, 12);
+        c.fillStyle = light;
+        c.fillRect(-22, -8, 44, 4);
+      } else if (h.kind === 'blade') {
+        // 飞羽刃：细长、飞快
+        stage.glow(0, -25, 38, teal + 'b5');
+        for (let i = 0; i < 3; i++) {
+          c.fillStyle = [teal + '88', teal, light][i];
+          c.beginPath();
+          c.moveTo(-48, -3);
+          c.quadraticCurveTo(24 - i * 5, -9, -14, -42 + i * 7);
+          c.quadraticCurveTo(8 - i * 6, -14, -48, -3);
+          c.fill();
+        }
+        c.fillRect(-44, -6, 34, 2);
+      } else {
+        stage.glow(0, -29, 46, teal + 'b5');
+        for (let i = 0; i < 3; i++) {
+          c.fillStyle = [teal + '72', teal, light][i];
+          c.beginPath();
+          c.moveTo(-65, -2);
+          c.quadraticCurveTo(39 - i * 6, -7, -22, -69);
+          c.quadraticCurveTo(22 - i * 9, -14, -65, -2);
+          c.fill();
+        }
+        c.fillRect(-59, -7, 57, 2);
       }
-      c.fillRect(-59, -7, 57, 2);
     } else {
       c.globalAlpha = clamp((0.38 - t) * 5, 0, 1);
-      if (h.kind === 'ice' || h.kind === 'frost') {
+      if (h.kind === 'ice' || h.kind === 'frost' || h.kind === 'shard') {
         c.scale(1, Math.min(1, t * 28 + 0.33));
-        for (const side of [-1, 1, 0]) {
-          const base = side * 28,
-            y = side ? -83 : -138;
+        const count = h.kind === 'shard' ? 2 : 3;
+        for (const side of count === 2 ? [-1, 1] : [-1, 1, 0]) {
+          const base = side * (h.kind === 'shard' ? 18 : 28),
+            y = side ? -(h.kind === 'shard' ? 96 : 83) : -138;
           c.fillStyle = '#2866c9';
           c.beginPath();
           c.moveTo(base - 21, 0);
@@ -158,12 +218,12 @@ class Scenery {
           c.lineWidth = 3;
           c.stroke();
         }
-      } else if (h.kind === 'bolt') {
+      } else if (h.kind === 'bolt' || h.kind === 'chain') {
         c.beginPath();
         c.moveTo(0, 0);
         for (let k = 1; k <= 18; k++) c.lineTo(Math.cos(k * 56) * 16, -k * 21);
         for (const [w, color] of [
-          [22, '#aa45ff77'],
+          [22, h.kind === 'chain' ? '#ff7b2e77' : '#aa45ff77'],
           [9, teal],
           [3, 'white'],
         ]) {
@@ -171,7 +231,47 @@ class Scenery {
           c.strokeStyle = color;
           c.stroke();
         }
+        if (h.kind === 'chain') {
+          stage.glow(0, -30, 58, '#ff9a3cbb');
+        }
+      } else if (h.kind === 'lava') {
+        // 熔岩喷发：烧红的光柱与飞溅的火星
+        stage.glow(0, -90, 104, '#ff5a1cc0');
+        c.fillStyle = '#ff4a1a55';
+        c.fillRect(-h.radius * 0.6, -300, h.radius * 1.2, 300);
+        c.fillStyle = '#ff8a2e';
+        c.fillRect(-h.radius * 0.42, -220, h.radius * 0.84, 220);
+        c.fillStyle = '#ffe9a0';
+        c.fillRect(-h.radius * 0.2, -190, h.radius * 0.4, 190);
+        for (let i = 0; i < 8; i++) {
+          const yy = -((i * 37 + stage.clock * 260) % 240);
+          c.fillStyle = i % 2 ? '#ffb347' : '#ff6a2a';
+          c.fillRect(Math.sin(i * 5 + stage.clock * 9) * 26, yy, 3, 9);
+        }
+      } else if (h.kind === 'star') {
+        // 落星雨：拖尾的星芒
+        stage.glow(0, -40, 66, teal + 'bb');
+        c.fillStyle = light;
+        c.beginPath();
+        c.moveTo(-6, -26);
+        c.lineTo(0, -44);
+        c.lineTo(6, -26);
+        c.lineTo(0, -20);
+        c.fill();
+        c.strokeStyle = teal;
+        c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(0, -44);
+        c.lineTo(0, -6);
+        c.stroke();
+        c.lineWidth = 2;
+        c.strokeStyle = light;
+        c.beginPath();
+        c.moveTo(-14, -30);
+        c.lineTo(14, -30);
+        c.stroke();
       } else {
+        // 落星剑：垂落的剑影
         c.fillStyle = '#b43aff9c';
         c.fillRect(-h.radius, -280, 2 * h.radius, 280);
         c.fillStyle = teal;
@@ -194,25 +294,35 @@ class Scenery {
       t = stage.clock;
     c.save();
     const color = stage.level.hue;
-    stage.glow(0, -74, 101, color + '86');
+    const final = !!stage.enrage;
+    stage.glow(0, -74, final ? 128 : 101, color + (final ? 'aa' : '86'));
     c.translate(0, -79);
-    c.rotate(lowMotion ? 0 : t * 0.76);
+    c.rotate(lowMotion ? 0 : t * (final ? 1.24 : 0.76));
     c.strokeStyle = color;
     c.lineWidth = 1.5;
-    for (let j = 0; j < 2; j++) {
+    const rings = final ? 3 : 2;
+    for (let j = 0; j < rings; j++) {
       c.beginPath();
       c.arc(0, 0, 84 + j * 5, 0, 2 * Math.PI);
       c.stroke();
     }
     c.fillStyle = color;
-    for (let i = 0; i < 12; i++) {
-      c.rotate(Math.PI / 6);
+    const spikes = final ? 16 : 12;
+    for (let i = 0; i < spikes; i++) {
+      c.rotate((Math.PI * 2) / spikes);
       c.beginPath();
       c.moveTo(-4, 85);
-      c.lineTo(0, 99);
+      c.lineTo(0, 99 + (final ? 12 : 0));
       c.lineTo(4, 85);
       c.lineTo(0, 80);
       c.fill();
+    }
+    if (final) {
+      c.strokeStyle = '#fff4c8';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.arc(0, 0, 108 + Math.sin(t * 5) * 5, 0, 2 * Math.PI);
+      c.stroke();
     }
     c.restore();
   }
