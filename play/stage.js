@@ -513,6 +513,7 @@ class Stage {
           this.impactStar(gx, gy, '#9ffcff', 62);
           this.speedLines(gx, gy, 16, '#d2fbff', 0.28);
           this.label(f, '完美弹反', '#96ffff', 0.75);
+          this.label(f, '追击 · J', '#ffe9a8', 1.0);
           this.bolt(f.x - 40 * f.face, FLOOR - f.y - 60, f.x + 70 * f.face, FLOOR - f.y - 120, '#b8fbff');
         } else {
           this.zoom = Math.max(this.zoom, 0.018);
