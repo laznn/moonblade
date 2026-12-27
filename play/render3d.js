@@ -4326,14 +4326,28 @@ void main(){
     const fin = stage.finisher && stage.finisher.t < 0.5;
     // GGST-like staging: close camera when the fighters are near (characters ~55-62%
     // of screen height), dolly out as the gap grows so both always stay framed.
-    let dist = 12.6 + Math.max(0, gap - 2.7) * 0.6;
-    if (anyUlt) dist *= 0.93;
-    if (anyExec) dist *= 0.94;
-    if (fin) dist *= 0.92;
-    if (d.phase === 'awaken') dist *= 0.94;
-    if (d.phase === 'ready') dist *= 1.03;
-    dist -= (stage.punch || 0) * 0.32;
-    dist = clamp(dist, 9.4, 22);
+    let dist;
+    if (stage.hybrid) {
+      // pixel fighters are magnified (~1.36x) on the overlay; keep the dolly a
+      // touch wider so heads stay clear of the HUD and both sprites stay framed
+      dist = 12.6 + Math.max(0, gap - 2.7) * 0.55;
+      if (anyUlt) dist *= 0.95;
+      if (anyExec) dist *= 0.96;
+      if (fin) dist *= 0.95;
+      if (d.phase === 'awaken') dist *= 0.96;
+      if (d.phase === 'ready') dist *= 1.02;
+      dist -= (stage.punch || 0) * 0.26;
+      dist = clamp(dist, 10.8, 22);
+    } else {
+      dist = 12.6 + Math.max(0, gap - 2.7) * 0.6;
+      if (anyUlt) dist *= 0.93;
+      if (anyExec) dist *= 0.94;
+      if (fin) dist *= 0.92;
+      if (d.phase === 'awaken') dist *= 0.94;
+      if (d.phase === 'ready') dist *= 1.03;
+      dist -= (stage.punch || 0) * 0.32;
+      dist = clamp(dist, 9.4, 22);
+    }
     // low camera dolly keeps ground line & horizon stable
     const targetY = dist * 0.1827;
     const camY = dist * 0.162;
@@ -7478,6 +7492,10 @@ void main(){
   class Stage3D {
     constructor() {
       this.ui = new Stage();
+      this.hybrid = true; // pixel fighters/fx from Stage over the painted 3D stage
+      this._pix = null;
+      this._pixCtx = null;
+      this._pixDims = '';
       this._loaded = false;
       this._contextLost = false;
       this._canvas = null;
@@ -7564,7 +7582,8 @@ void main(){
           '#landscape,#action,#world>.shading{display:none!important}' +
           '#world{background:#0b0714}' +
           'canvas.stage3d-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;background:#0b0714}' +
-          '#world>canvas.stage3d-canvas{z-index:0}';
+          '#world>canvas.stage3d-canvas{z-index:0}' +
+          'canvas.stage3d-pix{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0;image-rendering:pixelated!important;image-rendering:crisp-edges}';
         document.head.appendChild(st);
         this._style = st;
       }
@@ -7582,6 +7601,21 @@ void main(){
       this._canvas = c;
       this._canvas.addEventListener('webglcontextlost', this._onLost, false);
       this._canvas.addEventListener('webglcontextrestored', this._onRestored, false);
+      // 2D pixel-art actor/FX layer (pixel fighters from Stage, composited with the 3D camera)
+      if (this.hybrid) {
+        let p = world.querySelector('canvas.stage3d-pix');
+        if (!p) {
+          p = document.createElement('canvas');
+          p.className = 'stage3d-pix';
+          p.setAttribute('aria-hidden', 'true');
+          const flash2 = document.getElementById('flash');
+          if (flash2 && flash2.parentNode === world) world.insertBefore(p, flash2);
+          else world.appendChild(p);
+        }
+        this._pix = p;
+        this._pixCtx = p.getContext('2d');
+        if (this._pixCtx) this._pixCtx.imageSmoothingEnabled = false;
+      }
     }
     _cleanupDom() {
       try {
@@ -7590,9 +7624,12 @@ void main(){
           this._canvas.removeEventListener('webglcontextrestored', this._onRestored, false);
           if (this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
         }
+        if (this._pix && this._pix.parentNode) this._pix.parentNode.removeChild(this._pix);
         if (this._style && this._style.parentNode) this._style.parentNode.removeChild(this._style);
       } catch (e) {}
       this._canvas = null;
+      this._pix = null;
+      this._pixCtx = null;
       this._style = null;
     }
     _initGL() {
@@ -7960,6 +7997,7 @@ void main(){
         }
       }
       try { this.ui.draw(d); } catch (e) {}
+      if (this.hybrid) { try { this._drawPixLayer(d); } catch (e) { this._lastVfxError = e; } }
     }
 
     // ---- frame -----------------------------------------------------------------
@@ -7974,6 +8012,7 @@ void main(){
       if (!this.fi || this.fi.length < 2) initFighterFx(this, d);
       const time = this.time;
       const cam = setupCamera(this, d, time);
+      if (this.hybrid) { this._renderHybridPasses(cam, time); return; }
       // ---- build characters ----
       for (let i = 0; i < 2; i++) {
         this.fi[i].info = buildFighter(this, d.units[i], this.fi[i], time, dt);
@@ -8072,6 +8111,205 @@ void main(){
         gl.bindTexture(gl.TEXTURE_2D, texs[i].tex || texs[i]);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    // ---- hybrid 2.5D: painted 3D stage + pixel fighters from Stage ------------
+    _renderHybridPasses(cam, time) {
+      const gl = this._gl;
+      const W = this.renderW, H = this.renderH;
+      const { hw, hh, qw, qh, ew, eh } = this.rtSizes;
+      const rt = this.rt;
+      const bgTex = this.art && this.art.bg, fgTex = this.art && this.art.fg;
+      const followX = this.cam ? (this.cam.follow || 0) : 0;
+      const bgZoom = clamp(12.6 / Math.max(1, cam.dist), 0.93, 1.25);
+      const fgZoom = 1 + (bgZoom - 1) * 1.7;
+
+      // painted backdrop only — all fighters, weather, hazards and combat FX come
+      // from the pixel Stage layer composited on top (see _drawPixLayer).
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.fbo);
+      gl.viewport(0, 0, W, H);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clearDepth(1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(this.fsVAO);
+      if (bgTex) {
+        const bp = this.prog.backdrop.use();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, bgTex);
+        bp.set1i('uBg', 0);
+        bp.set2f('uShift', -followX * 0.0075, 0);
+        bp.set1f('uZoom', bgZoom);
+        bp.set1f('uAspect', W / H);
+        bp.set1f('uTime', time);
+        bp.set1f('uGain', 1.0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      // subtle bloom on bright painted peaks (moons / lanterns)
+      if (this.tune.bloom > 0.001) {
+        const bright = this.prog.bright;
+        bright.set1i('uTex', 0);
+        bright.set2f('uTexel', 1 / W, 1 / H);
+        bright.set1f('uThreshold', 1.05);
+        this._drawFull(rt.bloomA[0], hw, hh, bright, [this.scene.color0]);
+        const bl = this.prog.blur, down = this.prog.down;
+        bl.set1i('uTex', 0);
+        bl.set2f('uTexel', 1 / hw, 1 / hh);
+        bl.set2f('uDir', 1.35, 0);
+        this._drawFull(rt.bloomT[0], hw, hh, bl, [rt.bloomA[0].tex]);
+        bl.set2f('uDir', 0, 1.35);
+        this._drawFull(rt.bloomA[0], hw, hh, bl, [rt.bloomT[0].tex]);
+        down.set1i('uTex', 0);
+        down.set2f('uTexel', 1 / hw, 1 / hh);
+        this._drawFull(rt.bloomA[1], qw, qh, down, [rt.bloomA[0].tex]);
+        bl.set2f('uTexel', 1 / qw, 1 / qh);
+        bl.set2f('uDir', 1.3, 0);
+        this._drawFull(rt.bloomT[1], qw, qh, bl, [rt.bloomA[1].tex]);
+        bl.set2f('uDir', 0, 1.3);
+        this._drawFull(rt.bloomA[1], qw, qh, bl, [rt.bloomT[1].tex]);
+        down.set2f('uTexel', 1 / qw, 1 / qh);
+        this._drawFull(rt.bloomA[2], ew, eh, down, [rt.bloomA[1].tex]);
+        bl.set2f('uTexel', 1 / ew, 1 / eh);
+        bl.set2f('uDir', 1.25, 0);
+        this._drawFull(rt.bloomT[2], ew, eh, bl, [rt.bloomA[2].tex]);
+        bl.set2f('uDir', 0, 1.25);
+        this._drawFull(rt.bloomA[2], ew, eh, bl, [rt.bloomT[2].tex]);
+      }
+
+      // anime grade + painted foreground parallax
+      {
+        const safe = this.scene.color0;
+        const cp = this.prog.anime.use();
+        cp.set1i('uScene', 0);
+        cp.set1i('uBloom0', 1);
+        cp.set1i('uBloom1', 2);
+        cp.set1i('uBloom2', 3);
+        cp.set1i('uFg', 4);
+        cp.set1i('uInk', 5);
+        cp.set1f('uInkOn', 0);
+        cp.set1f('uCutInBlend', 0);
+        cp.set2f('uRes', W, H);
+        cp.set1f('uTime', time);
+        cp.set1f('uExposure', this.tune.exposure);
+        cp.set1f('uBloomStrength', this.tune.bloom * 0.7);
+        cp.set1f('uSat', this.tune.sat);
+        cp.set1f('uContrast', this.tune.contrast);
+        cp.set1f('uVignette', 1);
+        cp.set1f('uGrain', this.tune.grain);
+        cp.set1f('uCA', 0);
+        cp.set1f('uAspect', W / H);
+        cp.set1f('uFlash', 0);
+        cp.set3f('uFlashColor', [1, 0.95, 0.82]);
+        cp.set1f('uImpact', 0);
+        cp.set3f('uImpactColor', [1, 0.72, 0.32]);
+        cp.set1f('uCinema', 0);
+        cp.set3f('uCinemaCol', [1, 0.7, 0.2]);
+        cp.set1f('uFgZoom', fgZoom);
+        cp.set2f('uFgShift', -followX * 0.019, 0);
+        cp.set1f('uFgAlpha', fgTex ? 1.0 : 0.0);
+        cp.set3f('uShadowTint', this.grade.shadow);
+        cp.set3f('uHighTint', this.grade.high);
+        cp.set3f('uCut', 0, 0, 0);
+        cp.set3f('uCutColor', [0, 0, 0]);
+        this._drawFull(rt.ldr, W, H, cp, [
+          this.scene.color0,
+          this.tune.bloom > 0.001 ? rt.bloomA[0].tex : safe,
+          this.tune.bloom > 0.001 ? rt.bloomA[1].tex : safe,
+          this.tune.bloom > 0.001 ? rt.bloomA[2].tex : safe,
+          fgTex || safe,
+          safe,
+        ]);
+      }
+
+      // FXAA to canvas (painted stage only; pixel layer is drawn on its own
+      // canvas above with nearest-neighbour sampling so sprites stay crisp)
+      {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, W, H);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        const fp = this.prog.fxaa.use();
+        fp.set1i('uTex', 0);
+        fp.set2f('uTexel', 1 / W, 1 / H);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, rt.ldr.tex);
+        gl.bindVertexArray(this.fsVAO);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindVertexArray(null);
+      }
+    }
+
+    // Draw the pixel Stage layer (#action: actors, slash arcs, trails, impacts,
+    // hazards, weather) above the painted stage, mapped through the 3D camera so
+    // it follows pans, dolly zooms, punches and shake; nearest-neighbour crisp.
+    _drawPixLayer(d) {
+      if (!this._pix || !this._pixCtx) return;
+      const world = document.getElementById('world');
+      if (world) world.style.transform = '';
+      const cw = Math.max(2, this.cssW || 1256), ch = Math.max(2, this.cssH || 708);
+      if (this._pix.width !== cw || this._pix.height !== ch) {
+        this._pix.width = cw;
+        this._pix.height = ch;
+      }
+      const ctx = this._pixCtx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.imageSmoothingEnabled = false;
+      const src = this.ui && this.ui.ctx && this.ui.ctx.canvas;
+      const cam = this.camState;
+      if (!src || !cam) return;
+      const FLOOR = 341, K = 1.36;
+      const follow = this.cam ? (this.cam.follow || 0) : 0;
+      const p0 = projectPoint(cam, [follow, 0, 0]);
+      const p1 = projectPoint(cam, [follow + 1, 0, 0]);
+      const cx0 = p0[0] * cw, cy0 = (1 - p0[1]) * ch;
+      let S = ((p1[0] - p0[0]) * cw) / 38 * K;
+      if (!(S > 0.5) || !isFinite(S)) S = 3;
+      const e = cx0 - (384 + 38 * follow) * S;
+      const f = cy0 - FLOOR * S;
+      ctx.setTransform(S, 0, 0, S, e, f);
+      ctx.drawImage(src, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+      // cinematic cut-in frame above the sprites (letterbox + edge speed lines)
+      let cinema = Math.max(this.cinema || 0, this.ui.finisher ? 1 : 0);
+      if (cinema < 0.6 && d && d.units) {
+        for (const u of d.units) {
+          if (u.act === 'attack' && attacks[u.attack] && attacks[u.attack].ult) cinema = Math.max(cinema, 0.85);
+        }
+      }
+      if (cinema > 0.02) {
+        const bar = Math.round(ch * 0.095);
+        const col = this.cinemaColor || (this.theme && this.theme.pal && this.theme.pal.accent) || [1, 0.7, 0.2];
+        const rgb = Math.round(col[0] * 255) + ',' + Math.round(col[1] * 255) + ',' + Math.round(col[2] * 255);
+        const a = Math.min(1, cinema * 1.25);
+        ctx.fillStyle = 'rgba(6,4,14,' + (0.96 * a).toFixed(3) + ')';
+        ctx.fillRect(0, 0, cw, bar);
+        ctx.fillRect(0, ch - bar, cw, bar);
+        ctx.fillStyle = 'rgba(' + rgb + ',' + (0.9 * a).toFixed(3) + ')';
+        const edge = Math.max(2, Math.round(ch * 0.004));
+        ctx.fillRect(0, bar, cw, edge);
+        ctx.fillRect(0, ch - bar - edge, cw, edge);
+        // short ink/colour speed lines hugging the frame edges only
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        const rnd = prng(19 + Math.floor((this.time || 0) * 24));
+        for (let i = 0; i < 18; i++) {
+          const ang = rnd() * TAU, dx = Math.cos(ang), dy = Math.sin(ang) * 0.72;
+          const r0 = 0.44 + rnd() * 0.12, r1 = r0 + 0.14 + rnd() * 0.2;
+          const x0 = cw * 0.5 + dx * cw * r0, y0 = ch * 0.5 + dy * ch * r0;
+          const x1 = cw * 0.5 + dx * cw * r1, y1 = ch * 0.5 + dy * ch * r1;
+          ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,252,240,' + (0.1 + rnd() * 0.14).toFixed(3) + ')' : 'rgba(' + rgb + ',' + (0.12 + rnd() * 0.16).toFixed(3) + ')';
+          ctx.lineWidth = 1.2 + rnd() * 2.6;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     _renderPasses(d, cam, moonUV, time) {
