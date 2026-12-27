@@ -18,6 +18,10 @@ let loaded = false;
 let atHome = true;
 let helpOpen = false;
 let duel;
+// 战斗节奏：<1 表示整体放慢（更重、更好读招）；顿帧（hit-stop）在命中瞬间冻结动作。
+const PACE = 0.86;
+let hitStop = 0;
+const musicTier = () => (duel.enrage ? 2 : duel.awake || duel.units.some((f) => f.hp < 32) ? 1 : 0);
 const actionFor = {
   KeyA: 'left',
   ArrowLeft: 'left',
@@ -45,10 +49,13 @@ function phaseUI() {
 }
 function onEvent(name, target, source, data) {
   if (training.active) training.event(name, target, source, data);
+  const hs = hitStopFor(name, data);
+  if (hs > 0) hitStop = Math.max(hitStop, hs);
   stage.event(name, target, source, data);
   sound.sfx(name, name === 'over' ? duel.winner : target, data);
   switch (name) {
     case 'reset':
+      hitStop = 0;
       announce();
       release();
       break;
@@ -73,6 +80,7 @@ function onEvent(name, target, source, data) {
     case 'over':
       phaseUI();
       announce();
+      if (sound.theme) sound.theme(duel.winner === 0 ? 'win' : 'lose');
       showMenu(true);
       break;
   }
@@ -202,7 +210,7 @@ function refreshStart() {
     settings.mode === 'training' ? '开始训练' : settings.mode === 'classic' ? '开始对决' : '开始闯关';
   $('#start-render-hint').textContent =
     settings.render === '3d'
-      ? '3D 画质：GPU 实时渲染——HDR + ACES 色调映射、泛光、景深、SSAO、体积光、月影软阴影、动态模糊、色散、胶片颗粒等；对显卡有一定要求。'
+      ? '3D 画质：动漫画风 3D（GGST 方向）——赛璐璐色块、墨线描边、手绘感舞台与 2D 风斩击特效；GPU 实时渲染，30HX 级显卡可 60fps 以上。'
       : '像素（默认）：经典 2D 像素画面。也可以切到「3D 画质」——切换后会自动重新载入一次。';
   $('#start-helpbox').hidden = !helpOpen;
   const helpBtn = $('#start-help');
@@ -211,6 +219,8 @@ function refreshStart() {
 function selectLevel(i, start = false, practice = false) {
   if (i < -1 || i >= route.length || i > journey.cleared) return;
   if (training.active) training.stop();
+  hitStop = 0;
+  if (sound.theme && practice) sound.theme('training');
   duel.practice = !!practice;
   mapOpen = false;
   $('#map').hidden = true;
@@ -277,14 +287,17 @@ function togglePause() {
     sound.unlock();
     return;
   }
+  hitStop = 0;
   paused = true;
   showMenu(false);
 }
 function goHome() {
   if (training.active) training.stop();
+  hitStop = 0;
   paused = false;
   mapOpen = false;
   atHome = true;
+  if (sound.theme) sound.theme('menu');
   release();
   $('#overlay').hidden = true;
   $('#map').hidden = true;
@@ -383,10 +396,17 @@ document.addEventListener('fullscreenchange', refreshButtons);
 if (!document.fullscreenEnabled) $('#full').hidden = true;
 refreshButtons();
 // —— 开始页 ——
+const startAudio = () => {
+  sound.unlock();
+  if (atHome && sound.theme) sound.theme('menu');
+};
+$('#start').addEventListener('pointerdown', startAudio);
 document.querySelectorAll('.mode-card').forEach((b) =>
   b.addEventListener('click', () => {
     settings.mode = b.dataset.mode;
     saveSettings(storage, settings);
+    startAudio();
+    sound.sfx('select');
     refreshStart();
   }),
 );
@@ -394,6 +414,8 @@ document.querySelectorAll('[data-diff]').forEach((b) =>
   b.addEventListener('click', () => {
     settings.difficulty = b.dataset.diff;
     saveSettings(storage, settings);
+    startAudio();
+    sound.sfx('select');
     refreshStart();
   }),
 );
@@ -402,6 +424,8 @@ document.querySelectorAll('[data-render]').forEach((b) =>
     if (settings.render === b.dataset.render) return;
     settings.render = b.dataset.render;
     saveSettings(storage, settings);
+    startAudio();
+    sound.sfx('confirm');
     const go = $('#start-go');
     if (go) {
       go.disabled = true;
@@ -412,9 +436,14 @@ document.querySelectorAll('[data-render]').forEach((b) =>
 );
 $('#start-sound').addEventListener('click', () => {
   sound.toggle();
+  startAudio();
   refreshStart();
 });
-$('#start-go').addEventListener('click', startChosen);
+$('#start-go').addEventListener('click', () => {
+  sound.unlock();
+  sound.sfx('confirm');
+  startChosen();
+});
 $('#start-help').addEventListener('click', () => {
   helpOpen = !helpOpen;
   refreshStart();
@@ -426,6 +455,7 @@ $('#start-help-close').addEventListener('click', () => {
 // —— 训练模式 ——
 $('#coach-skip').addEventListener('click', () => {
   if (training.active) training.skip(duel);
+  sound.sfx('select');
 });
 $('#coach-end').addEventListener('click', goHome);
 for (const button of document.querySelectorAll('[data-key]')) {
@@ -527,16 +557,26 @@ function frame(now) {
   const dt = Math.min(0.075, (now - previous) / 1000);
   previous = now;
   if (!paused && !mapOpen && !atHome && duel.phase !== 'over') {
-    accumulator += dt;
-    while (accumulator >= 1 / 120) {
-      duel.tick(1 / 120, held);
-      accumulator -= 1 / 120;
+    if (hitStop > 0) {
+      // 顿帧：动作冻结，镜头冲击 / 闪白 / 火花继续缓慢推进 → 「停—爆—收」的打击感
+      hitStop = Math.max(0, hitStop - dt);
+      stage.update(dt * 0.17, duel);
+      stage.draw(duel);
+      if (duel.phase === 'fight' && !duel.practice) sound.music(musicTier());
+    } else {
+      accumulator += dt * PACE;
+      const stepSize = 1 / 120;
+      let guard = 0;
+      while (accumulator >= stepSize && guard++ < 16) {
+        duel.tick(stepSize, held);
+        accumulator -= stepSize;
+      }
+      if (accumulator > 0.2) accumulator = 0;
+      if (training.active) training.tick(dt, duel);
+      stage.update(dt * (duel.slow > 0 ? 0.4 : 1), duel);
+      stage.draw(duel);
+      if (duel.phase === 'fight' && !duel.practice) sound.music(musicTier());
     }
-    if (training.active) training.tick(dt, duel);
-    stage.update(dt * (duel.slow > 0 ? 0.4 : 1), duel);
-    stage.draw(duel);
-    if (duel.phase === 'fight')
-      sound.music(duel.enrage ? 2 : duel.awake || duel.units.some((f) => f.hp < 32) ? 1 : 0);
   }
   requestAnimationFrame(frame);
 }
@@ -563,6 +603,7 @@ async function boot() {
     $('#game').classList.toggle('mode3d', typeof Stage3D === 'function' && stage instanceof Stage3D);
     $('#arena').inert = $('#deck').inert = $('#touchpad').inert = true;
     refreshStart();
+    if (sound.theme) sound.theme('menu');
     requestAnimationFrame(frame);
   } catch (err) {
     console.error(err);

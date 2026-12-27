@@ -1,293 +1,1213 @@
-'use strict';
+// 「刃月 · 月下对决」 — 8-bit / NES-style chiptune soundtrack. 100% synthesized: 2 pulse voices
+// (12.5/25/50% duty), triangle bass, noise drum kit, arpeggios, look-ahead WebAudio step sequencer.
+// API: new Soundtrack(); .muted; unlock(); toggle(); music(0|1|2); theme('menu'|'training'|'win'|'lose'|null|'none');
+//      sfx(name, unit, data).  All themes/melodies below are original compositions for this game.
+// Track data: melodic bars = note[:steps] (16 steps/bar, r = rest); kit = 16 chars/bar (k s h o c t b,
+//      x = kick+hat, w = crash+kick+hat, q = crash+kick, . = rest). R[] = bars reused across tracks.
+// Debug fields: mode, tier, themeName, trackId, pos, loops, steps, scheduled, allScheduled, finishedAt, debug.
+// R[] = repeated bars shared by the tracks below.
+const R = ["x.h.s.h.x.hks.h.","x.h.s.h.x.h.s.h.","Bb3 F4 Bb4 D5 F4 Bb4 D5 F4 Bb3 F4 Bb4 D5 F4 Bb4 D5 F4","D4:2 A4:2 D5:2 F#5:2 A4:2 D5:2 F#5:2 A4:2","Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4 Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 D3:2","G2:2 r G3:2 r D3:2 G2:2 r G3:2 D3:2 B2","G3:2 D4:2 G4:2 B4:2 D4:2 G4:2 B4:2 D4:2","w.hhs.h.x.hhs.h.","x.h.s.h.k.t.ttss","x.hhs.h.x.hhs.h.","x.hhs.h.x.hks.hh","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2:2 E3:2","C4 G4 C5 Eb5 G4 C5 Eb5 G4 C4 G4 C5 Eb5 G4 C5 Eb5 G4","D2:2 D2:2 D3:2 A2:2 D2:2 D2:2 D3:2 C3:2","D4 A4 D5 F#5 A4 D5 F#5 A4 D4 A4 D5 F#5 A4 D5 F#5 A4","D4 A4 D5 F5 A4 D5 F5 A4 D4 A4 D5 F5 A4 D5 F5 A4","E2:2 E3:2 E2:2 B2:2 E2:2 E3:2 B2:2 D3:2","k.h.b.h.k.h.b.h.","w.h.s.h.x.hks.h.","A2:2 E2:2 A2:2 C#3:2 E2:2 A2:2 G2:2 C#3:2","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 G4","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3 C3 Eb3 C3","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2 D3 F2 D3","C4:2 G4:2 C5:2 E5:2 G4:2 C5:2 E5:2 G4:2","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 F#3:2","Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4 Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 D3:2 B2:2","k.hhb.h.k.hhb.h.","Bb2:2 Bb2:2 Bb3:2 F2:2 Bb2:2 Bb2:2 F2:2 D3:2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2 G2 Bb2 G2","C4 G4 C5 E5 G4 C5 E5 G4 C4 G4 C5 E5 G4 C5 E5 G4","D3:2 r A2:2 r F#3:2 D3:2 r A2:2 F#3:2 A2","E2:2 r E3:2 r B2:2 E2:2 r E3:2 B2:2 G2","E3:2 B3:2 E4:2 G4:2 B3:2 E4:2 G4:2 B3:2","E4:2 B4:2 E5:2 G5:2 B4:2 E5:2 G5:2 B4:2","Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2 G2 Bb2 G2","G3 D4 G4 B4 D4 F4 B4 D4 G3 D4 G4 B4 D4 F4 B4 D4","x.h.s.h.k.tttsss","A2:2 E2:2 A2:2 E2:2 A2:2 C#3:2 E2:2 G2:2","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 E4","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3:2 C3:2","B2:2 B3:2 B2:2 F#2:2 B2:2 B3:2 F#2:2 D3:2","B4 F#4 B4 D5 F#4 B4 D5 F#4 B4 F#4 B4 D5 F#4 B4 D5 F#4","B5:4 A5:2 G5:2 F#5:2 E5:2 D5:4","Bb4:2 D5:2 F5:2 G5:2 A5:2 G5:2 F5:2 D5:2","Bb5:4 G5:2 Eb5:2 G5:2 Bb5:2 C6:2 Bb5:2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2:2 G2:2","C3:2 r G3:2 r E3:2 C3:2 r G2:2 E3:2 G2","C5:2 C5 Eb5:2 G5:3 F5:2 Eb5:2 D5:2 C5:2","D5:2 D5 F5:2 E5 D5:2 D5:2 A4:2 C#5:2 D5:2","D6:4 B5:2 G5:2 F5:2 D5:2 B4:2 G4:2","E4 B4 E5 G5 B4 E5 G5 B4 E4 B4 E5 G5 B4 E5 G5 B4","G2:2 G2:2 G3:2 D3:2 G2:2 G2:2 D3:2 Bb2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 F3 B2 D3 B2","G3 D4 G4 Bb4 D4 G4 Bb4 D4 G3 D4 G4 Bb4 D4 G4 Bb4 D4","G4 D5 G5 B5 D5 G5 B5 D5 G4 D5 G5 B5 D5 G5 B5 D5","G4:2 D5:2 G5:2 B5:2 F#4:2 A4:2 D5:2 F#5:2","k.h.b.h.k.hhb.h.","k.h.b.h.k.hkb.h.","x.h.s.h.x.h.s.hk","x.h.s.h.x.hks.hk"];
 
-// Small synthesized percussion, plucked strings and blade sounds. No media requests.
+const TRACKS = {
+
+menu: {
+name: "月下启程 · Moonlit Departure",
+bpm: 126, loop: true, order: ["A","B"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 7, mix: {"lead":0.24,"harm":0.075,"bass":0.33,"kit":0.82},
+sections: {
+
+A: {
+lead: ["A4:2 D5:2 F#5:2 A5:2 B5:2 A5:2 F#5:4",R[44],"E5:2 F#5:2 A5:4 F#5:2 E5:2 D5:2 F#5:2","E5:4 C#5:2 E5:2 A5:4 G5:2 E5:2","D5:2 F#5:2 A5:2 D6:2 C#6:2 A5:2 F#5:4","B5:4 A5:2 G5:2 F#5:4 A5:2 B5:2","C#5:2 E5:2 A5:2 C#6:2 B5:2 A5:2 E5:4","D6:4 A5:2 F#5:2 D5:4 r:4"].join('|'),
+harm: [R[3],R[57],"B3:2 F#4:2 B4:2 D5:2 D4:2 A4:2 D5:2 F#5:2","A3:2 E4:2 A4:2 C#5:2 E4:2 G4:2 C#5:2 E4:2",R[3],R[57],"A3:2 E4:2 A4:2 C#5:2 E4:2 A4:2 C#5:2 E4:2","D4:2 A4:2 D5:2 F#5:2 A4:2 D5:2 F#5:2 D5:2"].join('|'),
+bass: [R[5],"G2:2 G3:2 G2:2 D3:2 D2:2 D3:2 D2:2 A2:2","B2:2 F#2:2 B2:2 D3:2 D2:2 A2:2 D2:2 D3:2",R[39],R[5],"G2:2 G3:2 G2:2 D3:2 F#2:2 F#3:2 A2:2 D3:2","A2:2 A3:2 A2:2 E2:2 A2:2 A3:2 E2:2 G2:2",R[5]].join('|'),
+kit: [R[0],R[1],R[0],"x.h.s.h.x.h.s.x.",R[0],R[1],R[0],R[9]].join('|'),
+},
+
+B: {
+lead: `F#5:2 B5:2 D6:4 C#6:2 B5:2 A5:2 F#5:2|
+B5:4 D6:2 B5:2 A5:2 G5:4 D5:2|
+F#5:2 A5:2 D6:4 C#6:2 A5:2 F#5:2 A5:2|
+E5:2 A5:2 C#6:4 B5:2 A5:2 G5:2 E5:2|
+F#5:2 B5:2 D6:4 E6:2 D6:2 C#6:2 B5:2|
+D6:4 B5:2 D6:2 E6:2 D6:2 B5:4|
+A5:2 C#6:2 E6:4 D6:2 C#6:2 B5:2 A5:2|
+G5:2 F#5:2 E5:2 D5:2 A4:2 D5:2 F#5:2 A5:2`,
+harm: [R[43],R[56],R[15],R[40],R[43],R[56],R[40],R[15]].join('|'),
+bass: [R[42],R[27],R[5],R[39],R[42],R[27],"A2:2 E2:2 A2:2 C#3:2 E2:2 A2:2 E2:2 G2:2",R[5]].join('|'),
+kit: [R[19],R[1],R[0],R[1],R[19],R[1],R[0],R[9]].join('|'),
+},
+},
+},
+
+training: {
+name: "竹影小试 · Bamboo Grove Practice",
+bpm: 116, loop: true, order: ["A","B"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 6, mix: {"lead":0.22,"harm":0.08,"bass":0.31,"kit":0.72},
+sections: {
+
+A: {
+lead: `D5:2 B4:2 G4:2 B4:2 D5:2 E5:2 D5:2 B4:2|
+C5:2 E5:2 G5:2 E5:2 D5:2 B4:2 G4:4|
+D5:2 B4:2 G4:2 B4:2 D5:2 G5:2 F#5:2 E5:2|
+D5:4 A4:2 D5:2 F#5:4 E5:2 D5:2|
+B4:2 D5:2 G5:2 D5:2 B4:2 D5:2 G5:2 A5:2|
+B4:2 E5:2 G5:2 E5:2 B4:2 E5:2 G5:2 F#5:2|
+E5:2 G5:2 E5:2 C5:2 D5:2 F#5:2 A5:2 F#5:2|
+G5:4 D5:2 B4:2 G4:4 r:4`,
+harm: [R[7],"C4:2 G4:2 C5:2 E5:2 G3:2 D4:2 G4:2 B4:2",R[7],R[3],R[7],R[34],"C4:2 G4:2 C5:2 E5:2 D4:2 A4:2 D5:2 F#5:2",R[7]].join('|'),
+bass: [R[6],"C3:2 r G3:2 r E3:2 G2:2 r G3:2 D3:2 B2",R[6],R[32],R[6],R[33],"C3:2 r G3:2 r E3:2 D3:2 r A2:2 F#3:2 A2",R[6]].join('|'),
+kit: [R[18],R[18],R[59],R[18],R[18],R[59],R[18],"k.h.b.h.k.h.b.bb"].join('|'),
+},
+
+B: {
+lead: `E5:2 B4:2 E5:2 G5:2 F#5:2 E5:2 D5:2 E5:2|
+E5:2 C5:2 E5:2 G5:2 E5:2 D5:2 C5:2 D5:2|
+D5:2 B4:2 D5:2 G5:2 A5:2 G5:2 F#5:2 D5:2|
+D5:2 F#5:2 A5:2 F#5:2 E5:2 D5:2 A4:4|
+G5:2 E5:2 B4:2 E5:2 G5:2 A5:2 G5:2 E5:2|
+G5:2 E5:2 C5:2 E5:2 G5:2 E5:2 D5:2 C5:2|
+A5:2 F#5:2 D5:2 F#5:2 A5:2 B5:2 A5:2 F#5:2|
+G5:2 F#5:2 E5:2 D5:2 B4:2 D5:2 G5:4`,
+harm: [R[34],R[24],R[7],R[3],R[34],R[24],R[3],R[7]].join('|'),
+bass: [R[33],R[48],R[6],R[32],R[33],R[48],R[32],R[6]].join('|'),
+kit: [R[28],R[58],R[28],"k.h.b.h.k.h.b.hb",R[28],R[58],R[28],"k.h.b.h.k.h.bbh."].join('|'),
+},
+},
+},
+
+field: {
+name: "月下对决 · 荒原 · Moonlit Duel: Wilds",
+bpm: 148, loop: true, order: ["A","B"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 7, mix: {"lead":0.23,"harm":0.075,"bass":0.34,"kit":0.9},
+sections: {
+
+A: {
+lead: `E5:4 B4:2 E5:2 G5:4 F#5:2 E5:2|
+G5:4 E5:2 C5:2 D5:2 E5:2 G5:4|
+A5:4 G5:2 D5:2 E5:2 F#5:2 G5:4|
+F#5:4 A5:2 F#5:2 E5:2 D5:2 E5:2 F#5:2|
+E5:4 B4:2 E5:2 G5:4 A5:2 B5:2|
+C6:4 B5:2 G5:2 A5:2 G5:2 E5:2 D5:2|
+D5:2 F#5:2 A5:2 F#5:2 G5:2 A5:2 B5:2 A5:2|
+G5:2 F#5:2 E5:2 B4:2 E5:4 r:4`,
+harm: [R[35],R[24],"G4:2 B4:2 D5:2 G5:2 B4:2 D5:2 G5:2 B4:2",R[3],R[35],R[24],R[3],R[35]].join('|'),
+bass: [R[17],R[12],R[27],R[25],R[17],R[12],R[25],R[17]].join('|'),
+kit: [R[0],R[1],R[0],R[1],R[0],R[1],R[0],R[9]].join('|'),
+},
+
+B: {
+lead: `E5:2 G5:2 C6:4 B5:2 A5:2 G5:2 E5:2|
+A5:4 F#5:2 A5:2 D6:4 C6:2 A5:2|
+B5:4 G5:2 E5:2 G5:2 A5:2 B5:4|
+B5:4 A5:2 G5:2 D5:2 G5:2 A5:2 B5:2|
+C6:4 B5:2 A5:2 G5:4 E5:2 G5:2|
+A5:4 B5:2 A5:2 F#5:4 A5:2 D6:2|
+E5:2 G5:2 B5:4 A5:2 G5:2 E5:2 D5:2|
+F#5:4 D#5:2 F#5:2 B5:4 A5:2 F#5:2`,
+harm: [R[31],R[15],R[52],"G4 B4 D5 G5 B4 D5 G5 B4 G4 B4 D5 G5 B4 D5 G5 B4",R[31],R[15],R[52],"B3 F#4 B4 D#5 F#4 B4 D#5 A4 B3 F#4 B4 D#5 F#4 B4 D#5 F#4"].join('|'),
+bass: [R[12],R[25],R[17],R[27],R[12],R[25],R[17],"B2:2 F#2:2 B2:2 D#3:2 B2:2 F#2:2 B2:2 D#3:2"].join('|'),
+kit: [R[19],R[1],R[0],R[1],R[19],R[1],"x.h.s.o.x.hks.h.",R[9]].join('|'),
+},
+},
+},
+
+tense: {
+name: "刀锋迫近 · Closing Blades",
+bpm: 160, loop: true, order: ["A","B"],
+leadDuty: 0.125, harmDuty: 0.125, vibrato: 0, mix: {"lead":0.255,"harm":0.06,"bass":0.35,"kit":0.9},
+sections: {
+
+A: {
+lead: [R[50],"Bb4:2 D5:2 F5:2 G5:2 F5:2 E5:2 D5:2 Bb4:2","A4:2 C5:2 F5:2 E5:2 D5:2 C5:2 A4:2 C5:2","G4:2 C5:2 E5:2 D5:2 C5:2 Bb4:2 G4:4",R[50],R[45],"G4:2 Bb4:2 D5:2 C5:2 Bb4:2 A4:2 G4:2 A4:2","A4:2 C#5:2 E5:2 G5:2 E5:2 D5:2 C#5:4"].join('|'),
+harm: [R[16],R[2],"F3 C4 F4 A4 C4 F4 A4 C4 F3 C4 F4 A4 C4 F4 A4 C4",R[31],R[16],R[2],R[55],R[21]].join('|'),
+bass: [R[14],R[29],"F2:2 F2:2 F3:2 C3:2 F2:2 F2:2 C3:2 A2:2",R[12],R[14],R[29],R[53],R[20]].join('|'),
+kit: [R[0],R[60],R[0],R[9],R[0],R[60],R[0],R[38]].join('|'),
+},
+
+B: {
+lead: ["D5 F5 A5:2 G5 F5 E5:2 D5 F5 A5:2 C#5:2 D5:2","E5:2 C#5:2 A4:2 C#5:2 E5:2 G5:2 A5:4","A5:2 F5:2 D5 F5 A5:2 G5 F5 E5:2 C#5:2 D5:2",R[45],"G5:4 D5:2 Bb4:2 D5:2 G5:2 F5:2 D5:2","A5:4 G5:2 E5:2 C#5:4 E5:2 A5:2","D5 F5 A5 G5 F5 E5 D5:2 A4:2 C#5:2 D5:4","A4 C#5 E5 G5 A5:2 G5:2 E5:2 C#5:2 A4:4"].join('|'),
+harm: [R[16],R[21],R[16],R[2],R[55],R[21],R[16],R[21]].join('|'),
+bass: [R[14],R[20],R[14],R[29],R[53],R[20],R[14],R[20]].join('|'),
+kit: [R[8],R[10],R[11],"x.h.s.h.x.hhs.h.",R[8],R[10],R[11],"x.h.s.h.k.ttssss"].join('|'),
+},
+},
+},
+
+final: {
+name: "赤月终焉 · Crimson Moon Finale",
+bpm: 176, loop: true, order: ["A","B","C"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 8, mix: {"lead":0.24,"harm":0.07,"bass":0.35,"kit":0.95},
+sections: {
+
+A: {
+lead: [R[49],"Ab4:2 C5:2 Eb5:4 D5:2 C5:2 Bb4:2 Ab4:2","G4:2 Bb4:2 Eb5:4 D5:2 C5:2 Bb4:2 G4:2","F4:2 Bb4:2 D5:4 C5:2 Bb4:2 Ab4:2 F4:2",R[49],"Ab4:2 C5:2 Eb5:4 G5:2 F5:2 Eb5:2 C5:2","F4:2 Ab4:2 C5:4 Eb5:2 D5:2 C5:2 Ab4:2","G4:2 B4:2 D5:4 F5:4 D5:2 B4:2"].join('|'),
+harm: [R[13],R[4],R[26],R[2],R[13],R[4],"F3 C4 F4 Ab4 C4 F4 Ab4 C4 F3 C4 F4 Ab4 C4 F4 Ab4 C4",R[37]].join('|'),
+bass: [R[47],R[41],"Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2:2 G2:2","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2:2 D3:2",R[47],R[41],"F2:2 F3:2 F2:2 C3:2 F2:2 F3:2 C3:2 Ab2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 F3:2 B2:2"].join('|'),
+kit: [R[0],R[61],R[0],R[9],R[0],R[61],R[0],R[38]].join('|'),
+},
+
+B: {
+lead: ["Eb5:2 G5:2 Bb5:4 C6:2 Bb5:2 G5:2 Eb5:2","F5:2 Bb5:2 D6:4 C6:2 Bb5:2 G5:2 F5:2","Eb5:2 G5:2 C6:4 Bb5:2 G5:2 Eb5:2 C5:2","Ab4:2 C5:2 Eb5:4 F5:2 Eb5:2 C5:2 Ab4:2",R[46],"Bb5:4 F5:2 D5:2 F5:2 Bb5:2 C6:2 Bb5:2","C6:4 Ab5:2 Eb5:2 Ab5:2 C6:2 Bb5:2 Ab5:2",R[51]].join('|'),
+harm: [R[26],R[2],R[13],R[4],R[26],R[2],R[4],R[37]].join('|'),
+bass: [R[36],R[23],R[30],R[22],R[36],R[23],R[22],R[54]].join('|'),
+kit: [R[8],R[10],R[11],"x.h.s.h.x.hhs.o.",R[8],R[10],R[11],R[38]].join('|'),
+},
+
+C: {
+lead: ["G5:2 C6:4 Bb5:2 G5:2 Eb5:2 G5:4","Ab5:4 G5:2 Eb5:2 C5:2 Eb5:2 G5:4",R[46],"F5:2 Bb5:2 D6:4 C6:2 A5:2 F5:2 D5:2","G5:2 C6:4 Bb5:2 G5:2 Eb5:2 G5:2 Bb5:2","C6:4 Ab5:2 Eb5:2 C5:2 Eb5:2 Ab5:4","D6:4 Bb5:2 F5:2 D5:2 F5:2 Bb5:2 D6:2",R[51]].join('|'),
+harm: [R[13],R[4],R[26],R[2],R[13],R[4],R[2],R[37]].join('|'),
+bass: [R[30],R[22],R[36],R[23],R[30],R[22],R[23],R[54]].join('|'),
+kit: [R[8],R[11],R[10],R[0],R[8],R[11],R[10],"w.h.s.h.k.tttsss"].join('|'),
+},
+},
+},
+
+win: {
+name: "月华凯歌 · Moonlit Triumph",
+bpm: 160, loop: false, order: ["A","B"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 0, mix: {"lead":0.25,"harm":0.1,"bass":0.32,"kit":0.9},
+sections: {
+
+A: {
+lead: `D5:2 F#5:2 A5:2 D6:4 C6:2 B5:2 A5:2`,
+harm: [R[15]].join('|'),
+bass: [R[5]].join('|'),
+kit: [R[19]].join('|'),
+},
+
+B: {
+lead: [R[44]].join('|'),
+harm: `G4 B4 D5 G5 B4 D5 G5 B4 D4 A4 D5 F#5 A4 D5 F#5 A4`,
+bass: `G2:2 G3:2 G2:2 D3:2 D2:2 D3:2 A2:2 D3:2`,
+kit: `x.h.s.h.k.s.c...`,
+},
+},
+},
+
+lose: {
+name: "月蚀挽歌 · Eclipse Lament",
+bpm: 144, loop: false, order: ["A","B"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 9, mix: {"lead":0.235,"harm":0.08,"bass":0.32,"kit":0.75},
+sections: {
+
+A: {
+lead: `E5:4 C5:2 A4:2 F4:4 A4:2 C5:2`,
+harm: `A3:2 E4:2 A4:2 C5:2 F3:2 C4:2 F4:2 A4:2`,
+bass: `A2:4 E2:2 A2:2 F2:4 C3:2 F2:2`,
+kit: `k.....t.....k.t.`,
+},
+
+B: {
+lead: `D5:2 C5:2 B4:2 G#4:2 A4:4 r:4`,
+harm: `D4:2 A4:2 E4:2 B4:2 A3:2 E4:2 A4:2 C5:2`,
+bass: `D2:4 E2:4 A2:8`,
+kit: `k.....t.q.....t.`,
+},
+},
+},
+};
 class Soundtrack {
-  constructor() {
-    this.muted = false;
-    try {
-      this.muted = localStorage.getItem('moon-mute') === '1';
-    } catch {}
-    this.index = 0;
-  }
-  unlock() {
-    if (this.muted || !window.AudioContext) return;
-    if (!this.ctx) {
-      const ctx = (this.ctx = new AudioContext());
-      this.main = ctx.createGain();
-      this.main.gain.value = 0.42;
-      this.main.connect(ctx.destination);
-      this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const samples = this.noise.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-      this.next = 0;
-    }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-  }
-  toggle() {
-    this.muted = !this.muted;
-    if (!this.muted) this.unlock();
-    if (this.ctx) this.main.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.012);
-    try {
-      localStorage.setItem('moon-mute', Number(this.muted));
-    } catch {}
-    this.sfx('guard');
-  }
-  tone(hz, to, len, volume, kind = 'sine', offset = 0) {
-    const ctx = this.ctx,
-      t = ctx.currentTime + offset;
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(volume, t + 0.006);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    env.connect(this.main);
-    let node, pitch;
-    if (kind === 'noise') {
-      node = ctx.createBufferSource();
-      node.buffer = this.noise;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.Q.value = 0.68;
-      node.connect(filter);
-      filter.connect(env);
-      pitch = filter.frequency;
-    } else {
-      node = ctx.createOscillator();
-      node.type = kind;
-      node.connect(env);
-      pitch = node.frequency;
-    }
-    pitch.setValueAtTime(hz, t);
-    pitch.exponentialRampToValueAtTime(to, t + len * 0.86);
-    node.start(t);
-    node.stop(t + len);
-  }
-  pluck(hz, v, offset = 0) {
-    this.tone(hz * 1.01, hz, 0.84, v, 'triangle', offset);
-    this.tone(hz * 2, hz * 2.01, 0.47, v * 0.44, 'sine', offset);
-    this.tone(hz * 3, hz * 3, 0.13, v * 0.34, 'triangle', offset);
-    this.tone(hz * 5, hz * 5, 0.065, v * 0.34, 'noise', offset);
-  }
-  drum(v, delay = 0) {
-    this.tone(149, 45, 0.46, v, 'sine', delay);
-    this.tone(276, 72, 0.24, v * 0.47, 'triangle', delay);
-    this.tone(900, 116, 0.185, v * 0.64, 'noise', delay);
-  }
-  music(intense) {
-    if (!this.ctx || this.muted || this.ctx.currentTime < this.next) return;
-    const i = this.index++ % 64;
-    const level = Number(intense) || 0;
-    this.next = this.ctx.currentTime + (level === 2 ? 0.127 : level ? 0.146 : 0.173);
-    if (i % 8 === 0 || i % 16 === 11 || (level && i % 8 === 6) || (level === 2 && i % 8 === 3))
-      this.drum(i % 8 ? 0.12 : 0.23);
-    if (i % 4 === 2) this.tone(3200, 630, 0.14, 0.054, 'noise');
-    if (i % 16 === 0) this.tone(73.4, 73.4, 2.65, 0.094, 'triangle');
-    if (level === 2 && i % 16 === 8) this.tone(185, 92, 0.3, 0.2, 'triangle');
-    const n = [146.83, 220, 293.66, 329.63, 349.23, 440, 523.25, 587.33];
-    const notes = [
-      2,
-      ,
-      5,
-      4,
-      ,
-      2,
-      ,
-      1,
-      0,
-      ,
-      ,
-      1,
-      2,
-      ,
-      ,
-      ,
-      2,
-      ,
-      4,
-      5,
-      ,
-      ,
-      6,
-      5,
-      4,
-      ,
-      2,
-      ,
-      ,
-      1,
-      ,
-      ,
-      0,
-      ,
-      1,
-      ,
-      ,
-      2,
-      ,
-      4,
-      5,
-      ,
-      ,
-      ,
-      4,
-      ,
-      2,
-      1,
-      2,
-      ,
-      ,
-      5,
-      ,
-      7,
-      ,
-      6,
-      5,
-      ,
-      4,
-      ,
-      2,
-      ,
-      ,
-      1,
-    ];
-    if (notes[i] != null) this.pluck(n[notes[i]], 0.085);
-  }
-  sfx(name, unit, data) {
-    if (this.muted || !this.ctx) return;
-    switch (name) {
-      case 'start':
-      case 'round':
-        this.drum(0.53);
-        this.pluck(293, 0.2);
-        this.pluck(440, 0.19, 0.11);
-        break;
-      case 'swing':
-        this.tone(560, 6700, 0.157, 0.34, 'noise');
-        this.tone(922, 146, 0.16, 0.2, 'triangle');
-        break;
-      case 'hit':
-        if (data?.grab) {
-          this.drum(0.72);
-          this.tone(190, 48, 0.46, 0.5, 'sawtooth');
-          this.tone(2400, 320, 0.3, 0.4, 'noise');
-          break;
-        }
-        if (data?.key === 'execute') {
-          this.drum(0.84);
-          this.tone(120, 40, 0.95, 0.44, 'sawtooth');
-          this.tone(3400, 260, 0.42, 0.5, 'noise');
-          [880, 1320, 1980].forEach((h, i) => this.tone(h, h, 0.9, 0.26 / (i + 1), 'triangle'));
-          break;
-        }
-        this.drum(data?.ult ? 0.78 : 0.62);
-        this.tone(3600, 488, data?.ult ? 0.38 : 0.28, data?.ult ? 0.66 : 0.56, 'noise');
-        this.tone(860, 68, 0.16, 0.28, 'sawtooth');
-        if (data?.key === 'counter' || data?.key === 'chargeMax')
-          [1320, 1980, 2960].forEach((h, i) => this.tone(h, h * 1.004, 0.42, 0.24 / (i + 1), 'triangle'));
-        break;
-      case 'parry':
-      case 'guard':
-        this.tone(5400, 950, 0.17, 0.45, 'noise');
-        [1108, 1661, 2751, 4465].forEach((h, i) =>
-          this.tone(h, h * 0.998, name === 'parry' ? 0.92 : 0.34, 0.27 / (i + 1)),
-        );
-        break;
-      case 'guardbreak':
-        this.drum(0.7);
-        this.tone(1800, 120, 0.36, 0.5, 'noise');
-        this.tone(320, 70, 0.34, 0.36, 'sawtooth');
-        break;
-      case 'clash':
-        this.tone(4600, 1400, 0.22, 0.5, 'noise');
-        [1660, 2490, 3320, 4980].forEach((h, i) => this.tone(h, h * 0.994, 0.5, 0.24 / (i + 1)));
-        this.drum(0.5);
-        break;
-      case 'perceive':
-        this.tone(5200, 900, 0.2, 0.52, 'noise');
-        [1318, 1976, 2637, 3951].forEach((h, i) => this.tone(h, h * 1.002, i ? 0.7 : 1.0, 0.3 / (i + 1)));
-        this.drum(0.62);
-        break;
-      case 'stagger':
-        this.drum(0.84);
-        this.tone(160, 42, 0.85, 0.46, 'sawtooth');
-        this.tone(3200, 240, 0.5, 0.42, 'noise');
-        this.pluck(392, 0.24, 0.14);
-        break;
-      case 'evade':
-        this.tone(900, 4200, 0.16, 0.24, 'noise');
-        this.pluck(988, 0.16);
-        break;
-      case 'tired':
-        this.tone(180, 90, 0.16, 0.2, 'triangle');
-        break;
-      case 'revive':
-      case 'dummyReset':
-        this.pluck(660, 0.14);
-        break;
-      case 'chargeStart':
-        this.tone(240, 520, 0.3, 0.14, 'triangle');
-        break;
-      case 'feint':
-        this.tone(700, 2600, 0.1, 0.14, 'noise');
-        break;
-      case 'blink':
-        this.tone(2400, 180, 0.26, 0.34, 'noise');
-        this.tone(620, 220, 0.24, 0.18, 'triangle');
-        break;
-      case 'slam':
-        this.drum(0.66);
-        this.tone(120, 46, 0.42, 0.42, 'sine');
-        this.tone(2200, 160, 0.3, 0.3, 'noise');
-        break;
-      case 'charge':
-      case 'charged':
-        this.pluck(660, 0.18);
-        this.pluck(880, 0.2, 0.1);
-        break;
-      case 'jump':
-      case 'land':
-        this.tone(454, 132, 0.18, 0.23, 'noise');
-        break;
-      case 'dash':
-        this.tone(2120, 230, 0.21, 0.38, 'noise');
-        break;
-      case 'awaken':
-        this.drum(0.64);
-        this.drum(0.54, 0.22);
-        this.drum(0.54, 0.38);
-        this.tone(230, 73, 1.25, 0.32, 'triangle');
-        this.pluck(440, 0.18, 0.4);
-        this.pluck(659, 0.2, 0.56);
-        if (data?.final) {
-          this.drum(0.7, 0.6);
-          this.tone(116, 38, 1.8, 0.4, 'sawtooth');
-          this.pluck(880, 0.22, 0.72);
-          this.pluck(1174, 0.2, 0.9);
-        }
-        break;
-      case 'cast':
-        this.tone(210, 740, 0.62, 0.18, 'triangle');
-        this.pluck(587, 0.22);
-        break;
-      case 'eruption':
-        this.drum(0.36);
-        this.tone(2800, 124, 0.43, 0.34, 'noise');
-        break;
-      case 'warning':
-      case 'super':
-        this.tone(75, 579, 0.59, 0.26, 'triangle');
-        this.tone(630, 4810, 0.5, 0.23, 'noise');
-        this.drum(0.44);
-        break;
-      case 'finish':
-        this.drum(0.58);
-        this.drum(0.54, 0.174);
-        this.tone(138, 44, 1.2, 0.41);
-        break;
-      case 'over':
-        (unit === 0 ? [294, 440, 587, 880] : [349, 330, 220, 147]).forEach((h, i) =>
-          this.pluck(h, 0.25, i * 0.17),
-        );
-        break;
-    }
-  }
+
+constructor() {
+this.muted = false;
+try {
+this.muted = localStorage.getItem('moon-mute') === '1';
+} catch {}
+this.ctx = this.main = this.musicBus = this.noise = null;
+this.waves = {};
+this.mode = 'idle'; // idle | battle | theme
+this.tier = -1;
+this.themeName = null;
+this.track = null;
+this.trackId = null;
+this.pos = 0;
+this.nextTime = 0;
+this.stepDur = 0.1;
+this.loops = 0;
+this.steps = 0;
+this.scheduled = 0;
+this.allScheduled = false;
+this.finishedAt = 0;
+this.pausedAt = 0;
+this.timer = null;
+this.trackGain = null;
+this._cache = {};
+this._resuming = false;
+this._visBound = false;
+this._lookahead = 0.26;
+this._pump = 42;
+this._mus = 0.72;
+this.debug = false;
+this._bind();
+}
+
+// ── public API ──────────────────────────────────────────────────────────
+
+unlock() {
+const C = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+if (!C) return;
+if (!this.ctx) {
+let c;
+try {
+c = new C();
+} catch {
+return;
+}
+this.ctx = c;
+this.main = c.createGain();
+this.main.gain.value = this.muted ? 0 : 0.42;
+this.main.connect(c.destination);
+this.musicBus = c.createGain();
+this.musicBus.gain.value = this._mus;
+this.musicBus.connect(this.main);
+this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 2), c.sampleRate);
+const s = this.noise.getChannelData(0);
+for (let i = 0; i < s.length; i++) s[i] = Math.random() * 2 - 1;
+if (!this._visBound && typeof document !== 'undefined' && document.addEventListener) {
+this._visBound = true;
+document.addEventListener('visibilitychange', () => this._vis());
+}
+}
+if (this.ctx.state !== 'running') {
+const p = this.ctx.resume();
+if (p && p.catch) p.catch(() => {});
+}
+if (!this.muted) this._play();
+}
+
+toggle() {
+this.muted = !this.muted;
+try {
+localStorage.setItem('moon-mute', this.muted ? '1' : '0');
+} catch {}
+const c = this.ctx;
+if (!this.muted) this.unlock();
+if (c && this.main) {
+const now = c.currentTime;
+const g = this.main.gain;
+try {
+g.cancelScheduledValues(now);
+} catch {}
+if (this.muted) {
+this._blip(true); // blip, then fade the bus and pause scheduling
+try {
+g.setValueAtTime(g.value, now);
+g.setTargetAtTime(0, now + 0.1, 0.022);
+} catch {}
+this._halt();
+} else {
+try {
+g.setTargetAtTime(0.42, now, 0.012);
+} catch {}
+this._play();
+this._blip(false);
+}
+} else if (this.muted) this._halt();
+if (this.debug) console.log('[sound] muted=' + this.muted + ' track=' + this.trackId);
+}
+
+music(intense) {
+const n = Number(intense);
+const tier = !isFinite(n) || n <= 0 ? 0 : n >= 2 ? 2 : 1;
+if (!this.ctx) this._try();
+if (this.mode === 'battle' && this.tier === tier) {
+this._play();
+return;
+}
+this.mode = 'battle';
+this.tier = tier;
+this.themeName = null;
+this._begin(tier === 2 ? 'final' : tier === 1 ? 'tense' : 'field');
+}
+
+theme(name) {
+if (name === null || name === undefined || name === false || name === '' || name === 'none') {
+this._stop();
+return;
+}
+if (name !== 'menu' && name !== 'training' && name !== 'win' && name !== 'lose') {
+this._stop();
+return;
+}
+if (!this.ctx) this._try();
+if (this.mode === 'theme' && this.themeName === name) {
+this._play();
+return;
+}
+this.mode = 'theme';
+this.tier = -1;
+this.themeName = name;
+this._begin(name);
+}
+
+sfx(name, unit, data) {
+if (this.muted) return;
+if (!this.ctx) {
+this._try();
+if (!this.ctx) return;
+}
+const t = this.ctx.currentTime + 0.006;
+const d = data || {};
+switch (name) {
+
+// ── UI / flow ──
+case 'select':
+this._p(988, t, 0.045, 0.2, 0.25);
+this._p(1319, t + 0.055, 0.06, 0.2, 0.25);
+break;
+case 'confirm':
+this._p(659, t, 0.07, 0.22, 0.25);
+this._p(988, t + 0.065, 0.07, 0.22, 0.25);
+this._p(1319, t + 0.13, 0.2, 0.24, 0.25, 0, 'note');
+this._n(t + 0.13, 0.22, 0.14, 'highpass', 5200);
+this._k(t, 0.4);
+break;
+case 'start': {
+this._duck(0.58, 0.12);
+this._k(t, 0.55);
+this._n(t, 0.2, 0.2, 'highpass', 4500);
+[440, 659, 880, 1319].forEach((f, i) => {
+this._p(f, t + i * 0.06, 0.16, 0.23, 0.25, 0, 'note');
+this._p(f / 2, t + i * 0.06, 0.12, 0.1, 0.5);
+});
+break;
+}
+case 'round': {
+this._duck(0.5, 0.16);
+this._k(t, 0.62);
+this._k(t + 0.27, 0.56);
+this._n(t, 0.36, 0.22, 'highpass', 3800);
+[294, 440, 587, 880].forEach((f, i) => {
+this._p(f, t + i * 0.1, 0.28, 0.22, 0.25, 0, 'note');
+this._t(f / 2, t + i * 0.1, 0.22, 0.22, 0, 'note');
+});
+break;
+}
+case 'reset':
+this._t(220, t, 0.16, 0.14, 110);
+this._n(t, 0.16, 0.09, 'lowpass', 1200, 300);
+break;
+case 'empty':
+this._p(196, t, 0.07, 0.16, 0.5, 130);
+this._n(t, 0.05, 0.07, 'lowpass', 500);
+break;
+
+// ── swordplay ──
+case 'swing': {
+const hi = unit === 1 ? 1700 : 1400;
+this._n(t, 0.14, 0.3, 'bandpass', hi * 0.6, hi * 2.5, 1.15);
+this._n(t, 0.08, 0.12, 'highpass', 5200);
+this._p(1320, t, 0.09, 0.13, 0.25, 520);
+break;
+}
+case 'hit': {
+const exec = !!(d.execute || d.key === 'execute');
+const grab = !!d.grab;
+const ult = !!d.ult;
+const hurt = unit === 0;
+const w = Math.min(1.3, 0.82 + Math.min(0.45, (Number(d.damage) || 6) * 0.018));
+const ex = exec ? 0.6 : 1; // execution layers stack on top of the base punch
+this._duck(exec ? 0.34 : ult || grab ? 0.42 : 0.55, exec ? 0.22 : 0.11);
+this._n(t, 0.16, 0.44 * w * ex, 'bandpass', 3400, 380, 0.8);
+this._n(t, 0.035, 0.22 * w * ex, 'highpass', 5200);
+this._t(hurt ? 130 : 155, t, 0.17, 0.52 * w * ex, 42);
+this._p(hurt ? 430 : 540, t, 0.085, 0.2 * w * ex, 0.5, 78);
+if (hurt) this._t(104, t + 0.015, 0.24, 0.3 * w * ex, 38);
+if (d.hazard) {
+this._p(1568, t, 0.1, 0.18, 0.125, 320);
+this._n(t, 0.2, 0.2, 'highpass', 2400, 700);
+}
+if (grab) {
+this._k(t, 0.74);
+this._n(t, 0.36, 0.28, 'lowpass', 2000, 160, 0.8);
+this._t(128, t, 0.46, 0.46, 34);
+this._p(360, t, 0.3, 0.2, 0.25, 55);
+}
+if (ult) {
+this._k(t, 0.68);
+this._n(t, 0.42, 0.26, 'highpass', 4200, 500);
+this._a([880, 1319, 1760], t + 0.02, 0.03, 0.24, 0.14, 0.125, 'note');
+}
+if (exec) {
+this._k(t, 0.72);
+this._k(t + 0.13, 0.52);
+this._n(t, 0.52, 0.3, 'bandpass', 3000, 240, 0.7);
+this._n(t, 0.4, 0.2, 'highpass', 5000, 600);
+this._t(190, t, 0.68, 0.52, 31);
+[880, 698, 587, 440, 330, 220, 165, 110].forEach((f, i) =>
+this._p(f, t + 0.03 + i * 0.055, 0.16, 0.18, 0.25, f * 0.82),
+);
+this._p(2637, t + 0.02, 0.5, 0.08, 0.125, 0, 'note');
+}
+if (d.key === 'counter') {
+this._a([1319, 1976, 2637], t + 0.02, 0.035, 0.3, 0.19, 0.125, 'note');
+this._n(t + 0.01, 0.16, 0.18, 'highpass', 5600);
+}
+if (d.key === 'chargeMax') {
+this._k(t + 0.02, 0.78);
+this._t(150, t, 0.32, 0.4, 40);
+this._p(220, t, 0.16, 0.18, 0.5, 58);
+}
+if (d.guardBreak && !exec) {
+this._n(t + 0.02, 0.3, 0.32, 'highpass', 3800, 380);
+[1047, 784, 587, 440, 294].forEach((f, i) =>
+this._p(f, t + 0.02 + i * 0.038, 0.14, 0.16, 0.25, f * 0.62),
+);
+}
+break;
+}
+case 'parry': {
+this._duck(0.42, 0.14);
+this._n(t, 0.14, 0.42, 'highpass', 5200, 1700);
+this._n(t, 0.32, 0.22, 'bandpass', 3400, 5200, 1.4);
+[1319, 1976, 2637, 3520].forEach((f, i) => {
+this._p(f, t + i * 0.03, 0.44 - i * 0.05, 0.22 - i * 0.03, 0.125, 0, 'note');
+this._p(f / 2, t + i * 0.03, 0.28, 0.09, 0.25);
+});
+this._t(1760, t, 0.09, 0.16, 1320);
+this._p(2637, t + 0.06, 0.55, 0.075, 0.125, 0, 'note');
+break;
+}
+case 'guard':
+this._n(t, 0.09, 0.3, 'bandpass', 1100, 520, 0.9);
+this._p(392, t, 0.09, 0.2, 0.5, 196);
+this._t(140, t, 0.12, 0.26, 80);
+if (d.armor) this._p(247, t + 0.03, 0.12, 0.14, 0.5);
+break;
+case 'guardbreak': {
+this._duck(0.42, 0.16);
+this._k(t, 0.8);
+this._n(t, 0.34, 0.42, 'highpass', 3600, 360);
+this._n(t, 0.2, 0.3, 'bandpass', 1800, 700, 0.8);
+this._t(200, t, 0.34, 0.42, 46);
+[1047, 784, 587, 440, 294].forEach((f, i) => this._p(f, t + i * 0.04, 0.16, 0.2, 0.25, f * 0.6));
+break;
+}
+case 'clash': {
+this._duck(0.55, 0.1);
+this._k(t, 0.36);
+this._n(t, 0.12, 0.36, 'highpass', 4800, 2000);
+[1175, 1760, 2349, 3136].forEach((f, i) =>
+this._p(f, t + i * 0.022, 0.26 - i * 0.03, 0.2 - i * 0.025, 0.125, 0, 'note'),
+);
+this._t(330, t, 0.08, 0.26, 180);
+break;
+}
+case 'perceive': {
+this._duck(0.42, 0.2);
+this._n(t, 0.22, 0.32, 'highpass', 1800, 7000);
+this._n(t, 0.34, 0.16, 'bandpass', 5200, 900, 1.2);
+[880, 1319, 1760, 2637].forEach((f, i) =>
+this._p(f, t + i * 0.048, 0.5 - i * 0.06, 0.22 - i * 0.025, 0.125, 0, 'note'),
+);
+this._t(180, t, 0.5, 0.2, 360, 'swell');
+this._p(3951, t + 0.19, 0.55, 0.075, 0.125, 0, 'note');
+this._k(t, 0.45);
+break;
+}
+case 'stagger': {
+this._duck(0.4, 0.18);
+this._k(t, 0.9);
+this._t(180, t, 0.5, 0.5, 36);
+this._n(t, 0.4, 0.35, 'lowpass', 3200, 220, 0.8);
+[440, 349, 294, 220, 165].forEach((f, i) => this._p(f, t + i * 0.055, 0.2, 0.2 - i * 0.02, 0.5, f * 0.7));
+break;
+}
+case 'evade':
+this._n(t, 0.14, 0.22, 'bandpass', 800, 3800, 1.2);
+this._p(740, t, 0.1, 0.12, 0.25, 1480);
+break;
+case 'tired':
+this._t(190, t, 0.18, 0.16, 90);
+this._n(t, 0.16, 0.08, 'bandpass', 700, 300, 0.8);
+break;
+case 'revive':
+this._n(t, 0.3, 0.1, 'highpass', 3000);
+this._a([440, 587, 880, 1175], t, 0.065, 0.22, 0.18, 0.125, 'note');
+this._t(220, t, 0.32, 0.18, 440, 'swell');
+break;
+case 'dummyReset':
+this._p(660, t, 0.07, 0.16, 0.25);
+this._p(880, t + 0.075, 0.1, 0.14, 0.25);
+break;
+case 'chargeStart':
+this._t(220, t, 0.34, 0.18, 520, 'swell');
+this._p(330, t, 0.3, 0.1, 0.125, 660, 'swell');
+break;
+case 'charge':
+case 'charged': {
+const full = name === 'charged';
+this._p(full ? 880 : 660, t, 0.08, 0.18, 0.25);
+this._p(full ? 1319 : 880, t + 0.07, full ? 0.2 : 0.1, 0.2, 0.25, 0, 'note');
+if (full) this._n(t, 0.16, 0.14, 'highpass', 6000);
+break;
+}
+case 'feint':
+this._n(t, 0.09, 0.2, 'bandpass', 900, 2800, 1.4);
+this._p(900, t, 0.07, 0.12, 0.25, 520);
+break;
+case 'blink':
+this._n(t, 0.24, 0.36, 'bandpass', 3600, 180, 0.9);
+this._p(1320, t, 0.22, 0.2, 0.25, 180);
+this._p(2637, t, 0.06, 0.12, 0.125);
+break;
+case 'slam':
+this._duck(0.5, 0.14);
+this._k(t, 0.85);
+this._t(130, t, 0.34, 0.46, 38);
+this._n(t, 0.3, 0.34, 'lowpass', 2400, 160, 0.8);
+this._p(220, t, 0.14, 0.18, 0.5, 60);
+break;
+case 'jump': {
+const air = !!d.air;
+this._p(air ? 440 : 330, t, 0.11, 0.14, 0.25, air ? 880 : 660);
+this._n(t, 0.07, 0.08, 'highpass', 2500);
+break;
+}
+case 'land':
+this._n(t, 0.08, 0.2, 'lowpass', 700, 200);
+this._t(150, t, 0.1, 0.24, 68);
+break;
+case 'dash': {
+const back = !!d.back;
+this._n(t, 0.16, 0.28, 'bandpass', back ? 2600 : 1400, back ? 600 : 280, 1.1);
+this._p(back ? 880 : 660, t, 0.1, 0.11, 0.25, back ? 300 : 1320);
+break;
+}
+
+// ── boss / spells / round end ──
+case 'awaken': {
+const final = !!d.final;
+this._duck(0.3, 0.5);
+this._k(t, 0.9);
+this._k(t + 0.22, 0.75);
+this._k(t + 0.38, 0.7);
+this._k(t + 0.6, final ? 0.95 : 0.7);
+this._n(t, 0.6, 0.34, 'highpass', 3800, 600);
+this._n(t + 0.6, final ? 0.9 : 0.5, 0.3, 'lowpass', 1400, 180);
+this._t(196, t, 0.9, 0.44, 49);
+this._a([392, 523, 659, 784], t, 0.11, 0.35, 0.2, 0.25, 'note');
+if (final) {
+this._t(110, t + 0.6, 1.4, 0.46, 35);
+[784, 622, 523, 392, 294, 196].forEach((f, i) =>
+this._p(f, t + 0.62 + i * 0.085, 0.32, 0.2, 0.25, f * 0.86),
+);
+this._n(t + 0.62, 0.7, 0.22, 'highpass', 5000, 800);
+}
+break;
+}
+case 'cast':
+this._t(180, t, 0.55, 0.22, 720, 'swell');
+this._a([523, 659, 784, 1047], t, 0.055, 0.26, 0.16, 0.125, 'note');
+this._n(t, 0.4, 0.12, 'bandpass', 1200, 4200, 1.2);
+break;
+case 'eruption':
+this._duck(0.62, 0.08);
+this._k(t, 0.6);
+this._n(t, 0.32, 0.34, 'bandpass', 2400, 260, 0.8);
+this._t(190, t, 0.3, 0.34, 58);
+this._p(720, t, 0.12, 0.18, 0.25, 190);
+break;
+case 'warning': {
+const label = d.label;
+this._duck(0.34, 0.2);
+if (label === '破') {
+this._k(t, 0.68);
+[0, 0.16].forEach((o) => {
+this._p(392, t + o, 0.17, 0.3, 0.5, 262);
+this._p(784, t + o, 0.12, 0.12, 0.5, 523);
+});
+this._n(t, 0.26, 0.18, 'lowpass', 1300, 320);
+} else if (label === '突') {
+[0, 0.085].forEach((o) => this._p(1319, t + o, 0.075, 0.26, 0.125, 1568));
+this._p(1568, t + 0.17, 0.11, 0.26, 0.125);
+this._n(t, 0.22, 0.26, 'highpass', 2600, 6200);
+this._n(t + 0.16, 0.14, 0.22, 'bandpass', 4200, 900, 1.2);
+} else if (label === '投') {
+[0, 0.15].forEach((o) => {
+this._p(587, t + o, 0.13, 0.28, 0.25, 415);
+this._p(415, t + o + 0.07, 0.11, 0.18, 0.25, 311);
+});
+this._t(170, t, 0.3, 0.24, 80);
+this._n(t, 0.24, 0.18, 'bandpass', 900, 400, 0.9);
+} else {
+[0, 0.12].forEach((o) => {
+this._p(880, t + o, 0.1, 0.24, 0.25);
+this._p(1175, t + o + 0.05, 0.1, 0.2, 0.25);
+});
+}
+break;
+}
+case 'super': {
+const enemy = unit === 1;
+this._duck(0.28, 0.3);
+this._k(t, 0.9);
+this._n(t, 0.5, 0.34, 'highpass', 4200, 800);
+this._t(180, t, 0.6, 0.48, enemy ? 36 : 52);
+const seq = enemy ? [784, 622, 523, 392, 294, 220] : [440, 659, 880, 1175, 1568, 1976];
+seq.forEach((f, i) => {
+this._p(f, t + i * 0.05, 0.28, 0.24, 0.25, 0, 'note');
+this._p(f / 2, t + i * 0.05, 0.2, 0.1, 0.5);
+});
+this._n(t + 0.3, 0.4, 0.14, 'bandpass', 6000, 1200, 1.3);
+break;
+}
+case 'finish':
+this._duck(0.32, 0.3);
+this._k(t, 0.95);
+this._n(t, 0.5, 0.36, 'highpass', 4200, 500);
+this._n(t, 0.4, 0.3, 'lowpass', 2400, 160, 0.8);
+this._t(160, t, 0.6, 0.5, 36);
+[440, 330, 220, 147].forEach((f, i) => this._p(f, t + i * 0.07, 0.26, 0.2, 0.5, f * 0.72));
+break;
+case 'over':
+this._duck(0.5, 0.22);
+if (unit === 0) {
+this._k(t, 0.7);
+this._n(t, 0.5, 0.22, 'highpass', 4500);
+this._p(587, t, 0.5, 0.12, 0.25, 0, 'note');
+this._p(880, t + 0.03, 0.44, 0.09, 0.125, 0, 'note');
+this._p(1175, t + 0.1, 0.36, 0.075, 0.125, 0, 'note');
+this._t(294, t, 0.32, 0.2, 0, 'note');
+} else if (unit === 1) {
+this._k(t, 0.85);
+this._t(110, t, 0.55, 0.38, 36);
+this._n(t, 0.4, 0.2, 'lowpass', 1400, 180);
+this._p(220, t, 0.6, 0.13, 0.5, 0, 'note');
+this._p(330, t + 0.02, 0.55, 0.1, 0.25, 0, 'note');
+} else {
+this._k(t, 0.6);
+this._p(294, t, 0.5, 0.12, 0.25, 0, 'note');
+this._p(440, t, 0.5, 0.1, 0.25, 0, 'note');
+}
+break;
+}
+}
+
+// ── sequencer state ─────────────────────────────────────────────────────
+
+_bind() {
+if (typeof window === 'undefined' || !window.addEventListener) return;
+const f = () => {
+window.removeEventListener('pointerdown', f, true);
+window.removeEventListener('keydown', f, true);
+window.removeEventListener('touchstart', f, true);
+if (!this.muted) this.unlock();
+};
+window.addEventListener('pointerdown', f, true);
+window.addEventListener('keydown', f, true);
+window.addEventListener('touchstart', f, true);
+}
+
+_try() {
+if (this.ctx) return;
+try {
+if (typeof navigator !== 'undefined' && navigator.userActivation && navigator.userActivation.isActive)
+this.unlock();
+} catch {}
+}
+
+_timer() {
+if (!this.timer) this.timer = setInterval(() => this._tick(), this._pump);
+}
+
+_halt() {
+if (this.timer) {
+clearInterval(this.timer);
+this.timer = null;
+}
+this.pausedAt = this.ctx ? this.ctx.currentTime : 0;
+}
+
+_drop() {
+const old = this.trackGain;
+this.trackGain = null;
+if (!old) return;
+if (!this.ctx) {
+try {
+old.disconnect();
+} catch {}
+return;
+}
+const now = this.ctx.currentTime;
+try {
+old.gain.cancelScheduledValues(now);
+old.gain.setValueAtTime(old.gain.value, now);
+old.gain.linearRampToValueAtTime(0, now + 0.06);
+} catch {}
+setTimeout(() => {
+try {
+old.disconnect();
+} catch {}
+}, 300);
+}
+
+_stop() {
+if (this.timer) {
+clearInterval(this.timer);
+this.timer = null;
+}
+this._drop();
+this.mode = 'idle';
+this.tier = -1;
+this.themeName = null;
+this.track = null;
+this.trackId = null;
+this.pos = 0;
+this.allScheduled = false;
+this.finishedAt = 0;
+this.pausedAt = 0;
+}
+
+_finish() {
+if (this.debug) console.log('[sound] finished ' + this.trackId + ' loops=' + this.loops);
+this._stop();
+}
+
+_begin(id) {
+const tr = this._get(id);
+if (!tr) {
+this._stop();
+return;
+}
+if (this.timer) {
+clearInterval(this.timer);
+this.timer = null;
+}
+this._drop();
+this.track = tr;
+this.trackId = id;
+this.stepDur = tr.stepDur;
+this.pos = 0;
+this.loops = 0;
+this.steps = 0;
+this.scheduled = 0;
+this.allScheduled = false;
+this.finishedAt = 0;
+this.pausedAt = 0;
+if (this.ctx && !this.muted) this._play();
+}
+
+_play() {
+const c = this.ctx;
+if (!c || this.muted || !this.track) return;
+if (!this.trackGain) {
+this.trackGain = c.createGain();
+this.trackGain.gain.value = 1;
+this.trackGain.connect(this.musicBus);
+}
+const now = c.currentTime;
+if (this.allScheduled) {
+if (this.pausedAt) {
+this.finishedAt += Math.max(0, now - this.pausedAt);
+this.pausedAt = 0;
+}
+if (this.finishedAt <= now) {
+this._finish();
+return;
+}
+this._timer();
+return;
+}
+if (this.timer) return;
+if (this.pausedAt) {
+this.pausedAt = 0;
+this.nextTime = now + 0.07;
+} else this.nextTime = now + 0.08;
+this._timer();
+this._tick();
+}
+
+_vis() {
+if (!this.ctx || (typeof document !== 'undefined' && document.hidden)) return;
+if (this.ctx.state !== 'running') {
+const p = this.ctx.resume();
+if (p && p.catch) p.catch(() => {});
+}
+if (!this.muted && this.track) {
+this.nextTime = this.ctx.currentTime + 0.07;
+this.pausedAt = 0;
+this._play();
+}
+}
+
+_tick() {
+const c = this.ctx;
+if (!c || !this.track || this.muted) return;
+if (typeof document !== 'undefined' && document.hidden) return;
+if (c.state !== 'running') {
+if (!this._resuming) {
+this._resuming = true;
+const p = c.resume();
+if (p && p.then) p.then(() => (this._resuming = false), () => (this._resuming = false));
+else this._resuming = false;
+}
+return;
+}
+const now = c.currentTime;
+if (this.allScheduled) {
+if (now >= this.finishedAt) this._finish();
+return;
+}
+if (this.nextTime < now - 0.12 || this.nextTime > now + 0.8) this.nextTime = now + 0.05;
+const until = now + this._lookahead;
+let guard = 0;
+while (this.nextTime < until && guard++ < 80) {
+this._step(this.pos, this.nextTime);
+this.nextTime += this.stepDur;
+this.pos++;
+if (this.pos >= this.track.len) {
+if (this.track.loop) {
+this.pos = 0;
+this.loops++;
+} else {
+this.pos = 0;
+this.allScheduled = true;
+this.finishedAt = this.nextTime + 0.55;
+break;
+}
+}
+}
+}
+
+_step(pos, t) {
+const ch = this.track.channels;
+const dest = this.trackGain || this.musicBus;
+this.steps++;
+const lead = ch.lead.at[pos];
+if (lead) {
+this._pulse(lead.f, t, Math.max(0.05, lead.len * this.stepDur * 0.9), ch.lead.vol, ch.lead.duty, {
+dest,
+env: 'note',
+vib: ch.lead.vib,
+attack: 0.003,
+});
+this.scheduled++;
+}
+const harm = ch.harm.at[pos];
+if (harm) {
+this._pulse(harm.f, t, Math.max(0.035, harm.len * this.stepDur * 0.62), ch.harm.vol, ch.harm.duty, {
+dest,
+env: 'note',
+attack: 0.002,
+});
+this.scheduled++;
+}
+const bass = ch.bass.at[pos];
+if (bass) {
+this._tri(bass.f, t, Math.max(0.05, bass.len * this.stepDur * 0.88), ch.bass.vol, {
+dest,
+env: 'note',
+attack: 0.003,
+});
+this.scheduled++;
+}
+const kit = ch.kit.at[pos];
+if (kit) {
+for (let i = 0; i < kit.length; i++) {
+this._drum(kit[i], t, ch.kit.gain, dest);
+this.scheduled++;
+}
+}
+}
+
+_drum(c, t, g, dest) {
+switch (c) {
+case 'k':
+this._k(t, 0.66 * g, dest);
+break;
+case 's':
+this._s(t, 0.46 * g, dest);
+break;
+case 'h':
+this._h(t, 0.2 * g, dest, false);
+break;
+case 'o':
+this._h(t, 0.24 * g, dest, true);
+break;
+case 'c':
+this._c(t, 0.34 * g, dest);
+break;
+case 't':
+this._m(t, 0.56 * g, dest);
+break;
+case 'b':
+this._b(t, 0.3 * g, dest);
+break;
+}
+}
+
+_duck(a = 0.55, hold = 0.1) {
+if (!this.ctx || !this.musicBus || this.mode === 'idle') return;
+const g = this.musicBus.gain;
+const now = this.ctx.currentTime;
+try {
+g.cancelScheduledValues(now);
+g.setTargetAtTime(this._mus * a, now, 0.012);
+g.setTargetAtTime(this._mus, now + hold, 0.055);
+} catch {}
+}
+
+_blip(muting) {
+if (!this.ctx || !this.main) return;
+const t = this.ctx.currentTime + 0.006;
+if (muting) this._p(1040, t, 0.085, 0.24, 0.25, 520);
+else {
+this._p(660, t, 0.065, 0.2, 0.25, 990);
+this._p(1320, t + 0.07, 0.09, 0.2, 0.25);
+}
+}
+
+// ── synth voices ────────────────────────────────────────────────────────
+
+_wave(duty) {
+let w = this.waves[duty];
+if (w) return w;
+const n = 32;
+const re = new Float32Array(n + 1);
+const im = new Float32Array(n + 1);
+for (let i = 1; i <= n; i++) re[i] = (4 / (Math.PI * i)) * Math.sin(Math.PI * i * duty);
+w = this.ctx.createPeriodicWave(re, im);
+this.waves[duty] = w;
+return w;
+}
+
+_env(dest, t, dur, vol, mode = 'note', attack = 0.004) {
+const g = this.ctx.createGain();
+const a = Math.min(attack, Math.max(0.0015, dur * 0.4));
+const v = Math.max(0.0002, vol);
+g.gain.setValueAtTime(0.0001, t);
+if (mode === 'perc') {
+g.gain.linearRampToValueAtTime(v, t + a);
+g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(a + 0.012, dur));
+} else if (mode === 'swell') {
+g.gain.linearRampToValueAtTime(v, t + Math.max(a, dur * 0.72));
+g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(a + 0.012, dur));
+} else {
+const rel = Math.min(0.022, Math.max(0.006, dur * 0.28));
+const decayEnd = t + Math.max(a + 0.002, Math.min(dur - rel, dur * 0.58));
+const holdEnd = t + Math.max(decayEnd - t + 0.001, dur - rel);
+g.gain.linearRampToValueAtTime(v, t + a);
+g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.7), decayEnd);
+g.gain.setValueAtTime(Math.max(0.0002, vol * 0.6), holdEnd);
+g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+}
+g.connect(dest);
+return g;
+}
+
+_pulse(freq, t, dur, vol, duty, o = {}) {
+const c = this.ctx;
+if (!c) return;
+const f = Math.max(20, freq);
+const osc = c.createOscillator();
+osc.setPeriodicWave(this._wave(duty || 0.25));
+osc.frequency.setValueAtTime(f, t);
+if (o.to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t + dur * (o.glide || 0.9));
+const env = this._env(o.dest || this.main, t, dur, vol, o.env || 'perc', o.attack === undefined ? 0.004 : o.attack);
+osc.connect(env);
+if (o.vib && dur > 0.32) {
+const lfo = c.createOscillator();
+const amp = c.createGain();
+lfo.type = 'sine';
+lfo.frequency.value = o.vibRate || 5.4;
+amp.gain.setValueAtTime(0, t);
+amp.gain.linearRampToValueAtTime(o.vib, t + Math.min(0.18, dur * 0.45));
+lfo.connect(amp);
+amp.connect(osc.detune);
+lfo.start(t);
+lfo.stop(t + dur + 0.02);
+}
+osc.start(t);
+osc.stop(t + dur + 0.02);
+}
+
+_tri(freq, t, dur, vol, o = {}) {
+const c = this.ctx;
+if (!c) return;
+const osc = c.createOscillator();
+osc.type = 'triangle';
+osc.frequency.setValueAtTime(Math.max(20, freq), t);
+if (o.to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t + dur * (o.glide || 0.9));
+const env = this._env(o.dest || this.main, t, dur, vol, o.env || 'note', o.attack === undefined ? 0.004 : o.attack);
+osc.connect(env);
+osc.start(t);
+osc.stop(t + dur + 0.02);
+}
+
+_noise(t, dur, vol, o = {}) {
+const c = this.ctx;
+if (!c || !this.noise) return;
+const src = c.createBufferSource();
+src.buffer = this.noise;
+src.loop = true;
+let node = src;
+if (o.type) {
+const f = c.createBiquadFilter();
+f.type = o.type;
+f.Q.value = o.q === undefined ? 0.7 : o.q;
+f.frequency.setValueAtTime(Math.max(20, o.from || 2000), t);
+if (o.to) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t + dur * 0.9);
+src.connect(f);
+node = f;
+}
+const env = this._env(o.dest || this.main, t, dur, vol, o.env || 'perc', o.attack === undefined ? 0.001 : o.attack);
+node.connect(env);
+src.start(t, Math.random() * 1.8);
+src.stop(t + dur + 0.03);
+}
+
+_p(f, t, d, v, duty, to, env, dest) {
+this._pulse(f, t, d, v, duty || 0.25, { to: to || 0, env: env || 'perc', dest, attack: 0.002 });
+}
+
+_t(f, t, d, v, to, env, dest) {
+this._tri(f, t, d, v, { to: to || 0, env: env || 'perc', dest });
+}
+
+_n(t, d, v, type, from, to, q, dest) {
+this._noise(t, d, v, { type, from: from || 2000, to, q: q === undefined ? 0.7 : q, dest });
+}
+
+_a(fs, t, step, d, v, duty, env) {
+for (let i = 0; i < fs.length; i++) this._p(fs[i], t + i * step, d, v, duty || 0.25, 0, env || 'note');
+}
+
+_k(t, v = 0.6, dest) {
+const d = dest || this.main;
+this._tri(170, t, 0.16, v, { to: 46, env: 'perc', attack: 0.002, dest: d, glide: 0.7 });
+this._noise(t, 0.04, v * 0.42, { type: 'lowpass', from: 1200, to: 260, q: 0.6, dest: d });
+}
+
+_s(t, v = 0.45, dest) {
+const d = dest || this.main;
+this._noise(t, 0.15, v, { type: 'bandpass', from: 2400, to: 1500, q: 0.7, dest: d });
+this._tri(230, t, 0.09, v * 0.6, { to: 150, env: 'perc', attack: 0.001, dest: d });
+}
+
+_h(t, v = 0.2, dest, open = false) {
+this._noise(t, open ? 0.18 : 0.045, v, { type: 'highpass', from: 7200, q: 0.5, dest: dest || this.main });
+}
+
+_c(t, v = 0.32, dest) {
+const d = dest || this.main;
+this._noise(t, 0.55, v, { type: 'highpass', from: 4200, q: 0.5, dest: d, attack: 0.002 });
+this._noise(t, 0.22, v * 0.6, { type: 'bandpass', from: 6500, q: 1.2, dest: d });
+}
+
+_m(t, v = 0.5, dest) {
+const d = dest || this.main;
+this._tri(150, t, 0.2, v, { to: 82, env: 'perc', attack: 0.002, dest: d, glide: 0.8 });
+this._noise(t, 0.05, v * 0.25, { type: 'lowpass', from: 900, to: 300, dest: d });
+}
+
+_b(t, v = 0.25, dest) {
+const d = dest || this.main;
+this._pulse(1040, t, 0.045, v, 0.25, { to: 760, env: 'perc', dest: d, attack: 0.001 });
+this._noise(t, 0.035, v * 0.5, { type: 'bandpass', from: 3200, q: 1.5, dest: d });
+}
+
+// ── pattern loading ─────────────────────────────────────────────────────
+
+_get(id) {
+if (id in this._cache) return this._cache[id];
+const def = TRACKS[id];
+const tr = def ? this._build(id, def) : null;
+this._cache[id] = tr;
+return tr;
+}
+
+_build(id, def) {
+const order = def.order || ['A', 'B'];
+const names = ['lead', 'harm', 'bass', 'kit'];
+const secs = {};
+for (const sn of Object.keys(def.sections)) {
+const sec = def.sections[sn];
+const chs = {};
+let steps = 0;
+for (const cn of names) {
+const raw = sec[cn];
+if (typeof raw !== 'string') throw new Error(id + '/' + sn + '/' + cn + ' missing');
+const bars = raw.split('|').map((s) => s.trim()).filter(Boolean);
+if (!bars.length) throw new Error(id + '/' + sn + '/' + cn + ' empty');
+const evs = [];
+for (let bi = 0; bi < bars.length; bi++) {
+const where = id + '/' + sn + '/' + cn + ' bar ' + (bi + 1);
+if (cn === 'kit') {
+const b = bars[bi].replace(/\s+/g, '');
+if (b.length !== 16) throw new Error(where + ': kit length ' + b.length);
+for (const c of b) {
+if (c === '.') evs.push(null);
+else if (c === 'x') evs.push('kh');
+else if (c === 'w') evs.push('ckh');
+else if (c === 'q') evs.push('ck');
+else if ('kshoctb'.indexOf(c) >= 0) evs.push(c);
+else throw new Error(where + ': bad drum ' + c);
+}
+continue;
+}
+const barAt = new Array(16).fill(null);
+let pos = 0;
+for (const tk of bars[bi].split(/\s+/)) {
+let m = /^r(?::(\d+))?$/.exec(tk);
+if (m) {
+pos += m[1] ? +m[1] : 1;
+continue;
+}
+m = /^([A-G][#b]?-?\d)(?::(\d+))?$/.exec(tk);
+if (!m) throw new Error(where + ': bad token ' + tk);
+const n = m[2] ? +m[2] : 1;
+if (pos + n > 16) throw new Error(where + ': overflow ' + tk);
+barAt[pos] = { f: this._f(m[1]), len: n };
+pos += n;
+}
+if (pos !== 16) throw new Error(where + ': sums to ' + pos);
+evs.push(...barAt);
+}
+if (!steps) steps = evs.length;
+else if (evs.length !== steps) throw new Error(id + '/' + sn + '/' + cn + ': length ' + evs.length + ' vs ' + steps);
+chs[cn] = evs;
+}
+secs[sn] = { steps, chs };
+}
+for (const s of order) if (!secs[s]) throw new Error(id + ': missing section ' + s);
+let total = 0;
+for (const s of order) total += secs[s].steps;
+const at = {};
+for (const cn of names) {
+const flat = new Array(total).fill(null);
+let off = 0;
+for (const s of order) {
+const arr = secs[s].chs[cn];
+for (let i = 0; i < arr.length; i++) flat[off + i] = arr[i];
+off += arr.length;
+}
+at[cn] = flat;
+}
+const bpm = def.bpm || 120;
+const mix = Object.assign({ lead: 0.24, harm: 0.08, bass: 0.34, kit: 0.9 }, def.mix || {});
+return {
+id,
+name: def.name || id,
+bpm,
+loop: def.loop !== false,
+stepDur: 60 / bpm / 4,
+len: total,
+bars: Math.round(total / 16),
+channels: {
+lead: { duty: def.leadDuty || 0.25, vol: mix.lead, vib: def.vibrato || 0, at: at.lead },
+harm: { duty: def.harmDuty || 0.125, vol: mix.harm, at: at.harm },
+bass: { vol: mix.bass, at: at.bass },
+kit: { gain: mix.kit, at: at.kit },
+},
+};
+}
+
+_f(note) {
+const m = /^([A-G])([#b]?)(-?\d)$/.exec(note);
+if (!m) return 0;
+const semis = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]];
+const acc = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
+return 440 * Math.pow(2, ((Number(m[3]) + 1) * 12 + semis + acc - 69) / 12);
+}
 }

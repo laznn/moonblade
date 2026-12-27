@@ -372,6 +372,53 @@ function saveSettings(storage, state) {
     storage.setItem(SETTINGS_KEY, JSON.stringify(state));
   } catch {}
 }
+// 顿帧（hit-stop）：命中/弹反/破防瞬间冻结动作的时长（秒）。由 game.js 的主循环执行，
+// 让每一刀都有清楚的「停—爆—收」节奏；数值越大越重。Node 逻辑测试不经过主循环，故不受影响。
+function hitStopFor(name, data) {
+  if (name === 'hit') {
+    const d = data || {};
+    if (d.execute) return 0.24;
+    if (d.ult) return 0.2;
+    if (d.key === 'counter') return 0.16;
+    if (d.key === 'chargeMax') return 0.16;
+    if (d.key === 'cleave' || d.key === 'breaker') return 0.13;
+    if (d.key === 'charge' || d.key === 'chop' || d.key === 'dive' || d.key === 'heavy') return 0.12;
+    const dmg = Number(d.damage) || 5;
+    if (d.grab) return 0.15;
+    if (dmg >= 14) return 0.125;
+    if (dmg >= 9) return 0.1;
+    if (dmg >= 6) return 0.085;
+    return 0.075;
+  }
+  switch (name) {
+    case 'perceive':
+      return 0.2;
+    case 'parry':
+      return 0.18;
+    case 'stagger':
+      return 0.18;
+    case 'guardbreak':
+      return 0.16;
+    case 'clash':
+      return 0.13;
+    case 'slam':
+      return 0.13;
+    case 'eruption':
+      return 0.09;
+    case 'super':
+      return 0.12;
+    case 'guard':
+      return 0.06;
+    case 'evade':
+      return 0.055;
+    case 'blink':
+      return 0.06;
+    case 'awaken':
+      return 0.34;
+    default:
+      return 0;
+  }
+}
 
 // The classic duel runs on the same judgment code without trials or phases.
 const classicAI = {

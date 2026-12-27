@@ -1403,6 +1403,1285 @@
   }
 
   // ============================================================================
+  // Painted 2D-anime stage art (GGST-style illustrated backdrops) + toon palettes
+  // ============================================================================
+  const ART_W = 1920, ART_H = 1080, ART_HORIZON = 0.60;
+
+  const TOON_ART = {
+    maple: { shadow: '#6a3f9e', mid: '#c377a4', lit: '#fff1d4', rim: '#ffb347', ink: '#260b24', bgInk: '#2a0a20' },
+    bamboo: { shadow: '#2f6c8e', mid: '#7fc9a8', lit: '#eaffd8', rim: '#b6ffb0', ink: '#0d2a2a', bgInk: '#08201d' },
+    snow: { shadow: '#4f60a8', mid: '#a9bfe6', lit: '#fff8f0', rim: '#c8ecff', ink: '#1b2148', bgInk: '#1a2348' },
+    storm: { shadow: '#4a3a9e', mid: '#9a7fd8', lit: '#f2e8ff', rim: '#d0a8ff', ink: '#141033', bgInk: '#0d0a26' },
+    fire: { shadow: '#7d2a3e', mid: '#e07a4a', lit: '#fff0b8', rim: '#ffb347', ink: '#2a0c0c', bgInk: '#280b0b' },
+    eclipse: { shadow: '#5a2c86', mid: '#c086b8', lit: '#fff0c4', rim: '#ffd166', ink: '#1e0f2a', bgInk: '#1b0e2a' },
+    abyss: { shadow: '#552a86', mid: '#c06aa8', lit: '#ffe6f2', rim: '#ff6ab8', ink: '#140820', bgInk: '#12061c' },
+    celestial: { shadow: '#6e5ab0', mid: '#c9b6e8', lit: '#fffbe6', rim: '#ffe08a', ink: '#261c4a', bgInk: '#221a42' },
+  };
+  const ART_KEYS = ['maple', 'bamboo', 'snow', 'storm', 'fire', 'eclipse', 'abyss', 'celestial'];
+
+  function artRgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function artMix(a, b, t) {
+    const na = parseInt(a.slice(1), 16), nb = parseInt(b.slice(1), 16);
+    const r = Math.round(lerp((na >> 16) & 255, (nb >> 16) & 255, t));
+    const g = Math.round(lerp((na >> 8) & 255, (nb >> 8) & 255, t));
+    const bl = Math.round(lerp(na & 255, nb & 255, t));
+    return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+  }
+  function artLinear(ctx, x0, y0, x1, y1, stops) {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (const [p, c] of stops) g.addColorStop(p, c);
+    return g;
+  }
+  function artRadial(ctx, x, y, r0, r1, stops) {
+    const g = ctx.createRadialGradient(x, y, r0, x, y, r1);
+    for (const [p, c] of stops) g.addColorStop(p, c);
+    return g;
+  }
+  function artInk(ctx, col, w) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+  }
+  function artPath(ctx, pts, close) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    if (close !== false) ctx.closePath();
+  }
+  function artStar(ctx, x, y, r, n, rot, inner) {
+    ctx.beginPath();
+    for (let i = 0; i < n * 2; i++) {
+      const a = rot + (i / (n * 2)) * TAU;
+      const rr = i % 2 ? r * (inner || 0.44) : r;
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  // ---- generic sky / clouds / moon ----
+  function artSky(ctx, stops) {
+    ctx.fillStyle = artLinear(ctx, 0, 0, 0, ART_H, stops);
+    ctx.fillRect(0, 0, ART_W, ART_H);
+  }
+  function artMoon(ctx, cx, cy, r, core, glow, ink, eclipse) {
+    // concentric stylised halo rings
+    ctx.save();
+    const halo = artRadial(ctx, cx, cy, r * 0.6, r * 3.6, [[0, artRgba(glow, 0.5)], [0.45, artRgba(glow, 0.2)], [1, artRgba(glow, 0)]]);
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 3.6, 0, TAU); ctx.fill();
+    for (let i = 2; i >= 0; i--) {
+      ctx.strokeStyle = artRgba(glow, 0.14 + i * 0.08);
+      ctx.lineWidth = Math.max(3, r * 0.035);
+      ctx.beginPath(); ctx.arc(cx, cy, r * (1.22 + i * 0.34), 0, TAU); ctx.stroke();
+    }
+    if (eclipse) {
+      // corona
+      ctx.save();
+      ctx.translate(cx, cy);
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * TAU + 0.11;
+        const len = r * (1.18 + 0.28 * Math.abs(Math.sin(i * 2.3 + 0.6)));
+        ctx.strokeStyle = artRgba(glow, 0.5 + 0.22 * Math.sin(i * 1.7));
+        ctx.lineWidth = Math.max(3, r * 0.045);
+        ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 1.02, Math.sin(a) * r * 1.02); ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len); ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = '#150a22';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+      artInk(ctx, ink, Math.max(5, r * 0.045));
+      ctx.stroke();
+      // inner rim light
+      ctx.strokeStyle = artRgba(core, 0.85);
+      ctx.lineWidth = Math.max(3, r * 0.03);
+      ctx.beginPath(); ctx.arc(cx, cy, r * 0.9, -2.4, -0.4); ctx.stroke();
+    } else {
+      ctx.fillStyle = artRadial(ctx, cx - r * 0.28, cy - r * 0.32, r * 0.08, r * 1.15, [[0, '#ffffff'], [0.42, core], [1, artMix(core, glow, 0.6)]]);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+      artInk(ctx, ink, Math.max(4, r * 0.035));
+      ctx.stroke();
+      // a couple of stylised lunar shapes
+      ctx.fillStyle = artRgba(glow, 0.24);
+      ctx.beginPath(); ctx.ellipse(cx - r * 0.28, cy - r * 0.16, r * 0.3, r * 0.22, -0.4, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + r * 0.24, cy + r * 0.26, r * 0.22, r * 0.16, 0.3, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function artCloudBand(ctx, y, h, col, colDark, rim, seed, alpha) {
+    const r = prng(seed || 1);
+    ctx.save();
+    ctx.globalAlpha = alpha == null ? 1 : alpha;
+    for (let layer = 0; layer < 2; layer++) {
+      const yy = y + layer * h * 0.34;
+      const hh = h * (1 - layer * 0.28);
+      const cC = layer ? colDark : col;
+      ctx.fillStyle = cC;
+      ctx.beginPath();
+      ctx.moveTo(-40, yy + hh);
+      let x = -40;
+      while (x < ART_W + 80) {
+        const w = 110 + r() * 190;
+        const bh = hh * (0.55 + r() * 0.65);
+        ctx.bezierCurveTo(x, yy + hh * 0.3, x + w * 0.16, yy + hh - bh, x + w * 0.5, yy + hh - bh);
+        ctx.bezierCurveTo(x + w * 0.84, yy + hh - bh * (0.85 + r() * 0.3), x + w, yy + hh * 0.35, x + w, yy + hh * 0.6);
+        x += w * 0.74;
+      }
+      ctx.lineTo(ART_W + 80, yy + hh);
+      ctx.closePath();
+      ctx.fill();
+      if (!layer) {
+        ctx.strokeStyle = artRgba(rim, 0.54);
+        ctx.lineWidth = Math.max(4, h * 0.05);
+        ctx.beginPath();
+        let xx = 0;
+        while (xx < ART_W) {
+          const w = 180 + r() * 160;
+          const py = yy + hh * (0.26 + r() * 0.1);
+          ctx.moveTo(xx, py);
+          ctx.bezierCurveTo(xx + w * 0.3, py - h * 0.22, xx + w * 0.7, py - h * 0.26, xx + w, py);
+          xx += w;
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function artStars(ctx, n, col, seed, yMax) {
+    const r = prng(seed || 7);
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const x = r() * ART_W, y = r() * (yMax || 560), s = 1.2 + r() * 2.6;
+      ctx.fillStyle = artRgba(col, 0.35 + r() * 0.6);
+      ctx.beginPath(); ctx.arc(x, y, s, 0, TAU); ctx.fill();
+      if (s > 2.9) {
+        artInk(ctx, artRgba(col, 0.65), 1.6);
+        ctx.beginPath(); ctx.moveTo(x - s * 3, y); ctx.lineTo(x + s * 3, y); ctx.moveTo(x, y - s * 3); ctx.lineTo(x, y + s * 3); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function artMountain(ctx, base, amp, col, rim, ink, seed, step) {
+    const r = prng(seed || 3);
+    const pts = [[-60, ART_H]];
+    let x = -60;
+    while (x < ART_W + 100) {
+      const w = (step || 240) * (0.7 + r() * 0.7);
+      const peak = base - amp * (0.35 + r() * 0.75);
+      pts.push([x + w * 0.42, peak]);
+      pts.push([x + w * 0.7, base - amp * (0.1 + r() * 0.28)]);
+      x += w;
+    }
+    pts.push([ART_W + 100, ART_H]);
+    ctx.save();
+    ctx.fillStyle = col;
+    artPath(ctx, pts, true); ctx.fill();
+    ctx.strokeStyle = rim; ctx.lineWidth = 7; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 1; i < pts.length - 1; i += 2) {
+      ctx.moveTo(pts[i - 1][0] + 20, pts[i - 1][1] - 2);
+      ctx.lineTo(pts[i][0], pts[i][1] + 2);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = artRgba(ink, 0.55); ctx.lineWidth = 6;
+    artPath(ctx, pts, true); ctx.stroke();
+    ctx.restore();
+  }
+  function artFloor(ctx, y0, stops, lineCol, lineAlpha, style) {
+    ctx.save();
+    ctx.fillStyle = artLinear(ctx, 0, y0, 0, ART_H, stops);
+    ctx.fillRect(0, y0, ART_W, ART_H - y0);
+    // horizon glow band
+    ctx.fillStyle = artLinear(ctx, 0, y0 - 26, 0, y0 + 46, [[0, 'rgba(0,0,0,0)'], [0.5, artRgba(lineCol, 0.17)], [1, 'rgba(0,0,0,0)']]);
+    ctx.fillRect(0, y0 - 26, ART_W, 72);
+    ctx.restore();
+  }
+  function artFloorLines(ctx, y0, lineCol, alpha, vpx, vpy, n, style) {
+    ctx.save();
+    ctx.strokeStyle = artRgba(lineCol, alpha);
+    ctx.lineWidth = 3;
+    for (let i = 0; i <= n; i++) {
+      const x = (i / n) * ART_W + (i % 2 ? 30 : -20);
+      ctx.beginPath(); ctx.moveTo(vpx + (x - vpx) * 0.16, y0); ctx.lineTo(x, ART_H + 10); ctx.stroke();
+    }
+    for (let k = 1; k <= 5; k++) {
+      const yy = y0 + Math.pow(k / 5, 1.7) * (ART_H - y0);
+      ctx.globalAlpha = alpha * (0.35 + k * 0.12);
+      ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(ART_W, yy); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---- props ----
+  function artPagoda(ctx, x, base, s, C) {
+    ctx.save();
+    ctx.translate(x, base);
+    const tiers = C.tiers || 5;
+    const w0 = 190 * s, h0 = 88 * s;
+    // body stack
+    for (let t = 0; t < tiers; t++) {
+      const k = t / (tiers - 1);
+      const w = w0 * (1 - k * 0.42), h = h0 * (1 - k * 0.18);
+      const y = -t * h0 * 0.78;
+      // body
+      ctx.fillStyle = C.body;
+      ctx.fillRect(-w * 0.34, y - h, w * 0.68, h);
+      ctx.fillStyle = artRgba(C.body2, 0.85);
+      ctx.fillRect(-w * 0.34, y - h, w * 0.2, h);
+      artInk(ctx, C.ink, 6 * s);
+      ctx.strokeRect(-w * 0.34, y - h, w * 0.68, h);
+      // windows glow
+      const rows = 2, cols = 3;
+      for (let ry = 0; ry < rows; ry++) for (let cx2 = 0; cx2 < cols; cx2++) {
+        const wx = -w * 0.25 + cx2 * w * 0.22, wy = y - h * (0.78 - ry * 0.38);
+        ctx.fillStyle = C.win;
+        ctx.fillRect(wx, wy, w * 0.11, h * 0.24);
+        ctx.fillStyle = artRgba('#ffffff', 0.6);
+        ctx.fillRect(wx + 2, wy + 2, w * 0.04, h * 0.1);
+      }
+      // roof (sweeping eaves)
+      const rw = w * 1.36, rh = 34 * s * (1 - k * 0.25);
+      const ry = y - h - rh * 0.15;
+      ctx.fillStyle = C.roof;
+      ctx.beginPath();
+      ctx.moveTo(-rw * 0.52, ry + rh * 0.4);
+      ctx.quadraticCurveTo(-rw * 0.42, ry - rh * 0.1, -rw * 0.3, ry - rh * 0.5);
+      ctx.lineTo(rw * 0.3, ry - rh * 0.5);
+      ctx.quadraticCurveTo(rw * 0.42, ry - rh * 0.1, rw * 0.52, ry + rh * 0.4);
+      ctx.quadraticCurveTo(rw * 0.36, ry + rh * 0.16, rw * 0.24, ry + rh * 0.1);
+      ctx.lineTo(-rw * 0.24, ry + rh * 0.1);
+      ctx.quadraticCurveTo(-rw * 0.36, ry + rh * 0.16, -rw * 0.52, ry + rh * 0.4);
+      ctx.closePath(); ctx.fill();
+      artInk(ctx, C.ink, 6.5 * s); ctx.stroke();
+      // rim light
+      ctx.strokeStyle = artRgba(C.roofLit, 0.9); ctx.lineWidth = 5 * s;
+      ctx.beginPath(); ctx.moveTo(-rw * 0.36, ry - rh * 0.2); ctx.quadraticCurveTo(-rw * 0.2, ry - rh * 0.48, rw * 0.05, ry - rh * 0.48); ctx.stroke();
+      // upturned tip highlights
+      ctx.strokeStyle = C.trim; ctx.lineWidth = 5 * s;
+      ctx.beginPath(); ctx.moveTo(-rw * 0.52, ry + rh * 0.36); ctx.quadraticCurveTo(-rw * 0.58, ry + rh * 0.2, -rw * 0.53, ry + rh * 0.06); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(rw * 0.52, ry + rh * 0.36); ctx.quadraticCurveTo(rw * 0.58, ry + rh * 0.2, rw * 0.53, ry + rh * 0.06); ctx.stroke();
+    }
+    // spire
+    const topY = -(tiers - 1) * h0 * 0.78 - h0 * 0.86;
+    ctx.strokeStyle = C.trim; ctx.lineWidth = 9 * s; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, topY + 10); ctx.lineTo(0, topY - 78 * s); ctx.stroke();
+    for (let i = 1; i <= 4; i++) {
+      ctx.fillStyle = C.trim;
+      ctx.beginPath(); ctx.arc(0, topY - i * 15 * s, 11 * s * (1 - i * 0.15), 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = C.glow || C.trim;
+    artStar(ctx, 0, topY - 84 * s, 15 * s, 4, 0.4, 0.32); ctx.fill();
+    ctx.restore();
+  }
+  function artTorii(ctx, x, base, s, C) {
+    ctx.save();
+    ctx.translate(x, base);
+    const w = 300 * s, h = 290 * s;
+    const ink = C.ink;
+    // pillars
+    ctx.fillStyle = C.red;
+    ctx.fillRect(-w * 0.34, -h * 0.86, w * 0.1, h * 0.86);
+    ctx.fillRect(w * 0.24, -h * 0.86, w * 0.1, h * 0.86);
+    ctx.fillStyle = artRgba(C.shade, 0.85);
+    ctx.fillRect(-w * 0.34, -h * 0.86, w * 0.035, h * 0.86);
+    ctx.fillRect(w * 0.24, -h * 0.86, w * 0.035, h * 0.86);
+    artInk(ctx, ink, 6 * s);
+    ctx.strokeRect(-w * 0.34, -h * 0.86, w * 0.1, h * 0.86);
+    ctx.strokeRect(w * 0.24, -h * 0.86, w * 0.1, h * 0.86);
+    // top beam with upturned ends
+    ctx.fillStyle = C.red;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.62, -h * 0.94);
+    ctx.quadraticCurveTo(-w * 0.52, -h * 1.02, -w * 0.44, -h * 0.9);
+    ctx.lineTo(w * 0.44, -h * 0.9);
+    ctx.quadraticCurveTo(w * 0.52, -h * 1.02, w * 0.62, -h * 0.94);
+    ctx.lineTo(w * 0.62, -h * 0.82);
+    ctx.lineTo(-w * 0.62, -h * 0.82);
+    ctx.closePath(); ctx.fill();
+    artInk(ctx, ink, 6 * s); ctx.stroke();
+    ctx.fillStyle = C.dark;
+    ctx.fillRect(-w * 0.66, -h * 0.99, w * 1.32, h * 0.07);
+    artInk(ctx, ink, 5 * s); ctx.strokeRect(-w * 0.66, -h * 0.99, w * 1.32, h * 0.07);
+    // second beam
+    ctx.fillStyle = C.red;
+    ctx.fillRect(-w * 0.48, -h * 0.7, w * 0.96, h * 0.075);
+    artInk(ctx, ink, 5 * s); ctx.strokeRect(-w * 0.48, -h * 0.7, w * 0.96, h * 0.075);
+    // centre plaque
+    ctx.fillStyle = C.plaque || '#2a1a28';
+    ctx.fillRect(-w * 0.09, -h * 0.88, w * 0.18, h * 0.2);
+    artInk(ctx, C.trim, 4 * s); ctx.strokeRect(-w * 0.09, -h * 0.88, w * 0.18, h * 0.2);
+    ctx.fillStyle = C.trim;
+    for (let i = 0; i < 3; i++) ctx.fillRect(-w * 0.035, -h * 0.84 + i * h * 0.045, w * 0.07, h * 0.024);
+    // base stones
+    ctx.fillStyle = C.stone || '#5a4a50';
+    ctx.fillRect(-w * 0.4, -h * 0.07, w * 0.22, h * 0.07);
+    ctx.fillRect(w * 0.18, -h * 0.07, w * 0.22, h * 0.07);
+    artInk(ctx, ink, 4.5 * s);
+    ctx.strokeRect(-w * 0.4, -h * 0.07, w * 0.22, h * 0.07);
+    ctx.strokeRect(w * 0.18, -h * 0.07, w * 0.22, h * 0.07);
+    ctx.restore();
+  }
+  function artLantern(ctx, x, y, s, C, glow) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = C.rope || '#2a1420'; ctx.lineWidth = 4 * s;
+    ctx.beginPath(); ctx.moveTo(0, -120 * s); ctx.lineTo(0, -34 * s); ctx.stroke();
+    // halo
+    ctx.fillStyle = artRadial(ctx, 0, 0, 12 * s, 150 * s, [[0, artRgba(glow, 0.5)], [0.5, artRgba(glow, 0.16)], [1, artRgba(glow, 0)]]);
+    ctx.beginPath(); ctx.arc(0, 0, 150 * s, 0, TAU); ctx.fill();
+    // body
+    ctx.fillStyle = artRadial(ctx, -14 * s, -12 * s, 4, 80 * s, [[0, '#fff6d0'], [0.45, glow], [1, C.body || '#ff9a3c']]);
+    ctx.beginPath(); ctx.ellipse(0, 0, 52 * s, 62 * s, 0, 0, TAU); ctx.fill();
+    artInk(ctx, C.ink || '#2a1420', 7 * s); ctx.stroke();
+    // ribs
+    ctx.strokeStyle = artRgba(C.ink || '#2a1420', 0.45); ctx.lineWidth = 3 * s;
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(i) * 17 * s + 2, 60 * s, 0, 0, TAU); ctx.stroke(); }
+    // caps
+    ctx.fillStyle = C.cap || '#2a1a28';
+    ctx.fillRect(-32 * s, -72 * s, 64 * s, 16 * s);
+    ctx.fillRect(-26 * s, 58 * s, 52 * s, 14 * s);
+    artInk(ctx, C.ink || '#2a1420', 5 * s);
+    ctx.strokeRect(-32 * s, -72 * s, 64 * s, 16 * s);
+    ctx.strokeRect(-26 * s, 58 * s, 52 * s, 14 * s);
+    // tassel
+    ctx.strokeStyle = C.tassel || '#ffcf6a'; ctx.lineWidth = 5 * s;
+    ctx.beginPath(); ctx.moveTo(0, 74 * s); ctx.lineTo(-8 * s, 118 * s); ctx.moveTo(0, 74 * s); ctx.lineTo(6 * s, 122 * s); ctx.stroke();
+    ctx.restore();
+  }
+  function artStarLeaf(ctx, x, y, r, col, ink, rot) {
+    artStar(ctx, x, y, r, 5, rot || 0, 0.42);
+    ctx.fillStyle = col; ctx.fill();
+    if (ink) { artInk(ctx, ink, Math.max(1.6, r * 0.1)); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.beginPath(); ctx.arc(x - r * 0.24, y - r * 0.26, r * 0.26, 0, TAU); ctx.fill();
+  }
+  function artMapleTree(ctx, x, base, s, C, seed, flip, dense) {
+    const r = prng(seed || 5);
+    ctx.save();
+    ctx.translate(x, base);
+    if (flip) ctx.scale(-1, 1);
+    const ink = C.ink;
+    // trunk + branches
+    const branches = [
+      [[0, 0], [10, -120], [-8, -250], [10, -360]],
+      [[-6, -210], [-120, -300], [-190, -370]],
+      [[4, -270], [120, -340], [180, -430]],
+      [[-6, -330], [-60, -450], [-90, -560]],
+      [[4, -350], [70, -460], [110, -590]],
+      [[-130, -310], [-200, -450]],
+      [[130, -360], [200, -480]],
+    ];
+    for (let b = 0; b < branches.length; b++) {
+      const pts = branches[b];
+      ctx.strokeStyle = C.trunk || '#2c1018';
+      ctx.lineWidth = (b === 0 ? 34 : 16) * s * (0.7 + r() * 0.4);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(pts[0][0] * s, pts[0][1] * s);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * s, pts[i][1] * s);
+      ctx.stroke();
+      ctx.strokeStyle = artRgba(C.trunkLit || '#8a3a30', 0.55);
+      ctx.lineWidth = 6 * s;
+      ctx.beginPath(); ctx.moveTo(pts[0][0] * s - 6, pts[0][1] * s);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * s - 8, pts[i][1] * s + 3);
+      ctx.stroke();
+    }
+    // leaf clumps
+    const leaves = dense || 46;
+    const cols = [C.leaf1, C.leaf2, C.leaf3, C.leaf4 || C.leaf1];
+    for (let i = 0; i < leaves; i++) {
+      const a = r() * TAU, rad = 150 + r() * 230;
+      const lx = (-40 + Math.cos(a) * rad * 0.9 + r() * 80) * s;
+      const ly = (-430 + Math.sin(a) * rad * 0.58 - r() * 60) * s;
+      const rr = (13 + r() * 15) * s;
+      artStarLeaf(ctx, lx, ly, rr, cols[Math.floor(r() * cols.length)], ink, r() * TAU);
+    }
+    ctx.restore();
+  }
+  function artBamboo(ctx, x, base, h, s, C, seed, depth) {
+    const r = prng(seed || 9);
+    ctx.save();
+    ctx.translate(x, base);
+    const lean = (r() - 0.5) * 0.16;
+    const w = (10 + r() * 7) * s;
+    ctx.strokeStyle = C.ink;
+    ctx.lineCap = 'butt';
+    for (let i = 0; i < 9; i++) {
+      const y0 = -(i / 9) * h, y1 = -((i + 1) / 9) * h;
+      const x0 = lean * y0 * 0.5, x1 = lean * y1 * 0.5;
+      ctx.strokeStyle = depth ? C.dark : (i % 2 ? C.stalk : C.stalk2);
+      ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      // highlight
+      ctx.strokeStyle = artRgba(C.hi, depth ? 0.28 : 0.6);
+      ctx.lineWidth = w * 0.28;
+      ctx.beginPath(); ctx.moveTo(x0 - w * 0.3, y0); ctx.lineTo(x1 - w * 0.3, y1); ctx.stroke();
+      // node
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 4 * s;
+      ctx.beginPath(); ctx.moveTo(x0 - w * 0.7, y0); ctx.lineTo(x0 + w * 0.7, y0); ctx.stroke();
+    }
+    // leaf tufts near top
+    for (let i = 0; i < 9; i++) {
+      const yy = -(h * (0.55 + r() * 0.42)), xx = lean * yy * 0.5;
+      const ang = -2.5 + r() * 1.6 + (r() > 0.5 ? Math.PI : 0);
+      const len = (70 + r() * 90) * s;
+      const ex = xx + Math.cos(ang) * len, ey = yy + Math.sin(ang) * len;
+      ctx.fillStyle = i % 3 === 0 ? C.leaf1 : i % 3 === 1 ? C.leaf2 : C.leaf3;
+      ctx.beginPath();
+      ctx.moveTo(xx, yy);
+      ctx.quadraticCurveTo(xx + Math.cos(ang - 0.35) * len * 0.6, yy + Math.sin(ang - 0.35) * len * 0.6, ex, ey);
+      ctx.quadraticCurveTo(xx + Math.cos(ang + 0.35) * len * 0.6, yy + Math.sin(ang + 0.35) * len * 0.6, xx, yy);
+      ctx.closePath(); ctx.fill();
+      artInk(ctx, artRgba(C.ink, 0.7), 2.4 * s); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function artPine(ctx, x, base, s, C, seed, snow) {
+    const r = prng(seed || 4);
+    ctx.save();
+    ctx.translate(x, base);
+    // trunk
+    ctx.fillStyle = C.trunk || '#2a1a22';
+    ctx.beginPath(); ctx.moveTo(-24 * s, 0); ctx.lineTo(-12 * s, -260 * s); ctx.lineTo(12 * s, -260 * s); ctx.lineTo(28 * s, 0); ctx.closePath(); ctx.fill();
+    artInk(ctx, C.ink, 5 * s); ctx.stroke();
+    // bough tiers
+    for (let t = 0; t < 6; t++) {
+      const yy = -70 * s - t * 62 * s;
+      const w = (190 - t * 24) * s * (0.9 + r() * 0.16);
+      const h = (95 - t * 6) * s;
+      const droop = 24 * s;
+      ctx.fillStyle = t % 2 ? C.leaf2 : C.leaf1;
+      ctx.beginPath();
+      ctx.moveTo(0, yy - h);
+      ctx.quadraticCurveTo(w * 0.32, yy - h * 0.5, w, yy + droop);
+      ctx.quadraticCurveTo(w * 0.55, yy + droop * 0.45, w * 0.36, yy + droop * 0.9);
+      ctx.quadraticCurveTo(w * 0.16, yy + droop * 0.4, 0, yy + droop * 1.05);
+      ctx.quadraticCurveTo(-w * 0.16, yy + droop * 0.4, -w * 0.36, yy + droop * 0.9);
+      ctx.quadraticCurveTo(-w * 0.55, yy + droop * 0.45, -w, yy + droop);
+      ctx.quadraticCurveTo(-w * 0.32, yy - h * 0.5, 0, yy - h);
+      ctx.closePath(); ctx.fill();
+      artInk(ctx, C.ink, 5 * s); ctx.stroke();
+      if (snow) {
+        ctx.fillStyle = C.snow || '#f4fbff';
+        ctx.beginPath();
+        ctx.moveTo(0, yy - h);
+        ctx.quadraticCurveTo(w * 0.32, yy - h * 0.5, w, yy + droop);
+        ctx.quadraticCurveTo(w * 0.54, yy + droop * 0.36, w * 0.34, yy + droop * 0.52);
+        ctx.quadraticCurveTo(w * 0.16, yy - h * 0.06, 0, yy - h * 0.32);
+        ctx.quadraticCurveTo(-w * 0.16, yy - h * 0.06, -w * 0.34, yy + droop * 0.52);
+        ctx.quadraticCurveTo(-w * 0.54, yy + droop * 0.36, -w, yy + droop);
+        ctx.quadraticCurveTo(-w * 0.32, yy - h * 0.5, 0, yy - h);
+        ctx.closePath(); ctx.fill();
+        artInk(ctx, artRgba(C.ink, 0.8), 4.2 * s); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function artCrystal(ctx, x, base, h, w, C, seed) {
+    const r = prng(seed || 3);
+    ctx.save();
+    ctx.translate(x, base);
+    ctx.fillStyle = artRadial(ctx, 0, -h * 0.4, 5, h * 1.6, [[0, artRgba(C.glow, 0.4)], [1, artRgba(C.glow, 0)]]);
+    ctx.beginPath(); ctx.arc(0, -h * 0.4, h * 1.6, 0, TAU); ctx.fill();
+    for (let i = 0; i < 4; i++) {
+      const off = (i - 1.5) * w * 1.1 + (r() - 0.5) * 10;
+      const hh = h * (0.55 + r() * 0.55);
+      const ww = w * (0.42 + r() * 0.4);
+      ctx.fillStyle = i % 2 ? C.c1 : C.c2;
+      ctx.beginPath();
+      ctx.moveTo(off, 0);
+      ctx.lineTo(off - ww, -hh * 0.34);
+      ctx.lineTo(off - ww * 0.3, -hh * 0.84);
+      ctx.lineTo(off + ww * 0.1, -hh);
+      ctx.lineTo(off + ww * 0.75, -hh * 0.7);
+      ctx.lineTo(off + ww, -hh * 0.28);
+      ctx.closePath(); ctx.fill();
+      artInk(ctx, C.ink, 5);
+      ctx.stroke();
+      ctx.strokeStyle = artRgba('#ffffff', 0.55); ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(off + ww * 0.1, -hh); ctx.lineTo(off + ww * 0.2, -hh * 0.3); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function artFloatingRock(ctx, x, y, w, h, C, seed) {
+    const r = prng(seed || 3);
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = artRgba(C.glow, 0.24);
+    ctx.beginPath(); ctx.ellipse(0, 10, w * 1.1, h * 1.3, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = C.rock;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.55, -h * 0.24);
+    for (let i = 0; i <= 6; i++) ctx.lineTo(-w * 0.55 + (i / 6) * w * 1.1 + (r() - 0.5) * 12, -h * 0.3 + Math.sin(i * 1.7) * h * 0.12);
+    ctx.lineTo(w * 0.48, h * 0.05);
+    ctx.lineTo(w * 0.16, h * 0.88 + r() * 20);
+    ctx.lineTo(-w * 0.06, h * 0.5);
+    ctx.lineTo(-w * 0.3, h * 0.78);
+    ctx.lineTo(-w * 0.4, h * 0.22);
+    ctx.closePath(); ctx.fill();
+    artInk(ctx, C.ink, 6); ctx.stroke();
+    ctx.fillStyle = artRgba(C.rockLit, 0.75);
+    ctx.beginPath(); ctx.moveTo(-w * 0.5, -h * 0.24); ctx.lineTo(w * 0.2, -h * 0.2); ctx.lineTo(w * 0.1, -h * 0.02); ctx.lineTo(-w * 0.34, -h * 0.06); ctx.closePath(); ctx.fill();
+    artInk(ctx, C.ink, 4); ctx.stroke();
+    // hanging chains
+    for (let i = 0; i < 3; i++) artChain(ctx, -w * 0.4 + i * w * 0.36, h * 0.2, -w * 0.4 + i * w * 0.36 - 30, h * 2.3 + i * 50, C, 9);
+    ctx.restore();
+  }
+  function artChain(ctx, x0, y0, x1, y1, C, n) {
+    ctx.save();
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 9;
+    for (let i = 0; i < n; i++) {
+      const t = i / n, t2 = (i + 0.62) / n;
+      const xa = lerp(x0, x1, t), ya = lerp(y0, y1, t), xb = lerp(x0, x1, t2), yb = lerp(y0, y1, t2);
+      ctx.beginPath(); ctx.ellipse((xa + xb) / 2, (ya + yb) / 2, Math.hypot(xb - xa, yb - ya) / 2 + 5, 6, Math.atan2(yb - ya, xb - xa), 0, TAU); ctx.stroke();
+      ctx.strokeStyle = C.trim || '#c8a0c0'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.ellipse((xa + xb) / 2 - 2, (ya + yb) / 2 - 2, Math.hypot(xb - xa, yb - ya) / 2 + 3, 3, Math.atan2(yb - ya, xb - xa), Math.PI * 0.9, Math.PI * 1.7); ctx.stroke();
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 9;
+    }
+    ctx.restore();
+  }
+  function artBrazier(ctx, x, base, s, C, flames, seed) {
+    ctx.save(); ctx.translate(x, base);
+    const r = prng(seed || 2);
+    // glow
+    ctx.fillStyle = artRadial(ctx, 0, -100 * s, 10, 300 * s, [[0, artRgba(C.glow, 0.55)], [0.5, artRgba(C.glow, 0.2)], [1, artRgba(C.glow, 0)]]);
+    ctx.beginPath(); ctx.arc(0, -100 * s, 300 * s, 0, TAU); ctx.fill();
+    if (flames) {
+      for (let i = 0; i < 7; i++) {
+        const xx = (i - 3) * 24 * s + (r() - 0.5) * 14, hh = (120 + r() * 130) * s, ww = (30 + r() * 26) * s;
+        ctx.fillStyle = i % 3 === 0 ? C.flame1 : i % 3 === 1 ? C.flame2 : C.flame3;
+        ctx.beginPath();
+        ctx.moveTo(xx - ww, -180 * s);
+        ctx.bezierCurveTo(xx - ww * 1.2, -180 * s - hh * 0.4, xx - ww * 0.2, -180 * s - hh * 0.7, xx + (r() - 0.5) * 26, -180 * s - hh);
+        ctx.bezierCurveTo(xx + ww * 0.5, -180 * s - hh * 0.55, xx + ww * 1.2, -180 * s - hh * 0.3, xx + ww, -180 * s);
+        ctx.closePath(); ctx.fill();
+        artInk(ctx, C.ink, 4.5 * s); ctx.stroke();
+      }
+    }
+    // bowl
+    ctx.fillStyle = C.bowl || '#2a1a20';
+    ctx.beginPath(); ctx.moveTo(-84 * s, -190 * s); ctx.lineTo(84 * s, -190 * s); ctx.lineTo(58 * s, -128 * s); ctx.lineTo(-58 * s, -128 * s); ctx.closePath(); ctx.fill();
+    artInk(ctx, C.ink, 6 * s); ctx.stroke();
+    ctx.fillStyle = C.trim || '#ffb347';
+    ctx.fillRect(-88 * s, -200 * s, 176 * s, 16 * s);
+    artInk(ctx, C.ink, 5 * s); ctx.strokeRect(-88 * s, -200 * s, 176 * s, 16 * s);
+    // legs
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 14 * s; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-48 * s, -128 * s); ctx.lineTo(-70 * s, 0); ctx.moveTo(48 * s, -128 * s); ctx.lineTo(70 * s, 0); ctx.stroke();
+    ctx.restore();
+  }
+  function artPalace(ctx, cx, base, s, C) {
+    ctx.save(); ctx.translate(cx, base);
+    const ink = C.ink;
+    // stairs
+    for (let i = 0; i < 5; i++) {
+      const w = (620 - i * 74) * s, yy = -i * 22 * s;
+      ctx.fillStyle = i % 2 ? C.stair1 : C.stair2;
+      ctx.fillRect(-w / 2, yy - 22 * s, w, 24 * s);
+      artInk(ctx, ink, 4.5 * s); ctx.strokeRect(-w / 2, yy - 22 * s, w, 24 * s);
+    }
+    // main hall body
+    ctx.fillStyle = C.body;
+    ctx.fillRect(-370 * s, -220 * s, 740 * s, 170 * s);
+    artInk(ctx, ink, 6 * s); ctx.strokeRect(-370 * s, -220 * s, 740 * s, 170 * s);
+    // columns
+    for (let i = -3; i <= 3; i++) {
+      ctx.fillStyle = C.col || C.trim;
+      ctx.fillRect(i * 96 * s - 13 * s, -220 * s, 26 * s, 170 * s);
+      artInk(ctx, ink, 4 * s); ctx.strokeRect(i * 96 * s - 13 * s, -220 * s, 26 * s, 170 * s);
+    }
+    // doorway glow
+    ctx.fillStyle = C.doorGlow || '#ffd88a';
+    ctx.fillRect(-60 * s, -196 * s, 120 * s, 146 * s);
+    ctx.fillStyle = artRgba('#ffffff', 0.55); ctx.fillRect(-44 * s, -184 * s, 40 * s, 90 * s);
+    artInk(ctx, ink, 5 * s); ctx.strokeRect(-60 * s, -196 * s, 120 * s, 146 * s);
+    // lower roof
+    for (let k = 0; k < 2; k++) {
+      const w = (k ? 900 : 780) * s, yy = (k ? -330 : -252) * s, h = (k ? 105 : 88) * s;
+      ctx.fillStyle = k ? C.roof2 : C.roof;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.5, yy + h * 0.45);
+      ctx.quadraticCurveTo(-w * 0.43, yy + h * 0.05, -w * 0.34, yy - h * 0.48);
+      ctx.lineTo(w * 0.34, yy - h * 0.48);
+      ctx.quadraticCurveTo(w * 0.43, yy + h * 0.05, w * 0.5, yy + h * 0.45);
+      ctx.quadraticCurveTo(w * 0.36, yy + h * 0.18, w * 0.24, yy + h * 0.12);
+      ctx.lineTo(-w * 0.24, yy + h * 0.12);
+      ctx.quadraticCurveTo(-w * 0.36, yy + h * 0.18, -w * 0.5, yy + h * 0.45);
+      ctx.closePath(); ctx.fill();
+      artInk(ctx, ink, 7 * s); ctx.stroke();
+      ctx.strokeStyle = artRgba(C.roofLit, 0.9); ctx.lineWidth = 6 * s;
+      ctx.beginPath(); ctx.moveTo(-w * 0.32, yy - h * 0.22); ctx.quadraticCurveTo(-w * 0.18, yy - h * 0.48, w * 0.08, yy - h * 0.5); ctx.stroke();
+      // eaves tips
+      ctx.strokeStyle = C.trim; ctx.lineWidth = 6 * s;
+      ctx.beginPath(); ctx.moveTo(-w * 0.5, yy + h * 0.4); ctx.quadraticCurveTo(-w * 0.56, yy + h * 0.2, -w * 0.5, yy + h * 0.02); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(w * 0.5, yy + h * 0.4); ctx.quadraticCurveTo(w * 0.56, yy + h * 0.2, w * 0.5, yy + h * 0.02); ctx.stroke();
+    }
+    // roof crest / jewel
+    ctx.fillStyle = C.trim;
+    artStar(ctx, 0, -470 * s, 30 * s, 6, 0.2, 0.34); ctx.fill();
+    artInk(ctx, ink, 5 * s); ctx.stroke();
+    // side pagodas
+    artPagoda(ctx, -560 * s, 0, 0.62 * s, C.side || C);
+    artPagoda(ctx, 560 * s, 0, 0.62 * s, C.side || C);
+    ctx.restore();
+  }
+  function artCloudSea(ctx, y, C, seed, alpha) {
+    const r = prng(seed || 8);
+    ctx.save();
+    ctx.globalAlpha = alpha == null ? 1 : alpha;
+    for (let layer = 0; layer < 3; layer++) {
+      const yy = y + layer * 46, hh = 62 + layer * 16;
+      ctx.fillStyle = layer === 0 ? C.c1 : layer === 1 ? C.c2 : C.c3;
+      ctx.beginPath();
+      ctx.moveTo(-40, ART_H);
+      ctx.lineTo(-40, yy);
+      let x = -40;
+      while (x < ART_W + 80) {
+        const w = 150 + r() * 130, bh = hh * (0.6 + r() * 0.6);
+        ctx.bezierCurveTo(x, yy - bh * 0.2, x + w * 0.2, yy - bh, x + w * 0.5, yy - bh);
+        ctx.bezierCurveTo(x + w * 0.8, yy - bh, x + w, yy - bh * 0.2, x + w, yy);
+        x += w * 0.7;
+      }
+      ctx.lineTo(ART_W + 80, ART_H);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = artRgba(C.rim, 0.7); ctx.lineWidth = 5;
+      ctx.beginPath();
+      let xx = 0;
+      while (xx < ART_W) {
+        const w = 200 + r() * 160, py = yy - hh * (0.3 + r() * 0.2);
+        ctx.moveTo(xx, py); ctx.bezierCurveTo(xx + w * 0.3, py - hh * 0.55, xx + w * 0.7, py - hh * 0.5, xx + w, py);
+        xx += w;
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---- stage compositions -----------------------------------------------------
+  function artMaple(ctx, C) {
+    artSky(ctx, [[0, '#1a0626'], [0.28, '#5a1038'], [0.52, '#c22a3e'], [0.66, '#ff7a3e'], [0.74, '#ffb35a'], [1, '#2a0812']]);
+    artStars(ctx, 70, '#ffe6b8', 21, 430);
+    artMoon(ctx, 960, 318, 158, C.moon || '#fff0c4', C.moonGlow || '#ffae5e', C.ink, false);
+    artCloudBand(ctx, 250, 90, artRgba('#7a1a34', 0.9), artRgba('#3a0c26', 0.9), '#ff9a6a', 12, 0.9);
+    artCloudBand(ctx, 430, 80, artRgba('#d84a3c', 0.82), artRgba('#7a1c32', 0.9), '#ffd08a', 33, 0.9);
+    artMountain(ctx, 690, 310, '#5c1336', '#ff9a5a', C.ink, 5, 280);
+    artMountain(ctx, 730, 190, '#8a1e36', '#ffb060', C.ink, 9, 220);
+    // left pagoda + right pagoda / torii
+    artMapleTree(ctx, 180, 780, 1.55, { trunk: '#2a0c16', trunkLit: '#8a3a30', leaf1: '#ff4d3d', leaf2: '#ff8a3a', leaf3: '#ffd05a', leaf4: '#e02a36', ink: C.ink }, 4, false, 58);
+    artPagoda(ctx, 430, 760, 1.12, { tiers: 5, body: '#3a1028', body2: '#6a1a30', roof: '#260c1e', roofLit: '#ff9a5a', trim: '#ffd070', win: '#ffd27a', ink: C.ink, glow: '#ffd270' });
+    artTorii(ctx, 1500, 790, 1.5, { red: '#e23a2e', dark: '#2a0c18', shade: '#8a1a1e', ink: C.ink, trim: '#ffd070', plaque: '#2a1020', stone: '#6a4a4a' });
+    artPagoda(ctx, 1740, 780, 0.82, { tiers: 4, body: '#3a1028', body2: '#6a1a30', roof: '#260c1e', roofLit: '#ff9a5a', trim: '#ffd070', win: '#ffd27a', ink: C.ink, glow: '#ffd270' });
+    artMapleTree(ctx, 1730, 820, 1.35, { trunk: '#2a0c16', trunkLit: '#8a3a30', leaf1: '#ff5a3a', leaf2: '#ffa04a', leaf3: '#ffd86a', leaf4: '#e02a36', ink: C.ink }, 14, true, 46);
+    // hanging lanterns
+    artLantern(ctx, 250, 190, 0.9, { ink: C.ink, body: '#ff9a3c', cap: '#2a1020', rope: '#2a1020' }, '#ffb45a');
+    artLantern(ctx, 1370, 210, 0.8, { ink: C.ink, body: '#ff7a3c', cap: '#2a1020', rope: '#2a1020' }, '#ff8a4a');
+    artLantern(ctx, 1680, 250, 0.68, { ink: C.ink, body: '#ffb35a', cap: '#2a1020', rope: '#2a1020' }, '#ffc060');
+    // floor
+    const fy = 670;
+    artFloor(ctx, fy, [[0, '#6a1622'], [0.35, '#8a1e28'], [1, '#1e060e']], '#ffb45a', 0.5, 0);
+    // moon reflection pool
+    ctx.save();
+    ctx.fillStyle = artRadial(ctx, 960, 850, 40, 640, [[0, 'rgba(255,170,90,0.38)'], [0.5, 'rgba(255,120,70,0.14)'], [1, 'rgba(255,120,70,0)']]);
+    ctx.beginPath(); ctx.ellipse(960, 860, 660, 200, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+    artFloorLines(ctx, fy, '#ffb45a', 0.4, 960, 610, 7, 0);
+    // boards
+    ctx.save(); ctx.strokeStyle = 'rgba(20,4,10,0.45)'; ctx.lineWidth = 5;
+    for (let i = 0; i < 12; i++) { const yy = fy + 26 + Math.pow(i / 12, 1.55) * 410; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(ART_W, yy); ctx.stroke(); }
+    ctx.restore();
+    // scattered maple leaves
+    const r = prng(77);
+    for (let i = 0; i < 46; i++) {
+      const yy = fy + 40 + r() * 350, xx = r() * ART_W, sz = 8 + r() * 13;
+      ctx.save(); ctx.globalAlpha = 0.72 + r() * 0.25;
+      artStarLeaf(ctx, xx, yy, sz, i % 3 ? '#ff5a3a' : '#ffc45a', artRgba(C.ink, 0.6), r() * TAU);
+      ctx.restore();
+    }
+    // low stone lantern bases / grass tufts at the stage edges (kept graphic, no dark blobs)
+    for (let i = 0; i < 4; i++) {
+      const xx = i < 2 ? 90 + i * 120 : ART_W - 130 - (i - 2) * 140;
+      const yy = 812 + (i % 2) * 22;
+      ctx.fillStyle = '#d8a05a'; ctx.beginPath(); ctx.ellipse(xx, yy - 8, 46, 12, 0, 0, TAU); ctx.fill();
+      artInk(ctx, C.ink, 5); ctx.stroke();
+      ctx.fillStyle = '#8a2a30'; ctx.fillRect(xx - 16, yy - 44, 32, 34); artInk(ctx, C.ink, 5); ctx.strokeRect(xx - 16, yy - 44, 32, 34);
+      ctx.fillStyle = '#ffd27a'; ctx.fillRect(xx - 8, yy - 36, 16, 18);
+      for (let k = 0; k < 3; k++) { ctx.strokeStyle = '#6a1a24'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(xx - 34 + k * 12, yy + 4); ctx.quadraticCurveTo(xx - 40 + k * 14, yy - 18, xx - 30 + k * 10, yy - 34); ctx.stroke(); }
+    }
+  }
+  function artMapleFg(ctx, C) {
+    // big dark maple boughs framing the top corners + a lantern
+    ctx.save();
+    artMapleTree(ctx, -70, 160, 1.9, { trunk: '#180910', trunkLit: '#6a2a24', leaf1: '#e8302e', leaf2: '#ff5a2e', leaf3: '#ffb03c', leaf4: '#a8182e', ink: '#140610' }, 91, false, 34);
+    artMapleTree(ctx, ART_W + 80, 190, 1.75, { trunk: '#180910', trunkLit: '#6a2a24', leaf1: '#ff4a30', leaf2: '#ff8a34', leaf3: '#ffd05a', leaf4: '#c81e30', ink: '#140610' }, 55, true, 30);
+    // foreground branch sweeping across top
+    ctx.strokeStyle = '#1a0a10'; ctx.lineWidth = 26; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 58); ctx.bezierCurveTo(260, 30, 520, 80, 760, 40); ctx.stroke();
+    ctx.strokeStyle = '#3a161a'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(0, 50); ctx.bezierCurveTo(260, 22, 520, 72, 760, 32); ctx.stroke();
+    const r = prng(31);
+    for (let i = 0; i < 22; i++) {
+      artStarLeaf(ctx, 30 + r() * 780, 20 + r() * 100, 16 + r() * 16, i % 3 ? '#ff5a32' : '#ffb03c', '#140610', r() * TAU);
+    }
+    artLantern(ctx, 1730, 120, 1.05, { ink: '#1a0a10', body: '#ff8a3a', cap: '#1a0a10', rope: '#1a0a10' }, '#ffb45a');
+    ctx.restore();
+  }
+
+  function artBambooBackdrop(ctx, C) {
+    artSky(ctx, [[0, '#041a1c'], [0.26, '#0a3a34'], [0.5, '#17705a'], [0.64, '#45c88a'], [0.72, '#b6ffc0'], [1, '#0a2a22']]);
+    artStars(ctx, 40, '#e6fff0', 5, 360);
+    artMoon(ctx, 1340, 300, 138, '#e8ffe8', '#7dffc9', C.ink, false);
+    // distant mist bands
+    artCloudBand(ctx, 300, 70, artRgba('#1c6a58', 0.7), artRgba('#0c3a32', 0.8), '#8dffd0', 8, 0.8);
+    artCloudBand(ctx, 470, 66, artRgba('#4ac890', 0.56), artRgba('#1c6a58', 0.7), '#c6ffd8', 18, 0.8);
+    artMountain(ctx, 690, 250, '#0a3a36', '#7dffc0', C.ink, 3, 300);
+    artMountain(ctx, 730, 160, '#12524a', '#a0ffd0', C.ink, 11, 240);
+    // back bamboo
+    const r = prng(101);
+    for (let i = 0; i < 22; i++) {
+      const x = 60 + (i / 21) * 1800 + (r() - 0.5) * 50;
+      artBamboo(ctx, x, 760 + r() * 40, 520 + r() * 220, 0.72 + r() * 0.25, { ink: C.ink, stalk: '#1c7a58', stalk2: '#12604a', dark: '#0e4c3c', hi: '#a8ffd0', leaf1: '#3ee89a', leaf2: '#8dffb8', leaf3: '#1e9a6a' }, 200 + i, true);
+    }
+    // mid bamboo stronger
+    for (let i = 0; i < 16; i++) {
+      const x = 100 + (i / 15) * 1700 + (r() - 0.5) * 60;
+      if (x > 700 && x < 1220) continue;
+      artBamboo(ctx, x, 790 + r() * 20, 600 + r() * 200, 1.0 + r() * 0.3, { ink: C.ink, stalk: '#2aa86e', stalk2: '#1c8a5a', dark: '#147050', hi: '#d0ffe0', leaf1: '#7dffb0', leaf2: '#c8ff9a', leaf3: '#2ac47e' }, 300 + i, false);
+    }
+    // small torii / stone lanterns
+    artTorii(ctx, 1520, 790, 0.86, { red: '#d8443a', dark: '#12241e', shade: '#7a1c1e', ink: C.ink, trim: '#ffe08a', plaque: '#16261e', stone: '#3a5a4a' });
+    artLantern(ctx, 260, 300, 0.85, { ink: C.ink, body: '#e8ffb0', cap: '#10241e', rope: '#10241e' }, '#b8ff9a');
+    artLantern(ctx, 1640, 330, 0.78, { ink: C.ink, body: '#9dffd0', cap: '#10241e', rope: '#10241e' }, '#8dffd0');
+    // floor: mossy stone slabs with teal pools
+    const fy = 672;
+    artFloor(ctx, fy, [[0, '#1a4a3e'], [0.4, '#2a6a50'], [1, '#0c2a22']], '#9cffd2', 0.45, 1);
+    // circular stone motifs
+    ctx.save();
+    for (let i = 0; i < 5; i++) {
+      const cx = 220 + i * 390, cy = 860 + (i % 2) * 36;
+      ctx.fillStyle = '#1c4e40'; ctx.beginPath(); ctx.ellipse(cx, cy, 190, 62, 0, 0, TAU); ctx.fill();
+      artInk(ctx, artRgba('#08241e', 0.8), 5); ctx.stroke();
+      ctx.strokeStyle = artRgba('#a6ffd8', 0.35); ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(cx, cy - 6, 160, 44, 0, 0.2, Math.PI - 0.2); ctx.stroke();
+      artStarLeaf(ctx, cx - 60, cy + 6, 16, '#3ee89a', C.ink, 0.4);
+      artStarLeaf(ctx, cx + 80, cy - 2, 12, '#b6ffb0', C.ink, 1.4);
+    }
+    ctx.restore();
+    // glowing mist bands over floor
+    ctx.save(); ctx.fillStyle = artLinear(ctx, 0, 690, 0, 820, [[0, 'rgba(140,255,210,0.28)'], [1, 'rgba(140,255,210,0)']]); ctx.fillRect(0, 690, ART_W, 140); ctx.restore();
+    // bamboo leaf litter
+    for (let i = 0; i < 44; i++) {
+      const xx = r() * ART_W, yy = 720 + r() * 330, ang = r() * TAU, len = 26 + r() * 26;
+      ctx.save(); ctx.translate(xx, yy); ctx.rotate(ang);
+      ctx.fillStyle = i % 3 ? '#7dffb0' : '#c8ff9a'; ctx.beginPath(); ctx.moveTo(-len, 0); ctx.quadraticCurveTo(0, -9, len, 0); ctx.quadraticCurveTo(0, 9, -len, 0); ctx.fill();
+      artInk(ctx, artRgba(C.ink, 0.65), 2.4); ctx.stroke(); ctx.restore();
+    }
+    // fireflies
+    for (let i = 0; i < 26; i++) {
+      const xx = r() * ART_W, yy = 500 + r() * 300;
+      ctx.fillStyle = artRadial(ctx, xx, yy, 1, 26, [[0, 'rgba(220,255,170,0.9)'], [0.3, 'rgba(160,255,180,0.4)'], [1, 'rgba(160,255,180,0)']]);
+      ctx.beginPath(); ctx.arc(xx, yy, 26, 0, TAU); ctx.fill();
+    }
+  }
+  function artBambooFg(ctx, C) {
+    artBamboo(ctx, -30, 1080, 980, 2.4, { ink: '#061a16', stalk: '#0c3028', stalk2: '#0a2822', dark: '#08221c', hi: '#3a8a6a', leaf1: '#1a5a40', leaf2: '#2a7a52', leaf3: '#104432' }, 501, false);
+    artBamboo(ctx, 1960, 1080, 1020, 2.5, { ink: '#061a16', stalk: '#0c3028', stalk2: '#0a2822', dark: '#08221c', hi: '#3a8a6a', leaf1: '#1a5a40', leaf2: '#2a7a52', leaf3: '#104432' }, 502, false);
+    artBamboo(ctx, 90, 1080, 880, 1.9, { ink: '#08201c', stalk: '#124a3c', stalk2: '#0e3a30', dark: '#0a2e26', hi: '#58b890', leaf1: '#2a8a5c', leaf2: '#3aa86a', leaf3: '#1a6444' }, 503, false);
+    const r = prng(44);
+    for (let i = 0; i < 18; i++) {
+      const xx = 1240 + r() * 640, yy = 40 + r() * 220;
+      ctx.save(); ctx.translate(xx, yy); ctx.rotate(-0.6 + r() * 1.2);
+      ctx.fillStyle = i % 2 ? '#0c3028' : '#124a3c';
+      ctx.beginPath(); ctx.moveTo(-70, 0); ctx.quadraticCurveTo(0, -18, 70, 0); ctx.quadraticCurveTo(0, 18, -70, 0); ctx.fill();
+      artInk(ctx, '#061a16', 4); ctx.stroke(); ctx.restore();
+    }
+  }
+
+  function artSnowBackdrop(ctx, C) {
+    artSky(ctx, [[0, '#08122e'], [0.28, '#1c3868'], [0.52, '#5580c0'], [0.66, '#b8d8f6'], [0.73, '#f4fbff'], [1, '#6a88b8']]);
+    artStars(ctx, 110, '#f4f8ff', 31, 390);
+    artMoon(ctx, 590, 262, 144, '#f6fcff', '#a8d4ff', C.ink, false);
+    artCloudBand(ctx, 250, 86, artRgba('#6a90c8', 0.85), artRgba('#2a4470', 0.85), '#d8ecff', 15, 0.9);
+    artCloudBand(ctx, 430, 80, artRgba('#b8d4f0', 0.9), artRgba('#6a88b4', 0.85), '#ffffff', 28, 0.9);
+    artMountain(ctx, 700, 290, '#3a5a8e', '#d8ecff', C.ink, 6, 300);
+    artMountain(ctx, 740, 190, '#6a8cba', '#ffffff', C.ink, 13, 230);
+    // pines
+    artPine(ctx, 150, 800, 1.7, { ink: C.ink, trunk: '#2a2838', leaf1: '#24506a', leaf2: '#356a88', snow: '#f4fbff' }, 5, true);
+    artPine(ctx, 360, 790, 1.25, { ink: C.ink, trunk: '#2a2838', leaf1: '#24506a', leaf2: '#356a88', snow: '#f4fbff' }, 9, true);
+    artPine(ctx, 1770, 800, 1.85, { ink: C.ink, trunk: '#2a2838', leaf1: '#24506a', leaf2: '#356a88', snow: '#f4fbff' }, 7, true);
+    artPine(ctx, 1600, 790, 1.2, { ink: C.ink, trunk: '#2a2838', leaf1: '#24506a', leaf2: '#356a88', snow: '#f4fbff' }, 12, true);
+    // shrine roof behind right
+    artPagoda(ctx, 1450, 780, 1.0, { tiers: 4, body: '#2a3048', body2: '#4a5878', roof: '#1a2038', roofLit: '#c8e0ff', trim: '#ffd88a', win: '#ffd890', ink: C.ink, glow: '#ffd890' });
+    // big torii
+    artTorii(ctx, 1130, 810, 1.95, { red: '#e23a30', dark: '#241c2c', shade: '#8a1e1e', ink: C.ink, trim: '#ffd88a', plaque: '#2a2238', stone: '#8a9ab8' });
+    artLantern(ctx, 250, 300, 0.86, { ink: C.ink, body: '#ffd2a0', cap: '#1c2030', rope: '#1c2030' }, '#ffd2a0');
+    artLantern(ctx, 860, 250, 0.72, { ink: C.ink, body: '#a8d8ff', cap: '#1c2030', rope: '#1c2030' }, '#a8d8ff');
+    // snow floor
+    const fy = 678;
+    artFloor(ctx, fy, [[0, '#b9d3ee'], [0.35, '#8aacd6'], [1, '#3a5a8c']], '#ffffff', 0.5, 2);
+    // soft snow banks only at the far edges (keeps the combat lane clean)
+    ctx.save();
+    for (const [xx, rr] of [[90, 320], [ART_W - 80, 340]]) {
+      ctx.fillStyle = '#eaf4ff';
+      ctx.beginPath(); ctx.ellipse(xx, fy + 70, rr, 86, 0, Math.PI, TAU); ctx.fill();
+      artInk(ctx, artRgba('#6a88b0', 0.5), 5); ctx.stroke();
+    }
+    ctx.restore();
+    // stone path lines in perspective
+    artFloorLines(ctx, fy + 24, '#ffffff', 0.28, 960, 600, 5, 2);
+    // warm lantern pools
+    for (const [lx, col] of [[330, '255,210,160'], [1500, '255,214,160']]) {
+      ctx.fillStyle = artRadial(ctx, lx, fy + 130, 20, 330, [[0, 'rgba(' + col + ',0.4)'], [1, 'rgba(' + col + ',0)']]);
+      ctx.beginPath(); ctx.ellipse(lx, fy + 130, 330, 110, 0, 0, TAU); ctx.fill();
+    }
+    // snow flecks
+    const r = prng(88);
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + r() * 0.5) + ')';
+      ctx.beginPath(); ctx.arc(r() * ART_W, fy + r() * 380, 3 + r() * 6, 0, TAU); ctx.fill();
+    }
+  }
+  function artSnowFg(ctx, C) {
+    // snow-laden pine boughs top corners
+    artPine(ctx, -70, 260, 2.2, { ink: '#0c1428', trunk: '#141828', leaf1: '#163848', leaf2: '#1e4a5c', snow: '#eaf6ff' }, 71, true);
+    artPine(ctx, ART_W + 70, 240, 2.1, { ink: '#0c1428', trunk: '#141828', leaf1: '#163848', leaf2: '#1e4a5c', snow: '#eaf6ff' }, 73, true);
+    artLantern(ctx, 240, 130, 1.0, { ink: '#101828', body: '#ffcf9a', cap: '#101828', rope: '#101828' }, '#ffd2a0');
+    ariaSnowFg();
+  }
+  function ariaSnowFg() {
+    const r = prng(66);
+    const ctx = window.__snowFgCtx;
+    if (!ctx) return;
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.5 + r() * 0.45) + ')';
+      ctx.beginPath(); ctx.arc(r() * ART_W, r() * ART_H, 3 + r() * 8, 0, TAU); ctx.fill();
+    }
+  }
+
+  function artStormBackdrop(ctx, C) {
+    artSky(ctx, [[0, '#060416'], [0.26, '#1a1040'], [0.5, '#38226e'], [0.64, '#6a48c0'], [0.72, '#a88aff'], [1, '#120c28']]);
+    artStars(ctx, 26, '#d8c8ff', 17, 300);
+    artMoon(ctx, 1360, 300, 136, '#f0e6ff', '#b08cff', C.ink, false);
+    // storm cloud banks
+    artCloudBand(ctx, 180, 130, artRgba('#2c1a52', 0.96), artRgba('#140c32', 0.98), '#9a7aff', 6, 1);
+    artCloudBand(ctx, 330, 110, artRgba('#4a2e86', 0.95), artRgba('#221442', 0.96), '#c8a8ff', 19, 1);
+    artCloudBand(ctx, 500, 90, artRgba('#6a4ac0', 0.75), artRgba('#38226e', 0.85), '#e0d0ff', 27, 0.9);
+    // lightning bolts
+    function bolt(x0, y0, x1, y1, seed, col, w) {
+      const r = prng(seed);
+      ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      const pts = [[x0, y0]];
+      for (let i = 1; i < 8; i++) {
+        const t = i / 8;
+        pts.push([lerp(x0, x1, t) + (r() - 0.5) * 150, lerp(y0, y1, t) + (r() - 0.5) * 30]);
+      }
+      pts.push([x1, y1]);
+      for (const [lw, c] of [[w * 7, artRgba(col, 0.18)], [w * 3.4, artRgba(col, 0.4)], [w, '#ffffff']]) {
+        ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+      }
+      // branch
+      const bi = 4; const bx = pts[bi][0], by = pts[bi][1];
+      ctx.strokeStyle = artRgba(col, 0.75); ctx.lineWidth = w * 0.7; ctx.beginPath(); ctx.moveTo(bx, by);
+      ctx.lineTo(bx + 130, by + 80); ctx.lineTo(bx + 170, by + 180); ctx.stroke();
+      ctx.restore();
+    }
+    bolt(260, -20, 420, 660, 5, '#d8c4ff', 9);
+    bolt(1650, 60, 1500, 640, 11, '#b8a0ff', 8);
+    bolt(960, 40, 1040, 420, 17, '#e8d8ff', 6);
+    // cliffs + pagodas
+    artMountain(ctx, 720, 300, '#22164a', '#a88cff', C.ink, 8, 320);
+    artMountain(ctx, 760, 200, '#33205e', '#c8b0ff', C.ink, 14, 250);
+    artPagoda(ctx, 430, 780, 1.05, { tiers: 5, body: '#221840', body2: '#3a2a66', roof: '#151030', roofLit: '#b090ff', trim: '#d8c0ff', win: '#b8a0ff', ink: C.ink, glow: '#c8b0ff' });
+    artPagoda(ctx, 1670, 790, 0.95, { tiers: 4, body: '#221840', body2: '#3a2a66', roof: '#151030', roofLit: '#b090ff', trim: '#d8c0ff', win: '#b8a0ff', ink: C.ink, glow: '#c8b0ff' });
+    artTorii(ctx, 1270, 800, 1.35, { red: '#d8405a', dark: '#1a1230', shade: '#7a1c3a', ink: C.ink, trim: '#d8c0ff', plaque: '#1c1438', stone: '#4a4268' });
+    artLantern(ctx, 300, 300, 0.8, { ink: C.ink, body: '#ff5a6a', cap: '#160f2c', rope: '#160f2c' }, '#ff5a6a');
+    artLantern(ctx, 1570, 290, 0.8, { ink: C.ink, body: '#c8a8ff', cap: '#160f2c', rope: '#160f2c' }, '#c8a8ff');
+    // wet floor
+    const fy = 676;
+    artFloor(ctx, fy, [[0, '#2a2250'], [0.35, '#3a2c6a'], [1, '#0c0820']], '#c8a8ff', 0.55, 3);
+    ctx.save();
+    ctx.fillStyle = artRadial(ctx, 1360, 840, 30, 620, [[0, 'rgba(190,150,255,0.4)'], [0.5, 'rgba(130,90,220,0.16)'], [1, 'rgba(130,90,220,0)']]);
+    ctx.beginPath(); ctx.ellipse(1360, 850, 640, 190, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = artRadial(ctx, 330, 860, 20, 480, [[0, 'rgba(255,90,120,0.25)'], [1, 'rgba(255,90,120,0)']]);
+    ctx.beginPath(); ctx.ellipse(330, 860, 480, 140, 0, 0, TAU); ctx.fill();
+    // lightning reflection
+    ctx.strokeStyle = 'rgba(220,200,255,0.55)'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(360, 800); ctx.lineTo(420, 880); ctx.lineTo(380, 940); ctx.lineTo(460, 1020); ctx.stroke();
+    ctx.restore();
+    artFloorLines(ctx, fy, '#d8c0ff', 0.38, 960, 610, 8, 3);
+    // rain
+    const r = prng(91);
+    ctx.save(); ctx.lineCap = 'round';
+    for (let i = 0; i < 130; i++) {
+      const xx = r() * (ART_W + 200) - 100, yy = 80 + r() * 820, len = 40 + r() * 90;
+      ctx.strokeStyle = 'rgba(210,196,255,' + (0.14 + r() * 0.34) + ')'; ctx.lineWidth = 2 + r() * 2.6;
+      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx - len * 0.28, yy + len); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function artStormFg(ctx, C) {
+    // dark cliff/eaves top corners + hanging chain + lantern
+    ctx.fillStyle = '#0a0720';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(360, 0); ctx.lineTo(300, 70); ctx.lineTo(200, 100); ctx.lineTo(150, 190); ctx.lineTo(80, 230); ctx.lineTo(40, 330); ctx.lineTo(0, 360); ctx.closePath(); ctx.fill();
+    artInk(ctx, '#050312', 8); ctx.stroke();
+    ctx.fillStyle = '#0a0720';
+    ctx.beginPath(); ctx.moveTo(ART_W, 0); ctx.lineTo(ART_W - 420, 0); ctx.lineTo(ART_W - 340, 80); ctx.lineTo(ART_W - 240, 120); ctx.lineTo(ART_W - 190, 220); ctx.lineTo(ART_W - 90, 260); ctx.lineTo(ART_W - 40, 370); ctx.lineTo(ART_W, 400); ctx.closePath(); ctx.fill();
+    artInk(ctx, '#050312', 8); ctx.stroke();
+    artLantern(ctx, 1740, 190, 1.05, { ink: '#08051a', body: '#ff5a6a', cap: '#08051a', rope: '#08051a' }, '#ff5a6a');
+    artChain(ctx, 120, 140, 90, 560, { ink: '#060416', trim: '#8a70c8' }, 11);
+    // foreground rain streaks
+    const r = prng(93);
+    for (let i = 0; i < 40; i++) {
+      const xx = r() * (ART_W + 200) - 100, yy = 160 + r() * 800, len = 130 + r() * 160;
+      ctx.strokeStyle = 'rgba(200,184,255,' + (0.16 + r() * 0.2) + ')'; ctx.lineWidth = 3 + r() * 2;
+      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx - len * 0.28, yy + len); ctx.stroke();
+    }
+  }
+
+  function artFireBackdrop(ctx, C) {
+    artSky(ctx, [[0, '#190607'], [0.25, '#52120f'], [0.48, '#b83018'], [0.64, '#ff7a24'], [0.72, '#ffc45a'], [1, '#200808']]);
+    artStars(ctx, 20, '#ffe0a0', 4, 260);
+    artMoon(ctx, 1230, 330, 168, '#ffe0a0', '#ff7a2e', C.ink, false);
+    artCloudBand(ctx, 190, 110, artRgba('#3a0e0a', 0.96), artRgba('#1c0606', 0.98), '#ff9a4a', 5, 1);
+    artCloudBand(ctx, 350, 100, artRgba('#7a2414', 0.92), artRgba('#3a0e0a', 0.94), '#ffc060', 16, 1);
+    artCloudBand(ctx, 500, 80, artRgba('#d85a20', 0.68), artRgba('#6a1c10', 0.8), '#ffe0a0', 23, 0.9);
+    artMountain(ctx, 710, 250, '#3a100e', '#ff8a3a', C.ink, 7, 300);
+    artMountain(ctx, 750, 170, '#5a1a12', '#ffb04a', C.ink, 12, 240);
+    // burning fortress wall + gate
+    ctx.save();
+    ctx.fillStyle = '#2a0e0c';
+    ctx.fillRect(560, 560, 360, 230); ctx.fillRect(1380, 560, 360, 230);
+    ctx.fillRect(900, 500, 480, 290);
+    artInk(ctx, C.ink, 8);
+    ctx.strokeRect(560, 560, 360, 230); ctx.strokeRect(1380, 560, 360, 230); ctx.strokeRect(900, 500, 480, 290);
+    // wall crenellations
+    for (let i = 0; i < 9; i++) { ctx.fillStyle = '#2a0e0c'; ctx.fillRect(560 + i * 40, 535, 26, 32); ctx.fillRect(1380 + i * 40, 535, 26, 32); ctx.fillRect(900 + i * 52, 472, 34, 34); }
+    // gate arch
+    ctx.fillStyle = '#0c0406';
+    ctx.beginPath(); ctx.moveTo(1040, 790); ctx.lineTo(1040, 640); ctx.quadraticCurveTo(1140, 560, 1240, 640); ctx.lineTo(1240, 790); ctx.closePath(); ctx.fill();
+    artInk(ctx, '#ff9a3a', 7); ctx.stroke();
+    // windows
+    for (const [wx, wy] of [[620, 640], [700, 640], [780, 640], [840, 640], [1450, 640], [1530, 640], [1610, 640], [1690, 640]]) {
+      ctx.fillStyle = '#ff9a3a'; ctx.fillRect(wx, wy, 34, 56);
+      ctx.fillStyle = '#ffe08a'; ctx.fillRect(wx + 7, wy + 8, 14, 26);
+      artInk(ctx, C.ink, 4); ctx.strokeRect(wx, wy, 34, 56);
+    }
+    ctx.restore();
+    // roof towers
+    artPagoda(ctx, 330, 800, 1.25, { tiers: 5, body: '#2c0f0e', body2: '#56201a', roof: '#180808', roofLit: '#ff9a4a', trim: '#ffc060', win: '#ffb04a', ink: C.ink, glow: '#ffb04a' });
+    artPagoda(ctx, 1680, 800, 1.15, { tiers: 5, body: '#2c0f0e', body2: '#56201a', roof: '#180808', roofLit: '#ff9a4a', trim: '#ffc060', win: '#ffb04a', ink: C.ink, glow: '#ffb04a' });
+    // flames on wall
+    const r = prng(37);
+    for (let i = 0; i < 16; i++) {
+      const xx = 560 + i * 80 + r() * 40, hh = 70 + r() * 130;
+      const col = i % 3 === 0 ? '#ffe08a' : i % 3 === 1 ? '#ffb040' : '#ff6a24';
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(xx - 34, 560);
+      ctx.bezierCurveTo(xx - 42, 520 - hh * 0.4, xx - 8, 500 - hh * 0.7, xx + (r() - 0.5) * 30, 500 - hh);
+      ctx.bezierCurveTo(xx + 26, 520 - hh * 0.5, xx + 42, 530 - hh * 0.2, xx + 36, 560);
+      ctx.closePath(); ctx.fill();
+      artInk(ctx, C.ink, 4.5); ctx.stroke();
+    }
+    // braziers
+    artBrazier(ctx, 660, 850, 1.0, { ink: C.ink, glow: '#ff9a3a', flame1: '#ffdf8a', flame2: '#ff9a3a', flame3: '#ff5a22', trim: '#ffc060' }, true, 3);
+    artBrazier(ctx, 1520, 860, 1.0, { ink: C.ink, glow: '#ff9a3a', flame1: '#ffdf8a', flame2: '#ff9a3a', flame3: '#ff5a22', trim: '#ffc060' }, true, 8);
+    // floor: charred wood with lava cracks
+    const fy = 674;
+    artFloor(ctx, fy, [[0, '#3a1814'], [0.35, '#56201a'], [1, '#120606']], '#ffb04a', 0.5, 4);
+    // glowing cracks
+    ctx.save();
+    for (let i = 0; i < 14; i++) {
+      let xx = r() * ART_W, yy = fy + 40 + r() * 360;
+      ctx.strokeStyle = artRgba(i % 2 ? '#ff8a2a' : '#ffd05a', 0.8); ctx.lineWidth = 6 + r() * 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(xx, yy);
+      for (let k = 0; k < 4; k++) { xx += (r() - 0.5) * 160; yy += 20 + r() * 50; ctx.lineTo(xx, yy); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,240,200,0.5)'; ctx.lineWidth = 2.4; ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = artRadial(ctx, 960, 900, 30, 680, [[0, 'rgba(255,150,60,0.24)'], [1, 'rgba(255,120,40,0)']]);
+    ctx.beginPath(); ctx.ellipse(960, 900, 680, 210, 0, 0, TAU); ctx.fill();
+    artFloorLines(ctx, fy, '#ffb45a', 0.35, 960, 610, 8, 4);
+    // embers
+    for (let i = 0; i < 50; i++) {
+      const xx = r() * ART_W, yy = 280 + r() * 730, rr = 2 + r() * 5;
+      ctx.fillStyle = artRadial(ctx, xx, yy, 0.5, rr * 3.4, [[0, 'rgba(255,230,150,0.95)'], [0.4, 'rgba(255,150,60,0.6)'], [1, 'rgba(255,120,40,0)']]);
+      ctx.beginPath(); ctx.arc(xx, yy, rr * 3.4, 0, TAU); ctx.fill();
+    }
+  }
+  function artFireFg(ctx, C) {
+    // dark burning rock bottom-left (rim-lit maroon, kept low so it doesn't swallow the floor)
+    ctx.save();
+    const rg = ctx.createLinearGradient(0, 800, 360, 1080);
+    rg.addColorStop(0, '#5a1e18'); rg.addColorStop(0.55, '#34100f'); rg.addColorStop(1, '#160708');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.moveTo(0, ART_H); ctx.lineTo(0, 890); ctx.lineTo(90, 840); ctx.lineTo(190, 862); ctx.lineTo(280, 930); ctx.lineTo(330, ART_H); ctx.closePath(); ctx.fill();
+    artInk(ctx, '#0c0405', 9); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,150,70,0.55)'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(16, 884); ctx.lineTo(86, 848); ctx.lineTo(180, 868); ctx.stroke();
+    ctx.strokeStyle = '#0c0405'; ctx.lineWidth = 30; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(ART_W, 40); ctx.bezierCurveTo(ART_W - 260, 60, ART_W - 480, 30, ART_W - 700, 90); ctx.stroke();
+    artChain(ctx, 1740, 90, 1770, 470, { ink: '#0c0405', trim: '#b85a2a' }, 10);
+    const r = prng(52);
+    for (let i = 0; i < 28; i++) {
+      const xx = r() * ART_W, yy = r() * 500;
+      ctx.fillStyle = artRadial(ctx, xx, yy, 0.5, 18, [[0, 'rgba(255,220,140,0.9)'], [0.4, 'rgba(255,140,50,0.5)'], [1, 'rgba(255,120,40,0)']]);
+      ctx.beginPath(); ctx.arc(xx, yy, 18, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function artEclipseBackdrop(ctx, C) {
+    artSky(ctx, [[0, '#100724'], [0.26, '#38144c'], [0.5, '#7a3068'], [0.64, '#e08a5a'], [0.72, '#ffd07a'], [1, '#1c1030']]);
+    artStars(ctx, 80, '#ffe8b8', 19, 380);
+    // golden halo rings in sky
+    ctx.save();
+    for (const [rx, ry, rr, a] of [[480, 240, 120, 0.55], [1420, 250, 140, 0.5], [960, 210, 250, 0.32]]) {
+      ctx.strokeStyle = artRgba('#ffd166', a); ctx.lineWidth = 16;
+      ctx.beginPath(); ctx.ellipse(rx, ry, rr, rr * 0.42, 0, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = artRgba('#fff0b0', a * 0.8); ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.ellipse(rx, ry, rr, rr * 0.42, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+    artMoon(ctx, 960, 320, 176, '#fff0c4', '#ffc44a', C.ink, true);
+    // stylised rays from eclipse
+    ctx.save(); ctx.translate(960, 320);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + 0.2;
+      ctx.fillStyle = artRgba('#ffd166', 0.1 + (i % 2) * 0.06);
+      ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.1) * 180, Math.sin(a - 0.1) * 180); ctx.lineTo(Math.cos(a - 0.14) * 680, Math.sin(a - 0.14) * 680); ctx.lineTo(Math.cos(a + 0.14) * 680, Math.sin(a + 0.14) * 680); ctx.lineTo(Math.cos(a + 0.1) * 180, Math.sin(a + 0.1) * 180); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    artCloudBand(ctx, 260, 90, artRgba('#6a2a72', 0.88), artRgba('#38184c', 0.9), '#ffd27a', 10, 0.9);
+    artCloudBand(ctx, 470, 80, artRgba('#b86a86', 0.72), artRgba('#5a2a5e', 0.86), '#ffe0a0', 22, 0.9);
+    // side pagodas
+    artPagoda(ctx, 250, 800, 1.05, { tiers: 5, body: '#2a1840', body2: '#4a2a5c', roof: '#170e28', roofLit: '#ffd27a', trim: '#ffd166', win: '#ffd88a', ink: C.ink, glow: '#ffd166' });
+    artPagoda(ctx, 1690, 800, 1.0, { tiers: 5, body: '#2a1840', body2: '#4a2a5c', roof: '#170e28', roofLit: '#ffd27a', trim: '#ffd166', win: '#ffd88a', ink: C.ink, glow: '#ffd166' });
+    // palace
+    artPalace(ctx, 960, 800, 1.05, {
+      ink: C.ink, body: '#2f1c48', body2: '#4c2c60', roof: '#241238', roof2: '#180c2a', roofLit: '#ffd27a', trim: '#ffd166',
+      col: '#c89a4a', doorGlow: '#ffe4a0', stair1: '#3a2850', stair2: '#513a68', glow: '#ffd166',
+      side: { tiers: 4, body: '#2a1840', body2: '#4a2a5c', roof: '#170e28', roofLit: '#ffd27a', trim: '#ffd166', win: '#ffd88a', ink: C.ink, glow: '#ffd166' },
+    });
+    artLantern(ctx, 350, 300, 0.85, { ink: C.ink, body: '#ffd27a', cap: '#1c1030', rope: '#1c1030' }, '#ffd27a');
+    artLantern(ctx, 1570, 320, 0.85, { ink: C.ink, body: '#ffb96a', cap: '#1c1030', rope: '#1c1030' }, '#ffd27a');
+    // jade-gold floor
+    const fy = 672;
+    artFloor(ctx, fy, [[0, '#3a2a58'], [0.36, '#2c2048'], [1, '#120c22']], '#ffd166', 0.55, 5);
+    ctx.save();
+    ctx.fillStyle = artRadial(ctx, 960, 900, 40, 700, [[0, 'rgba(255,214,120,0.32)'], [0.5, 'rgba(200,150,220,0.12)'], [1, 'rgba(255,214,120,0)']]);
+    ctx.beginPath(); ctx.ellipse(960, 900, 700, 210, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+    artFloorLines(ctx, fy, '#ffd166', 0.5, 960, 610, 8, 5);
+    // golden inlay circle
+    ctx.save();
+    ctx.strokeStyle = artRgba('#ffd166', 0.65); ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.ellipse(960, 880, 480, 150, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = artRgba('#fff0b0', 0.5); ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(960, 880, 380, 118, 0, 0, TAU); ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      artStarLeaf(ctx, 960 + Math.cos(a) * 480, 880 + Math.sin(a) * 150, 13, '#ffe08a', C.ink, a);
+    }
+    ctx.restore();
+    // gold clouds
+    artCloudSea(ctx, 720, { c1: 'rgba(255,214,130,0.22)', c2: 'rgba(255,230,170,0.16)', c3: 'rgba(255,240,200,0.1)', rim: '#fff0c0' }, 42, 0.9);
+  }
+  function artEclipseFg(ctx, C) {
+    // hanging golden rings and tassels, floating orbs
+    ctx.save();
+    for (const [x, y, r] of [[210, 150, 90], [1730, 170, 100], [1380, 90, 55]]) {
+      ctx.strokeStyle = '#1a1024'; ctx.lineWidth = 22;
+      ctx.beginPath(); ctx.moveTo(x, -30); ctx.lineTo(x, y - r); ctx.stroke();
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 18;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = '#fff4c8'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(x - 4, y - 4, r * 0.82, Math.PI * 1.05, Math.PI * 1.7); ctx.stroke();
+      artInk(ctx, '#1a1024', 7); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 8;
+      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(x + i * 14, y + r); ctx.lineTo(x + i * 22, y + r + 80); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+
+  function artAbyssBackdrop(ctx, C) {
+    artSky(ctx, [[0, '#05030f'], [0.24, '#1e0834'], [0.46, '#55124a'], [0.62, '#b81e62'], [0.7, '#ff4a8a'], [1, '#12061c']]);
+    artStars(ctx, 80, '#ffd8f0', 23, 380);
+    artMoon(ctx, 1320, 310, 172, '#ffe0f0', '#ff4a9a', C.ink, true);
+    ctx.save();
+    for (const [rx, ry, rr, a] of [[420, 250, 130, 0.4], [1640, 220, 110, 0.35]]) {
+      ctx.strokeStyle = artRgba('#ff7ab8', a); ctx.lineWidth = 12;
+      ctx.beginPath(); ctx.ellipse(rx, ry, rr, rr * 0.4, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+    artCloudBand(ctx, 230, 100, artRgba('#3a1044', 0.94), artRgba('#1a0826', 0.96), '#ff6ab0', 8, 1);
+    artCloudBand(ctx, 430, 84, artRgba('#7a1e64', 0.8), artRgba('#35103e', 0.86), '#ffb0d0', 20, 0.9);
+    // floating rocks + chains
+    artFloatingRock(ctx, 250, 250, 190, 120, { rock: '#1e1230', rockLit: '#6a3a7a', glow: '#ff5a9a', ink: C.ink, trim: '#c88ab8' }, 3);
+    artFloatingRock(ctx, 560, 160, 140, 90, { rock: '#1e1230', rockLit: '#6a3a7a', glow: '#ff5a9a', ink: C.ink, trim: '#c88ab8' }, 7);
+    artFloatingRock(ctx, 1660, 250, 210, 130, { rock: '#1e1230', rockLit: '#6a3a7a', glow: '#ff5a9a', ink: C.ink, trim: '#c88ab8' }, 9);
+    artFloatingRock(ctx, 1500, 130, 120, 70, { rock: '#1e1230', rockLit: '#6a3a7a', glow: '#58e8ff', ink: C.ink, trim: '#c88ab8' }, 12);
+    // jagged black spires
+    for (const [sx, sw, sh] of [[130, 150, 560], [380, 120, 420], [1730, 170, 600], [1520, 110, 380], [700, 90, 260]]) {
+      ctx.fillStyle = '#0c0718';
+      ctx.beginPath(); ctx.moveTo(sx - sw, 800); ctx.lineTo(sx - sw * 0.3, 800 - sh); ctx.lineTo(sx + sw * 0.16, 800 - sh * 0.72); ctx.lineTo(sx + sw * 0.36, 800 - sh * 0.9); ctx.lineTo(sx + sw, 800); ctx.closePath(); ctx.fill();
+      artInk(ctx, '#04020a', 8); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,100,170,0.5)'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(sx - sw * 0.28, 800 - sh * 0.96); ctx.lineTo(sx - sw * 0.1, 800 - sh * 0.62); ctx.stroke();
+    }
+    // broken torii
+    ctx.save(); ctx.translate(480, 800); ctx.rotate(-0.08);
+    artTorii(ctx, 0, 0, 1.25, { red: '#b8305e', dark: '#140a20', shade: '#6a1836', ink: C.ink, trim: '#ff8ab8', plaque: '#1a0c28', stone: '#3a2a4a' });
+    ctx.restore();
+    artTorii(ctx, 1640, 800, 1.3, { red: '#a82a56', dark: '#140a20', shade: '#661432', ink: C.ink, trim: '#ff8ab8', plaque: '#1a0c28', stone: '#3a2a4a' });
+    // crystals
+    artCrystal(ctx, 300, 840, 230, 62, { c1: '#58e8ff', c2: '#2a9ad8', glow: '#6aeaff', ink: C.ink }, 2);
+    artCrystal(ctx, 1770, 860, 260, 70, { c1: '#ff5a9a', c2: '#a82272', glow: '#ff6ab0', ink: C.ink }, 6);
+    artCrystal(ctx, 1130, 850, 150, 42, { c1: '#ff8ac0', c2: '#c83a8a', glow: '#ff7ab8', ink: C.ink }, 8);
+    // obsidian floor with rune cracks
+    const fy = 674;
+    artFloor(ctx, fy, [[0, '#2a1238'], [0.32, '#1c0c2a'], [1, '#07030e']], '#ff6ab0', 0.55, 6);
+    ctx.save();
+    ctx.fillStyle = artRadial(ctx, 1320, 880, 30, 640, [[0, 'rgba(255,90,160,0.36)'], [0.5, 'rgba(190,60,160,0.14)'], [1, 'rgba(255,90,160,0)']]);
+    ctx.beginPath(); ctx.ellipse(1320, 890, 660, 200, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = artRadial(ctx, 360, 900, 20, 460, [[0, 'rgba(90,230,255,0.24)'], [1, 'rgba(90,230,255,0)']]);
+    ctx.beginPath(); ctx.ellipse(360, 900, 470, 140, 0, 0, TAU); ctx.fill();
+    const r = prng(64);
+    for (let i = 0; i < 13; i++) {
+      let xx = r() * ART_W, yy = fy + 44 + r() * 350;
+      ctx.strokeStyle = artRgba(i % 3 === 0 ? '#5ce8ff' : '#ff5a9a', 0.8); ctx.lineWidth = 6 + r() * 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(xx, yy);
+      for (let k = 0; k < 4; k++) { xx += (r() - 0.5) * 170; yy += 18 + r() * 52; ctx.lineTo(xx, yy); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,230,250,0.5)'; ctx.lineWidth = 2.4; ctx.stroke();
+    }
+    ctx.restore();
+    artFloorLines(ctx, fy, '#ff8ac0', 0.42, 960, 610, 8, 6);
+    artCrystal(ctx, 220, 1000, 150, 46, { c1: '#58e8ff', c2: '#2a9ad8', glow: '#6aeaff', ink: C.ink }, 12);
+    artCrystal(ctx, 1700, 1010, 160, 52, { c1: '#ff5a9a', c2: '#a82272', glow: '#ff6ab0', ink: C.ink }, 15);
+  }
+  function artAbyssFg(ctx, C) {
+    ctx.save();
+    // dark rock + chains + crystals at corners
+    ctx.fillStyle = '#08040f';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(340, 0); ctx.lineTo(300, 100); ctx.lineTo(180, 150); ctx.lineTo(120, 300); ctx.lineTo(30, 360); ctx.lineTo(0, 520); ctx.closePath(); ctx.fill();
+    artInk(ctx, '#030108', 9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ART_W, 0); ctx.lineTo(ART_W - 360, 0); ctx.lineTo(ART_W - 300, 110); ctx.lineTo(ART_W - 200, 190); ctx.lineTo(ART_W - 150, 360); ctx.lineTo(ART_W - 50, 430); ctx.lineTo(ART_W, 620); ctx.closePath(); ctx.fill();
+    artInk(ctx, '#030108', 9); ctx.stroke();
+    artChain(ctx, 1720, 260, 1680, 700, { ink: '#08040f', trim: '#b06a98' }, 12);
+    artChain(ctx, 160, 320, 220, 760, { ink: '#08040f', trim: '#58b8c8' }, 12);
+    artCrystal(ctx, 1740, 1080, 260, 76, { c1: '#ff5a9a', c2: '#8a1a5a', glow: '#ff6ab0', ink: '#08040f' }, 31);
+    artCrystal(ctx, 150, 1080, 220, 66, { c1: '#58e8ff', c2: '#1a5a8a', glow: '#6aeaff', ink: '#08040f' }, 33);
+    ctx.restore();
+  }
+
+  function artCelestialBackdrop(ctx, C) {
+    artSky(ctx, [[0, '#1a1446'], [0.24, '#443478'], [0.46, '#8a72b8'], [0.6, '#d8b8d8'], [0.68, '#ffe8b8'], [1, '#5a4a78']]);
+    artStars(ctx, 130, '#fff4d0', 29, 390);
+    artMoon(ctx, 960, 300, 186, '#fff6d8', '#ffd87a', C.ink, false);
+    ctx.save();
+    for (const [rr, a] of [[270, 0.34], [350, 0.22], [450, 0.14]]) {
+      ctx.strokeStyle = artRgba('#ffe08a', a); ctx.lineWidth = 12;
+      ctx.beginPath(); ctx.ellipse(960, 300, rr, rr * 0.86, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+    artCloudBand(ctx, 270, 100, artRgba('#8a72b8', 0.8), artRgba('#54407e', 0.82), '#fff0c4', 7, 0.9);
+    artCloudBand(ctx, 450, 90, artRgba('#e0c8dc', 0.85), artRgba('#9a80b8', 0.8), '#fffbe6', 21, 0.9);
+    artMountain(ctx, 710, 260, '#6a5a98', '#ffe8b0', C.ink, 4, 320);
+    artMountain(ctx, 750, 160, '#9a8ac0', '#fff6d0', C.ink, 14, 250);
+    // floating pillars/orbs
+    for (const [x, y, s] of [[300, 300, 0.9], [1640, 320, 0.9]]) {
+      ctx.save(); ctx.translate(x, y);
+      ctx.fillStyle = '#d8c4e8'; ctx.fillRect(-26 * s, -140 * s, 52 * s, 280 * s);
+      artInk(ctx, C.ink, 7); ctx.strokeRect(-26 * s, -140 * s, 52 * s, 280 * s);
+      ctx.fillStyle = '#ffe08a'; ctx.fillRect(-38 * s, -160 * s, 76 * s, 26 * s); ctx.fillRect(-38 * s, 134 * s, 76 * s, 26 * s);
+      artInk(ctx, C.ink, 6); ctx.strokeRect(-38 * s, -160 * s, 76 * s, 26 * s); ctx.strokeRect(-38 * s, 134 * s, 76 * s, 26 * s);
+      ctx.fillStyle = artRadial(ctx, 0, 0, 2, 90 * s, [[0, 'rgba(255,240,180,0.9)'], [0.4, 'rgba(255,214,120,0.4)'], [1, 'rgba(255,214,120,0)']]);
+      ctx.beginPath(); ctx.arc(0, 0, 90 * s, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    artPagoda(ctx, 240, 800, 1.0, { tiers: 5, body: '#3a2a5e', body2: '#5a4680', roof: '#221840', roofLit: '#ffe8b0', trim: '#ffe08a', win: '#fff0b0', ink: C.ink, glow: '#ffe08a' });
+    artPagoda(ctx, 1700, 800, 1.0, { tiers: 5, body: '#3a2a5e', body2: '#5a4680', roof: '#221840', roofLit: '#ffe8b0', trim: '#ffe08a', win: '#fff0b0', ink: C.ink, glow: '#ffe08a' });
+    // celestial gate / palace
+    artPalace(ctx, 960, 805, 1.22, {
+      ink: C.ink, body: '#3a2c62', body2: '#5a4884', roof: '#2a1e4c', roof2: '#1c1438', roofLit: '#fff0c4', trim: '#ffe08a',
+      col: '#e8d4a0', doorGlow: '#fff4c8', stair1: '#d8c8e4', stair2: '#f0e4f0', glow: '#ffe08a',
+      side: { tiers: 4, body: '#3a2a5e', body2: '#5a4680', roof: '#221840', roofLit: '#ffe8b0', trim: '#ffe08a', win: '#fff0b0', ink: C.ink, glow: '#ffe08a' },
+    });
+    // hanging golden orbs
+    for (const [x, y, r] of [[520, 200, 28], [1400, 220, 32], [760, 130, 20], [1180, 150, 22]]) {
+      ctx.strokeStyle = '#3a2c62'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, y - r); ctx.stroke();
+      ctx.fillStyle = artRadial(ctx, x - r * 0.3, y - r * 0.3, 2, r * 2.6, [[0, '#ffffff'], [0.35, '#ffe9a8'], [0.7, '#ffd166'], [1, 'rgba(255,209,102,0)']]);
+      ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, TAU); ctx.fill();
+      artStar(ctx, x, y, r, 6, 0.3, 0.4); ctx.fillStyle = '#fff8d8'; ctx.fill();
+      artInk(ctx, C.ink, 5); ctx.stroke();
+    }
+    artLantern(ctx, 360, 280, 0.8, { ink: C.ink, body: '#fff0b0', cap: '#2a1e44', rope: '#2a1e44' }, '#fff0b0');
+    artLantern(ctx, 1560, 290, 0.8, { ink: C.ink, body: '#ffd88a', cap: '#2a1e44', rope: '#2a1e44' }, '#ffe0a0');
+    // white-gold cloud sea
+    artCloudSea(ctx, 690, { c1: 'rgba(255,246,220,0.6)', c2: 'rgba(255,236,190,0.5)', c3: 'rgba(255,248,230,0.36)', rim: '#fffbe6' }, 47, 0.95);
+    // marble floor
+    const fy = 676;
+    artFloor(ctx, fy, [[0, '#e8dcc8'], [0.34, '#cdbedc'], [1, '#6a5a88']], '#ffe08a', 0.5, 7);
+    ctx.save();
+    ctx.fillStyle = artRadial(ctx, 960, 900, 40, 700, [[0, 'rgba(255,240,180,0.38)'], [0.5, 'rgba(255,230,170,0.14)'], [1, 'rgba(255,230,170,0)']]);
+    ctx.beginPath(); ctx.ellipse(960, 900, 700, 210, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+    artFloorLines(ctx, fy, '#ffe08a', 0.5, 960, 610, 8, 7);
+    ctx.save();
+    ctx.strokeStyle = artRgba('#ffe08a', 0.6); ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.ellipse(960, 890, 500, 155, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = artRgba('#7a6ab0', 0.5); ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(960, 890, 380, 118, 0, 0, TAU); ctx.stroke();
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; artStarLeaf(ctx, 960 + Math.cos(a) * 500, 890 + Math.sin(a) * 155, 14, '#fff0b0', C.ink, a); }
+    ctx.restore();
+    // sparkles
+    const r = prng(73);
+    for (let i = 0; i < 34; i++) {
+      const xx = r() * ART_W, yy = 200 + r() * 620;
+      ctx.fillStyle = artRadial(ctx, xx, yy, 1, 22, [[0, 'rgba(255,250,220,0.9)'], [1, 'rgba(255,240,180,0)']]);
+      ctx.beginPath(); ctx.arc(xx, yy, 22, 0, TAU); ctx.fill();
+    }
+  }
+  function artCelestialFg(ctx, C) {
+    ctx.save();
+    // golden cloud puffs bottom corners + ornate hanging lanterns
+    for (const [x, y, s, flip] of [[120, 1040, 1.9, 1], [1810, 1030, 2.0, -1]]) {
+      ctx.save(); ctx.translate(x, y); ctx.scale(flip, 1);
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = i % 2 ? '#f8ecd0' : '#fff8e8';
+        ctx.beginPath(); ctx.ellipse(i * 70 - 60, -i * 34, 130 - i * 16, 76 - i * 10, 0, Math.PI, TAU); ctx.fill();
+        artInk(ctx, '#2a2048', 7); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    artLantern(ctx, 1780, 170, 1.1, { ink: '#201838', body: '#ffe6a0', cap: '#201838', rope: '#201838' }, '#ffe6a0');
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(90, 0); ctx.lineTo(90, 120); ctx.stroke();
+    artStar(ctx, 90, 160, 46, 8, 0.2, 0.36); ctx.fillStyle = '#ffe6a0'; ctx.fill(); artInk(ctx, '#201838', 7); ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---- stage dispatcher ----
+  function buildStageArt(key, classic) {
+    const k = ART_KEYS.includes(key) ? key : 'maple';
+    const bg = document.createElement('canvas'); bg.width = ART_W; bg.height = ART_H;
+    const fg = document.createElement('canvas'); fg.width = ART_W; fg.height = ART_H;
+    const b = bg.getContext('2d'), f = fg.getContext('2d');
+    const C = { ink: (TOON_ART[k] || TOON_ART.maple).bgInk };
+    if (k === 'maple') { artMaple(b, C); artMapleFg(f, C); }
+    else if (k === 'bamboo') { artBambooBackdrop(b, C); artBambooFg(f, C); }
+    else if (k === 'snow') { window.__snowFgCtx = f; artSnowBackdrop(b, C); artSnowFg(f, C); }
+    else if (k === 'storm') { artStormBackdrop(b, C); artStormFg(f, C); }
+    else if (k === 'fire') { artFireBackdrop(b, C); artFireFg(f, C); }
+    else if (k === 'eclipse') { artEclipseBackdrop(b, C); artEclipseFg(f, C); }
+    else if (k === 'abyss') { artAbyssBackdrop(b, C); artAbyssFg(f, C); }
+    else if (k === 'celestial') { artCelestialBackdrop(b, C); artCelestialFg(f, C); }
+    window.__snowFgCtx = null;
+    return { bg, fg, key: k };
+  }
+
+  // ============================================================================
   // GLSL ES 3.00 shader sources
   // ============================================================================
   const GLSL = {};
@@ -2104,8 +3383,36 @@ void main(){
     float core = exp(-ax * 26.0) * step(-0.95, p.y) * step(p.y, 0.28);
     alpha = blade * 0.95 + guard * 0.95 + hilt * 0.72 + pommel * 0.9 + core * 0.85;
     tint = mix(tint, vec3(1.0), clamp(core * 0.8 + guard * 0.35, 0.0, 0.9));
+  } else if (shape < 15.5) {
+    // impact star burst (thick spikes + hot core)
+    vec2 p = rot2(q, ang);
+    float a6 = atan(p.y, p.x);
+    float spikes = pow(abs(cos(a6 * 4.0 + seed * 2.4)), 5.0) * 0.55 + pow(abs(cos(a6 * 4.0 + 0.8 + seed * 2.4)), 14.0) * 0.6;
+    float rad = 0.2 + spikes * 0.78;
+    float body = smoothstep(rad + 0.08, rad - 0.1, r);
+    float core = exp(-r * r * 20.0) * 1.15;
+    alpha = body * 0.9 + core;
+    tint = mix(tint, vec3(1.0), clamp(core * 1.1 + body * 0.35, 0.0, 0.9));
+  } else if (shape < 16.5) {
+    // ink splat: irregular blob + droplets (drawn with the ink batch)
+    vec2 p = rot2(q, ang);
+    float a6 = atan(p.y, p.x);
+    float n = 0.62 + 0.18 * sin(a6 * 5.0 + seed * 9.0) + 0.12 * sin(a6 * 9.0 - seed * 4.0);
+    float body = smoothstep(n + 0.05, n - 0.06, r);
+    float drops = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float aa = seed * 3.1 + float(i) * 1.37;
+      vec2 dp = vec2(cos(aa), sin(aa)) * (0.74 + 0.12 * float(i % 3));
+      drops += smoothstep(0.09 + 0.035 * float(i % 2), 0.03, length(p - dp));
+    }
+    alpha = clamp(body * 0.95 + drops, 0.0, 1.0);
+    tint = mix(tint, vec3(1.0), 0.0);
   } else {
-    alpha = exp(-r * r * 8.0) * (0.8 + 0.4 * vnoise(q * 4.0 + seed * 5.0));
+    // rough brush / speed streak
+    vec2 p = rot2(q, ang);
+    float band = exp(-abs(p.y) * (7.0 + 5.0 * pr)) * smoothstep(1.0, 0.15, abs(p.x));
+    float rough = 0.72 + 0.28 * vnoise(vec2(p.x * 6.0 + seed * 4.0, p.y * 8.0 + seed));
+    alpha = band * rough;
   }
   alpha = clamp(alpha, 0.0, 3.0) * vCol.a;
   o = vec4(tint * alpha * uScale, alpha);
@@ -2420,6 +3727,274 @@ void main(){
   float lB = dot(rgbB, vec3(0.299, 0.587, 0.114));
   vec3 res = (lB < lMin || lB > lMax) ? rgbA : rgbB;
   o = vec4(res, 1.0);
+}`;
+
+  // ============================================================================
+  // 2D-anime look shaders: painted backdrop, toon ramp, ink outline, face atlas,
+  // anime composite (clean grade, subtle bloom, cut-in, impact frames).
+  // ============================================================================
+  GLSL.backdropFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uBg;
+uniform vec2 uShift;
+uniform float uZoom, uAspect, uTime, uGain;
+vec3 s2l(vec3 c){ return pow(max(c, 0.0), vec3(2.2)); }
+void main(){
+  float ta = 16.0 / 9.0;
+  vec2 t = vUv - 0.5;
+  if (uAspect > ta) t.y *= ta / uAspect; else t.x *= uAspect / ta;
+  t = t / uZoom + 0.5 + uShift;
+  vec3 c = s2l(texture(uBg, t).rgb);
+  // very subtle breathing light band so the painting feels alive
+  float band = sin((t.x * 1.7 + t.y * 1.1) * 3.0 + uTime * 0.22) * 0.5 + 0.5;
+  c *= 1.0 + 0.045 * band;
+  o = vec4(c * uGain, 1.0);
+}`;
+
+  GLSL.faceVS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec2 aUv;
+uniform mat4 uVP;
+out vec2 vUv;
+void main(){ vUv = aUv; gl_Position = uVP * vec4(aPos, 1.0); }`;
+  GLSL.faceFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uAtlas;
+vec3 s2l(vec3 c){ return pow(max(c, 0.0), vec3(2.2)); }
+void main(){
+  vec4 c = texture(uAtlas, vUv);
+  if (c.a < 0.02) discard;
+  o = vec4(s2l(c.rgb), c.a);
+}`;
+
+  GLSL.toonFS = `#version 300 es
+precision highp float;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec3 vCol;
+in vec4 vMat;
+layout(location=0) out vec4 oColor;
+layout(location=1) out vec4 oNormal;
+uniform vec3 uCamPos, uSunDir, uSunCol, uRimDir, uRimCol, uShadowCol, uMidCol, uLitCol, uAmbCol;
+uniform vec3 uPointPos[6];
+uniform vec4 uPointCol[6];
+uniform float uTime;
+void main(){
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(uCamPos - vWorld);
+  vec3 albedo = vCol;
+  float rough = vMat.x, metal = vMat.y, emis = vMat.z;
+  vec3 L = normalize(uSunDir);
+  float ndl = dot(N, L);
+  // 3-band hard cel ramp (shadow / mid / lit)
+  float b1 = smoothstep(-0.10, -0.005, ndl + 0.12 * N.y);
+  float b2 = smoothstep(0.34, 0.42, ndl + 0.07 * N.y);
+  vec3 col = mix(albedo * uShadowCol, albedo * uMidCol, b1);
+  col = mix(col, albedo * uLitCol, b2);
+  // metals keep a bright base fill so blades / gold trim never fall into dark cloth shadow
+  col += albedo * (0.55 * metal + 0.28 * metal * metal);
+
+  // graphic hard specular on metal / lacquer
+  vec3 H = normalize(L + V);
+  float nh = max(dot(N, H), 0.0);
+  float spec = smoothstep(0.82, 0.88, nh) * (0.25 + 0.75 * metal) * (1.0 - 0.5 * rough);
+  col += (vec3(1.0, 0.96, 0.86) * 0.85 + albedo * 0.35) * spec;
+  // secondary sharp glint
+  float nh2 = max(dot(N, normalize(uRimDir + V)), 0.0);
+  col += uRimCol * smoothstep(0.74, 0.82, nh2) * (0.14 + 0.3 * metal);
+
+  // strong saturated rim light (crisp anime edge light, kept to a thin contour)
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.6);
+  float rimSide = 0.35 + 0.65 * max(dot(N, normalize(uRimDir)), 0.0);
+  float rim = smoothstep(0.42, 0.8, fres * (0.6 + 0.6 * rimSide));
+  col += uRimCol * rim * 0.85;
+
+  // self illumination / glow accents
+  col += albedo * emis * 2.2 + vec3(1.0, 0.94, 0.82) * emis * 0.16;
+
+  // dynamic impact / lantern lights as flat colour bands
+  for (int i = 0; i < 6; i++) {
+    vec3 dp = uPointPos[i] - vWorld;
+    float dist = length(dp);
+    float range = max(uPointCol[i].a, 0.001);
+    float att = clamp(1.0 - dist / range, 0.0, 1.0);
+    att = att * att;
+    if (att > 0.002) {
+      vec3 Lp = dp / max(dist, 1e-4);
+      float band = smoothstep(0.05, 0.2, dot(N, Lp));
+      vec3 lc = uPointCol[i].rgb * att;
+      col += (albedo * 0.75 + 0.25) * lc * band * 0.34;
+    }
+  }
+  col += albedo * uAmbCol * 0.22;
+  oColor = vec4(albedo, 1.0);
+  oNormal = vec4(normalize(N) * 0.5 + 0.5, 1.0);
+}`;
+
+  GLSL.outlineFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uDepth, uNormal;
+uniform vec2 uTexel, uRes;
+uniform float uNear, uFar, uThick, uStrength, uInnerStrength;
+uniform vec3 uInk;
+float lin(float d){
+  float z = d * 2.0 - 1.0;
+  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
+}
+void main(){
+  vec4 nc = texture(uNormal, vUv);
+  float mc = nc.a;
+  float zc = lin(texture(uDepth, vUv).r);
+  vec3 nC = nc.rgb * 2.0 - 1.0;
+  float r = uThick;
+  vec2 px = uTexel * r;
+  float bg = step(mc, 0.5);
+  float sil = 0.0, inner = 0.0;
+  // silhouette ring (bold outer ink)
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398 + 0.39;
+    vec2 off = vec2(cos(a), sin(a)) * px;
+    vec4 nn = texture(uNormal, vUv + off);
+    float mn = nn.a;
+    float zn = lin(texture(uDepth, vUv + off).r);
+    if (bg > 0.5) {
+      if (mn > 0.5) sil = 1.0;
+    } else {
+      if (mn < 0.5) sil = max(sil, 0.9);
+    }
+  }
+  // thin interior ink: normal discontinuities + depth jumps
+  for (int i = 0; i < 4; i++) {
+    float a = float(i) * 1.570796 + 0.785398;
+    vec2 off = vec2(cos(a), sin(a)) * px * 0.62;
+    vec4 nn = texture(uNormal, vUv + off);
+    float mn = nn.a;
+    float zn = lin(texture(uDepth, vUv + off).r);
+    if (bg < 0.5) {
+      if (mn < 0.5) inner = max(inner, 0.9);
+      else {
+        vec3 nN = nn.rgb * 2.0 - 1.0;
+        float d = dot(nC, nN);
+        inner = max(inner, smoothstep(0.58, 0.2, d) * 0.8);
+        float dz = abs(zn - zc) / max(zc, 0.4);
+        inner = max(inner, smoothstep(0.12, 0.3, dz) * 0.85);
+      }
+    }
+  }
+  float a = bg > 0.5 ? sil * uStrength : clamp(sil * 0.92 + inner * uInnerStrength, 0.0, 1.0) * uStrength;
+  // don't ink the far background / sky
+  if (zc > 180.0 && bg > 0.5 && sil < 0.5) a = 0.0;
+  o = vec4(uInk, clamp(a, 0.0, 0.96));
+}`;
+
+  GLSL.animeFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uScene, uBloom0, uBloom1, uBloom2, uFg, uInk;
+uniform vec2 uRes, uFgShift;
+uniform float uInkOn;
+uniform float uTime, uExposure, uBloomStrength, uSat, uContrast, uVignette, uGrain, uCA, uAspect;
+uniform float uFlash, uImpact, uCinema, uFgZoom, uFgAlpha, uCutInBlend;
+uniform vec3 uFlashColor, uImpactColor, uCinemaCol, uCutColor, uShadowTint, uHighTint;
+uniform vec3 uCut;
+${GLSL.noise}
+${GLSL.rot}
+vec3 curve(vec3 x){ x = max(x, 0.0); return x / (1.0 + x * 0.17); }
+vec3 toSRGB(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+void main(){
+  vec2 uv = vUv;
+  vec2 c = uv - 0.5;
+  vec2 cad = normalize(c + vec2(1e-5)) * (0.0005 + uCA * 0.003) * length(c);
+  vec3 col;
+  if (uCA > 0.001) col = vec3(texture(uScene, uv + cad).r, texture(uScene, uv).g, texture(uScene, uv - cad).b);
+  else col = texture(uScene, uv).rgb;
+  vec3 bloom = texture(uBloom0, uv).rgb * 0.5 + texture(uBloom1, uv).rgb * 0.55 + texture(uBloom2, uv).rgb * 0.6;
+  col += bloom * uBloomStrength;
+  {
+    vec4 ik = texture(uInk, uv);
+    col = mix(col, ik.rgb, clamp(ik.a * 1.55, 0.0, 1.0));
+  }
+  col += uFlashColor * uFlash;
+  // impact frame: inverted centre burst + white ring
+  if (uImpact > 0.001) {
+    float ir = length(c * vec2(uAspect, 1.0));
+    float inv = (1.0 - smoothstep(0.16, 0.55, ir)) * uImpact;
+    col = mix(col, vec3(1.0) - col * 0.92, inv * 0.09);
+    col += uImpactColor * uImpact * (0.02 + 0.18 * exp(-ir * 5.5));
+  }
+  // in-engine cut-in: ink-edged speed lines at the frame edges + letterbox bars
+  if (uCinema > 0.001) {
+    vec2 q = c * vec2(uAspect, 1.0);
+    float a = atan(q.y, q.x);
+    float rr = length(q);
+    float lines = pow(abs(sin(a * 26.0 + 1.7)), 18.0) * smoothstep(0.36, 0.86, rr);
+    col = mix(col, uCinemaCol * 0.85 + 0.04, lines * uCinema * 0.3);
+    float inkLine = pow(abs(sin(a * 13.0 + 0.4)), 26.0) * smoothstep(0.4, 0.9, rr);
+    col = mix(col, vec3(0.015, 0.012, 0.03), inkLine * uCinema * 0.4);
+    // letterbox bars
+    float bar = 0.11;
+    float bars = smoothstep(bar + 0.004, bar - 0.002, uv.y) + smoothstep(1.0 - bar - 0.004, 1.0 - bar + 0.002, uv.y);
+    col = mix(col, vec3(0.012, 0.01, 0.025), clamp(bars, 0.0, 1.0));
+    col += uCinemaCol * smoothstep(bar + 0.014, bar, uv.y) * (1.0 - smoothstep(bar, bar - 0.004, uv.y)) * 0.35;
+    col += uCinemaCol * smoothstep(1.0 - bar - 0.014, 1.0 - bar, uv.y) * (1.0 - smoothstep(1.0 - bar, 1.0 - bar + 0.004, uv.y)) * 0.35;
+  }
+  // finisher slash overlay: brief hard-edged ink stroke with a white core (no full-screen glow)
+  if (uCut.z > 0.001) {
+    float t = uCut.x;
+    vec2 p = c * vec2(uAspect, 1.0);
+    p = rot2(p, uCut.y * 0.35);
+    for (int i = 0; i < 2; i++) {
+      float ang = -0.48 + float(i) * 0.96;
+      vec2 q2 = rot2(p, ang);
+      float len = 0.82 - float(i) * 0.14;
+      float taper = smoothstep(len * 1.18, len * 0.3, abs(q2.x));
+      float w = 0.007 + 0.003 * float(i);
+      float ink = exp(-abs(q2.y) / (w * 2.3)) * taper;
+      float core = exp(-abs(q2.y) / (w * 0.62)) * taper;
+      float reveal = smoothstep(0.0, 0.055, t - float(i) * 0.04) * (1.0 - smoothstep(0.2, 0.42, t));
+      col = mix(col, vec3(0.02, 0.012, 0.04), clamp(ink * 1.7 * reveal * uCut.z, 0.0, 0.95));
+      col = mix(col, mix(uCutColor, vec3(1.0), 0.55), clamp(core * 1.15 * reveal * uCut.z, 0.0, 0.92));
+    }
+  }
+  // painted foreground layer (parallax)
+  if (uFgAlpha > 0.001) {
+    float ta = 16.0 / 9.0;
+    vec2 t = uv - 0.5;
+    if (uAspect > ta) t.y *= ta / uAspect; else t.x *= uAspect / ta;
+    t = t / uFgZoom + 0.5 + uFgShift;
+    vec4 fg = texture(uFg, clamp(t, 0.001, 0.999));
+    vec3 fgl = pow(max(fg.rgb, 0.0), vec3(2.2));
+    col = mix(col, fgl, fg.a * uFgAlpha);
+  }
+  // exposure + clean anime tone curve
+  col = curve(col * uExposure);
+  col = toSRGB(col);
+  // grade: saturated, crisp, clean blacks
+  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = mix(vec3(l), col, uSat);
+  col = (col - 0.5) * uContrast + 0.5;
+  col = max(col, 0.0);
+  col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
+  col *= mix(vec3(1.0), uShadowTint, (1.0 - l) * 0.22);
+  col += uHighTint * l * 0.03;
+  // gentle vignette + HUD readability (top/bottom)
+  vec2 vc = uv - 0.5;
+  float vig = 1.0 - smoothstep(0.38, 1.0, length(vc * vec2(1.04, 1.16))) * uVignette * 0.36;
+  float topShade = 1.0 - smoothstep(0.88, 1.0, uv.y) * 0.22;
+  float botShade = 1.0 - smoothstep(0.12, 0.0, uv.y) * 0.3;
+  col *= vig * topShade * botShade;
+  float grain = hash12(gl_FragCoord.xy + fract(uTime) * 311.7) - 0.5;
+  col += grain * uGrain * (0.4 + 0.6 * (1.0 - l));
+  o = vec4(clamp(col, 0.0, 1.0), 1.0);
+  if (uCutInBlend > 1.5) o = vec4(vec3(texture(uInk, uv).a), 1.0);
 }`;
 
   // ============================================================================
@@ -2747,29 +4322,35 @@ void main(){
     const midX = ((px + ex) * 0.5 - 384) / 38;
     const gap = Math.abs(px - ex) / 38;
     const anyUlt = d.units.some((f) => f.act === 'attack' && attacks[f.attack]?.ult);
+    const anyExec = d.units.some((f) => f.act === 'attack' && (f.attack === 'execute' || f.attack === 'counter'));
     const fin = stage.finisher && stage.finisher.t < 0.5;
-    let dist = 19.2 + clamp(gap - 3.5, 0, 7) * 0.16;
-    if (anyUlt) dist -= 2.4;
-    if (fin) dist -= 1.0;
-    if (d.phase === 'awaken') dist -= 1.0;
-    if (d.phase === 'ready') dist += 0.15;
+    // GGST-like staging: close camera when the fighters are near (characters ~55-62%
+    // of screen height), dolly out as the gap grows so both always stay framed.
+    let dist = 12.6 + Math.max(0, gap - 2.7) * 0.6;
+    if (anyUlt) dist *= 0.93;
+    if (anyExec) dist *= 0.94;
+    if (fin) dist *= 0.92;
+    if (d.phase === 'awaken') dist *= 0.94;
+    if (d.phase === 'ready') dist *= 1.03;
+    dist -= (stage.punch || 0) * 0.32;
+    dist = clamp(dist, 9.4, 22);
     // low camera dolly keeps ground line & horizon stable
     const targetY = dist * 0.1827;
     const camY = dist * 0.162;
-    const follow = midX * 0.3;
+    const follow = midX;
     const c = stage.cam;
-    const k = 1 - Math.exp(-2.7 * (stage._simDt || 0.016));
+    const k = 1 - Math.exp(-3.4 * (stage._simDt || 0.016));
     c.dist += (dist - c.dist) * k;
     c.follow += (follow - c.follow) * k;
     c.time = time;
-    const shake = (stage.shake || 0) * 0.035;
+    const shake = (stage.shake || 0) * 0.06;
     const shx = Math.sin(time * 91.3) * shake + Math.sin(time * 47.1) * shake * 0.5;
     const shy = Math.cos(time * 77.7) * shake * 0.75;
-    const bob = Math.sin(time * 0.42) * 0.035;
-    const droneX = Math.sin(time * 0.23) * 0.1;
+    const bob = Math.sin(time * 0.42) * 0.028;
+    const droneX = Math.sin(time * 0.23) * 0.08;
     const D = c.dist;
     const eye = [c.follow + shx + droneX, D * 0.162 + shy + bob, D];
-    const target = [c.follow + droneX * 0.5, D * 0.1827, 0];
+    const target = [c.follow + droneX * 0.5, D * 0.1827 + shy * 0.35, 0];
     const view = M4.lookAt(eye, target, [0, 1, 0]);
     const proj = M4.perspective(CAM_FOV, stage.renderW / Math.max(1, stage.renderH), 0.35, 260);
     const vp = M4.mul(proj, view);
@@ -2815,103 +4396,110 @@ void main(){
     let stance, scale, bladeLen, bladeW, bladeCurve, twoHand = false, trail, edge, aura, hairStyle;
     if (unit === 'ronin') {
       Object.assign(C, {
-        hair: HX('#f2f6ff'), hair2: HX('#c4d2ea'), skin: HX('#eac9ae'), robe: HX('#eee9dd'), robe2: HX('#cfc8b8'),
-        teal: HX('#17e2d0'), teal2: HX('#0d8a89'), navy: HX('#111a3a'), navy2: HX('#080e22'), trim: HX('#e4b660'),
-        boot: HX('#191622'), wrap: HX('#2b2738'), eye: HX('#d8ffff'), blade: HX('#e6eef7'), grip: HX('#1d1926'),
-        dark: HX('#17141f'), accent: HX('#19e2d0'), glow: HX('#8ff8ff'),
+        hair: HX('#f8fbff'), hair2: HX('#b9c8ec'), hairHi: HX('#ffffff'), skin: HX('#ffd9bd'), skin2: HX('#e8a88c'),
+        robe: HX('#fcf7ea'), robe2: HX('#d6d0c0'), teal: HX('#25f2dc'), teal2: HX('#0f9a98'), navy: HX('#18224e'), navy2: HX('#0a1028'),
+        trim: HX('#ffd166'), boot: HX('#1c1830'), wrap: HX('#2e2a44'), eye: HX('#38f0ff'), blade: HX('#eef8ff'), grip: HX('#1d1926'),
+        dark: HX('#17141f'), ink: HX('#141026'), accent: HX('#25f2dc'), glow: HX('#9afcff'),
       });
-      stance = { hipY: 1.62, ff: 0.27, fb: -0.34, lean: 0.07, hsx: 0.45, hsy: 2.06, hox: 0.14, hoy: 2.02, ang: 1.03 };
-      scale = 1.0; bladeLen = 1.62; bladeW = 0.115; bladeCurve = 0.11; twoHand = true;
-      trail = HX('#9ffaff'); edge = HX('#a8fbff'); aura = HX('#7ff4ff'); hairStyle = 'ronin';
+      stance = { hipY: 1.62, ff: 0.28, fb: -0.36, lean: 0.06, hsx: 0.46, hsy: 2.05, hox: 0.14, hoy: 2.02, ang: 1.03 };
+      scale = 1.07; bladeLen = 1.95; bladeW = 0.18; bladeCurve = 0.11; twoHand = true;
+      trail = HX('#9ffaff'); edge = HX('#c8ffff'); aura = HX('#7ff4ff'); hairStyle = 'ronin';
     } else if (unit === 'oni') {
       Object.assign(C, {
-        skin: HX('#e0503a'), skin2: HX('#9e241c'), armor: HX('#4a1a1c'), armor2: HX('#b52c1e'), armor3: HX('#df4a28'),
-        gold: HX('#ffd070'), mane: HX('#e8361c'), mane2: HX('#ff8a44'), horn: HX('#d8c39a'), horn2: HX('#b7a37d'),
-        cloth: HX('#331618'), boot: HX('#140f11'), blade: HX('#b9a696'), grip: HX('#1a1315'), eye: HX('#ffe27a'),
-        dark: HX('#181012'), accent: HX('#ff7a3c'), glow: HX('#ff8a3c'), rope: HX('#b88b4c'),
+        skin: HX('#e83e28'), skin2: HX('#a01c18'), skinShade: HX('#b0201a'), armor: HX('#1a0a10'), armor2: HX('#c2202a'), armor3: HX('#a81e24'),
+        gold: HX('#ffd166'), gold2: HX('#fff0a8'), mane: HX('#ef2a18'), mane2: HX('#ff7a2a'), horn: HX('#fff0cc'), horn2: HX('#d8b98a'),
+        cloth: HX('#2a0c12'), boot: HX('#140a0c'), blade: HX('#f2e2c8'), grip: HX('#1a0f10'), eye: HX('#fff06a'),
+        dark: HX('#180a0e'), ink: HX('#1a080c'), accent: HX('#ff8a3c'), glow: HX('#ff8a3c'), rope: HX('#ffd166'),
       });
-      stance = { hipY: 1.58, ff: 0.38, fb: -0.44, lean: 0.09, hsx: 0.52, hsy: 2.02, hox: -0.1, hoy: 2.16, ang: 1.12 };
-      scale = 1.13; bladeLen = 2.02; bladeW = 0.2; bladeCurve = 0.07;
-      trail = HX('#ff9a4a'); edge = HX('#ff8a3c'); aura = HX('#ff7a3c'); hairStyle = 'oni';
+      stance = { hipY: 1.58, ff: 0.40, fb: -0.46, lean: 0.09, hsx: 0.54, hsy: 2.02, hox: -0.1, hoy: 2.16, ang: 1.12 };
+      scale = 1.21; bladeLen = 2.36; bladeW = 0.23; bladeCurve = 0.06;
+      trail = HX('#ff9a4a'); edge = HX('#ffb347'); aura = HX('#ff7a3c'); hairStyle = 'oni';
     } else if (unit === 'raven') {
       Object.assign(C, {
-        skin: HX('#d9c7b2'), cloak: HX('#121724'), cloak2: HX('#0b0f19'), green: HX('#37e0a4'), green2: HX('#146b5c'),
-        mask: HX('#d8d3c2'), beak: HX('#a99a7e'), hat: HX('#191821'), hat2: HX('#262533'), trim: HX('#8a7a5c'),
-        blade: HX('#dbe9e4'), grip: HX('#14141b'), boot: HX('#10121a'), eye: HX('#9cffd8'), dark: HX('#0d1017'),
-        accent: HX('#37e0a4'), glow: HX('#6cffc0'), feather: HX('#1e3a38'), feather2: HX('#34c99a'),
+        skin: HX('#e8d4bc'), cloak: HX('#3a2f7a'), cloak2: HX('#181238'), green: HX('#4cffc0'), green2: HX('#1a9a80'),
+        mask: HX('#f6efdf'), beak: HX('#ffd166'), hat: HX('#3a2f68'), hat2: HX('#5a4c94'), trim: HX('#ffd166'),
+        blade: HX('#e6f2ee'), grip: HX('#12121c'), boot: HX('#181630'), eye: HX('#58ffc0'), dark: HX('#0c0a1c'),
+        accent: HX('#4cffc0'), glow: HX('#8cffd8'), feather: HX('#4a3f8a'), feather2: HX('#36c8a8'), ink: HX('#0a0818'),
       });
-      stance = { hipY: 1.62, ff: 0.3, fb: -0.36, lean: 0.1, hsx: 0.44, hsy: 2.12, hox: 0.02, hoy: 2.05, ang: 0.94 };
-      scale = 1.03; bladeLen = 1.55; bladeW = 0.095; bladeCurve = 0.13;
-      trail = HX('#6cffc0'); edge = HX('#6cffc0'); aura = HX('#6cffc0'); hairStyle = 'raven';
+      stance = { hipY: 1.62, ff: 0.32, fb: -0.38, lean: 0.1, hsx: 0.46, hsy: 2.12, hox: 0.02, hoy: 2.05, ang: 0.94 };
+      scale = 1.12; bladeLen = 1.85; bladeW = 0.145; bladeCurve = 0.14;
+      trail = HX('#6cffc0'); edge = HX('#8affd0'); aura = HX('#6cffc0'); hairStyle = 'raven';
     } else if (unit === 'fox') {
       Object.assign(C, {
-        skin: HX('#f2d9c3'), fur: HX('#f2f5ff'), fur2: HX('#c6d4ea'), robe: HX('#e6edf6'), robe2: HX('#c0cede'),
-        cyan: HX('#62e4ff'), cyan2: HX('#1a6c94'), orange: HX('#ff8a4a'), mask: HX('#fbfdfd'), dark: HX('#1b2940'),
-        trim: HX('#d8c07a'), blade: HX('#e3f8ff'), grip: HX('#203246'), boot: HX('#22354d'), eye: HX('#b8f8ff'),
-        accent: HX('#62e4ff'), glow: HX('#9af2ff'), armor: HX('#eef4fb'), armor2: HX('#7ecbe6'),
+        skin: HX('#ffe2c8'), fur: HX('#ffffff'), fur2: HX('#cfe0ff'), hair: HX('#ffffff'), hair2: HX('#b8d4ff'), hairHi: HX('#ffffff'),
+        robe: HX('#dceeff'), robe2: HX('#8fc4f0'), cyan: HX('#48e8ff'), cyan2: HX('#1a78c8'), orange: HX('#ff8a3c'),
+        mask: HX('#ffffff'), dark: HX('#1c2858'), trim: HX('#ffd166'), blade: HX('#e8fbff'), grip: HX('#203048'), boot: HX('#1e3050'),
+        eye: HX('#7cf4ff'), accent: HX('#4ae8ff'), glow: HX('#aef8ff'), armor: HX('#ffffff'), armor2: HX('#7ecbe6'), ink: HX('#0e1430'),
       });
-      stance = { hipY: 1.64, ff: 0.3, fb: -0.36, lean: 0.08, hsx: 0.48, hsy: 2.06, hox: 0.06, hoy: 2.02, ang: 1.0 };
-      scale = 1.07; bladeLen = 1.66; bladeW = 0.105; bladeCurve = 0.12;
-      trail = HX('#a8f4ff'); edge = HX('#9af2ff'); aura = HX('#8fe8ff'); hairStyle = 'fox';
+      stance = { hipY: 1.64, ff: 0.32, fb: -0.38, lean: 0.08, hsx: 0.48, hsy: 2.06, hox: 0.06, hoy: 2.02, ang: 1.0 };
+      scale = 1.15; bladeLen = 1.88; bladeW = 0.15; bladeCurve = 0.12;
+      trail = HX('#a8f4ff'); edge = HX('#c8f8ff'); aura = HX('#8fe8ff'); hairStyle = 'fox';
     } else {
       Object.assign(C, {
-        skin: HX('#e8c9a8'), hair: HX('#1a1218'), robe: HX('#3a1a52'), robe2: HX('#241034'), gold: HX('#c9a458'),
-        gold2: HX('#e6c47e'), crimson: HX('#7a1c2e'), fur: HX('#f3ead7'), mask: HX('#e2c07c'), blade: HX('#f0dfa8'),
-        grip: HX('#2a162c'), boot: HX('#241226'), eye: HX('#fff2b0'), armor: HX('#c9a458'), armor2: HX('#8a2430'),
-        dark: HX('#1c0f26'), accent: HX('#ffd86a'), glow: HX('#ffe08a'),
+        skin: HX('#ffe0c4'), hair: HX('#f4f0ff'), hair2: HX('#c8c0e8'), hairHi: HX('#ffffff'), robe: HX('#3a1258'), robe2: HX('#1e0a32'),
+        gold: HX('#ffd166'), gold2: HX('#fff0a8'), crimson: HX('#c81e3e'), fur: HX('#f8f0e0'), mask: HX('#f4d488'), blade: HX('#ffeeb0'),
+        grip: HX('#2a162c'), boot: HX('#1c0c22'), eye: HX('#fff2a8'), armor: HX('#ffd166'), armor2: HX('#8a1a4a'),
+        dark: HX('#180a20'), ink: HX('#1a0a20'), accent: HX('#ffe08a'), glow: HX('#fff0a8'),
       });
-      stance = { hipY: 1.68, ff: 0.32, fb: -0.38, lean: 0.06, hsx: 0.58, hsy: 2.12, hox: 0.02, hoy: 2.15, ang: 1.1 };
-      scale = 1.16; bladeLen = 1.95; bladeW = 0.15; bladeCurve = 0.08;
-      trail = HX('#ffe08a'); edge = HX('#ffe08a'); aura = HX('#ffd86a'); hairStyle = 'emperor';
+      stance = { hipY: 1.68, ff: 0.34, fb: -0.40, lean: 0.06, hsx: 0.58, hsy: 2.12, hox: 0.02, hoy: 2.15, ang: 1.1 };
+      scale = 1.26; bladeLen = 2.3; bladeW = 0.2; bladeCurve = 0.08;
+      trail = HX('#ffe08a'); edge = HX('#fff4c0'); aura = HX('#ffd86a'); hairStyle = 'emperor';
     }
     if (elite) {
-      scale *= 1.075;
+      scale *= 1.065;
       if (unit === 'oni') {
-        C.skin = HX('#ea5a3e'); C.armor = HX('#3a1518'); C.armor2 = HX('#c83622'); C.armor3 = HX('#f05a2e'); C.gold = HX('#ffe08a');
-        C.mane = HX('#f03a1e'); C.mane2 = HX('#ff8a44'); C.blade = HX('#b09a86'); edge = HX('#ffb347'); trail = HX('#ffb347'); aura = HX('#ffb04a');
-        C.accent = HX('#ffb04a'); C.glow = HX('#ffb04a');
+        C.skin = HX('#ff5a34'); C.armor = HX('#180a10'); C.armor2 = HX('#e02a1e'); C.armor3 = HX('#ff6a30'); C.gold = HX('#ffe08a');
+        C.mane = HX('#ff4a1e'); C.mane2 = HX('#ffb04a'); C.blade = HX('#f2d8b8'); C.rope = HX('#ffe08a');
+        edge = HX('#ffb347'); trail = HX('#ffb347'); aura = HX('#ffb04a'); C.accent = HX('#ffb04a'); C.glow = HX('#ffb04a');
       } else if (unit === 'raven') {
-        C.cloak = HX('#171326'); C.cloak2 = HX('#0c0a17'); C.green = HX('#b88cff'); C.green2 = HX('#4a2b86');
-        C.mask = HX('#d2cbe4'); C.hat = HX('#1a1430'); C.hat2 = HX('#2a2148'); C.trim = HX('#d4b06a');
-        C.blade = HX('#e8dcff'); C.eye = HX('#d6c2ff'); C.feather = HX('#2a2148'); C.feather2 = HX('#9a70e8');
-        edge = HX('#c3a0ff'); trail = HX('#c3a0ff'); aura = HX('#c3a0ff'); C.accent = HX('#b58cff'); C.glow = HX('#c3a0ff');
+        C.cloak = HX('#3a2a86'); C.cloak2 = HX('#1a1244'); C.green = HX('#d0b0ff'); C.green2 = HX('#7a4ac8');
+        C.mask = HX('#eee4ff'); C.beak = HX('#ffe08a'); C.hat = HX('#33286a'); C.hat2 = HX('#5444a0'); C.trim = HX('#ffd166');
+        C.blade = HX('#efe4ff'); C.eye = HX('#e0c8ff'); C.feather = HX('#4a3a98'); C.feather2 = HX('#c8a0ff'); C.glow = HX('#d8b8ff');
+        edge = HX('#d0b0ff'); trail = HX('#d0b0ff'); aura = HX('#c3a0ff'); C.accent = HX('#c3a0ff'); C.glow = HX('#d0b0ff');
       } else if (unit === 'fox') {
-        C.fur = HX('#f3d9e6'); C.fur2 = HX('#b48bb8'); C.robe = HX('#3c1e4e'); C.robe2 = HX('#241230');
-        C.cyan = HX('#ff9a3c'); C.cyan2 = HX('#7a3a1e'); C.orange = HX('#ffb15c'); C.mask = HX('#ffd9a8');
+        C.fur = HX('#fff0e6'); C.fur2 = HX('#f0b8c8'); C.robe = HX('#3a1e52'); C.robe2 = HX('#241030');
+        C.cyan = HX('#ffb04a'); C.cyan2 = HX('#a84a1e'); C.orange = HX('#ff7a3a'); C.mask = HX('#fff0e0');
         C.dark = HX('#1e1028'); C.trim = HX('#ffcf8a'); C.blade = HX('#ffe4c0'); C.eye = HX('#ffd27a');
-        C.grip = HX('#2e1936'); C.armor = HX('#ffe0b4'); C.armor2 = HX('#8a4a86'); C.robe2 = HX('#2a1436');
-        edge = HX('#ffb15c'); trail = HX('#ffb15c'); aura = HX('#ffb15c'); C.accent = HX('#ffb15c'); C.glow = HX('#ffb15c'); C.robe = HX('#3c1e4e');
+        C.grip = HX('#2e1936'); C.armor = HX('#ffe0b4'); C.armor2 = HX('#8a4a86');
+        edge = HX('#ffb15c'); trail = HX('#ffb15c'); aura = HX('#ffb15c'); C.accent = HX('#ffb15c'); C.glow = HX('#ffb15c');
       } else {
-        C.robe = HX('#4a1d5e'); C.robe2 = HX('#2a1038'); C.gold = HX('#e8cc84'); C.gold2 = HX('#f8e8b0');
-        C.crimson = HX('#a11b2e'); C.hair = HX('#efebff'); C.mask = HX('#eed69a'); C.blade = HX('#f8ecc0');
-        C.eye = HX('#ffffff'); C.armor = HX('#e2c47c'); C.armor2 = HX('#a82336'); C.accent = HX('#fff0b0');
+        C.robe = HX('#2a0c48'); C.robe2 = HX('#140620'); C.gold = HX('#ffe08a'); C.gold2 = HX('#fff8c8');
+        C.crimson = HX('#e01e3a'); C.hair = HX('#ffffff'); C.mask = HX('#ffe4a0'); C.blade = HX('#fff4c0');
+        C.eye = HX('#ffffff'); C.armor = HX('#ffe08a'); C.armor2 = HX('#6a0a3a'); C.accent = HX('#fff0b0');
         edge = HX('#fff4c0'); trail = HX('#fff0b0'); aura = HX('#fff0b0'); C.glow = HX('#fff0b0');
       }
     }
     const cloth = [];
     if (unit === 'ronin') {
-      cloth.push({ at: 'neck', off: [-0.14, -0.08, 0.17], z: 0.17, len: 2.15, w0: 0.42, w1: 0.22, segs: 9, n: 0.17, col: C.teal, tip: C.teal, emis: 0.08, grav: -4.2, phase: 0.3, trim: null });
-      cloth.push({ at: 'neck', off: [-0.16, -0.1, -0.14], z: -0.14, len: 1.95, w0: 0.36, w1: 0.18, segs: 8, col: C.teal, tip: C.teal2, emis: 0.06, grav: -4.6, phase: 2.1, trim: null });
-      cloth.push({ at: 'neck', off: [-0.2, -0.16, 0.22], z: 0.22, len: 1.15, w0: 0.44, w1: 0.36, segs: 6, col: C.robe, tip: C.robe2, emis: 0.01, grav: -7.0, phase: 1.2, trim: C.teal });
-      cloth.push({ at: 'neck', off: [-0.22, -0.16, -0.2], z: -0.2, len: 1.05, w0: 0.4, w1: 0.32, segs: 6, col: C.robe, tip: C.robe2, emis: 0.01, grav: -7.2, phase: 4.0, trim: C.teal });
+      // long flowing teal scarf (two tails) + white haori coat tails + shoulder drape
+      cloth.push({ at: 'neck', off: [-0.2, -0.06, 0.24], z: 0.24, len: 2.85, w0: 0.44, w1: 0.2, segs: 11, col: C.teal, tip: C.teal, emis: 0.08, grav: -4.4, phase: 0.3, trim: null });
+      cloth.push({ at: 'neck', off: [-0.22, -0.1, -0.16], z: -0.16, len: 2.5, w0: 0.36, w1: 0.17, segs: 10, col: C.teal, tip: C.teal2, emis: 0.06, grav: -4.8, phase: 2.1, trim: null });
+      cloth.push({ at: 'hip', off: [-0.16, 0.2, 0.26], z: 0.26, len: 1.75, w0: 0.56, w1: 0.62, segs: 8, col: C.robe, tip: C.robe2, emis: 0.01, grav: -6.6, phase: 1.2, trim: C.teal, trimW: 0.055 });
+      cloth.push({ at: 'hip', off: [-0.18, 0.18, -0.24], z: -0.24, len: 1.65, w0: 0.52, w1: 0.58, segs: 8, col: C.robe, tip: C.robe2, emis: 0.01, grav: -6.8, phase: 4.0, trim: C.teal, trimW: 0.05 });
+      cloth.push({ at: 'neck', off: [-0.14, -0.06, 0.28], z: 0.28, len: 1.0, w0: 0.54, w1: 0.42, segs: 6, col: C.robe, tip: C.robe2, emis: 0.01, grav: -7.4, phase: 2.8, trim: C.teal, trimW: 0.04 });
     } else if (unit === 'oni') {
-      for (let i = 0; i < 3; i++) cloth.push({ at: 'head', off: [-0.24, 0.1 - i * 0.08, 0], z: (i - 1) * 0.17, len: 1.0 + i * 0.2, w0: 0.34, w1: 0.16, segs: 6, col: C.mane, tip: C.mane2, emis: 0.15, grav: -5.8, phase: 0.6 + i * 1.8, trim: null });
-      cloth.push({ at: 'hip', off: [-0.22, 0.22, 0.2], z: 0.2, len: 1.55, w0: 0.28, w1: 0.16, segs: 7, col: C.crimson || C.armor3, tip: C.gold, emis: 0.04, grav: -6.8, phase: 2.4, trim: null });
-      cloth.push({ at: 'hip', off: [-0.24, 0.18, -0.18], z: -0.18, len: 1.4, w0: 0.26, w1: 0.14, segs: 7, col: C.armor2, tip: C.gold, emis: 0.04, grav: -7.0, phase: 4.2, trim: null });
+      for (let i = 0; i < 3; i++) cloth.push({ at: 'head', off: [-0.26, 0.12 - i * 0.09, 0], z: (i - 1) * 0.2, len: 1.35 + i * 0.28, w0: 0.42, w1: 0.18, segs: 7, col: C.mane, tip: C.mane2, emis: 0.16, grav: -5.4, phase: 0.6 + i * 1.8, trim: null });
+      cloth.push({ at: 'hip', off: [-0.24, 0.26, 0.24], z: 0.24, len: 1.85, w0: 0.34, w1: 0.16, segs: 8, col: C.crimson || C.armor3, tip: C.gold, emis: 0.04, grav: -6.6, phase: 2.4, trim: C.gold, trimW: 0.045 });
+      cloth.push({ at: 'hip', off: [-0.26, 0.22, -0.22], z: -0.22, len: 1.7, w0: 0.3, w1: 0.15, segs: 8, col: C.armor2, tip: C.gold, emis: 0.04, grav: -6.8, phase: 4.2, trim: C.gold, trimW: 0.04 });
+      cloth.push({ at: 'neck', off: [-0.2, -0.04, 0.3], z: 0.3, len: 1.1, w0: 0.5, w1: 0.28, segs: 6, col: C.armor3, tip: C.mane2, emis: 0.08, grav: -6.0, phase: 5.1, trim: null });
     } else if (unit === 'raven') {
-      cloth.push({ at: 'neck', off: [-0.26, -0.06, 0.26], z: 0.26, len: 2.35, w0: 0.78, w1: 1.05, segs: 9, col: C.cloak, tip: C.cloak2, emis: 0.02, grav: -7.0, phase: 0.2, trim: C.green, trimW: 0.05 });
-      cloth.push({ at: 'neck', off: [-0.26, -0.1, -0.22], z: -0.22, len: 2.1, w0: 0.58, w1: 0.8, segs: 8, col: C.cloak2, tip: C.cloak, emis: 0.02, grav: -7.4, phase: 2.7, trim: C.green, trimW: 0.045 });
-      cloth.push({ at: 'head', off: [-0.28, 0.22, 0.2], z: 0.2, len: 1.35, w0: 0.14, w1: 0.08, segs: 6, col: C.green, tip: C.green2, emis: 0.12, grav: -5.0, phase: 1.1, trim: null });
-      cloth.push({ at: 'head', off: [-0.3, 0.2, -0.18], z: -0.18, len: 1.2, w0: 0.12, w1: 0.07, segs: 6, col: C.green2, tip: C.green, emis: 0.1, grav: -5.2, phase: 3.6, trim: null });
+      cloth.push({ at: 'neck', off: [-0.28, -0.06, 0.3], z: 0.3, len: 2.8, w0: 0.9, w1: 1.25, segs: 10, col: C.cloak, tip: C.cloak2, emis: 0.02, grav: -6.8, phase: 0.2, trim: C.green, trimW: 0.06 });
+      cloth.push({ at: 'neck', off: [-0.28, -0.1, -0.26], z: -0.26, len: 2.5, w0: 0.68, w1: 0.95, segs: 9, col: C.cloak2, tip: C.cloak, emis: 0.02, grav: -7.2, phase: 2.7, trim: C.green, trimW: 0.05 });
+      cloth.push({ at: 'head', off: [-0.3, 0.26, 0.22], z: 0.22, len: 1.6, w0: 0.16, w1: 0.08, segs: 7, col: C.green, tip: C.green2, emis: 0.14, grav: -5.0, phase: 1.1, trim: null });
+      cloth.push({ at: 'head', off: [-0.32, 0.24, -0.2], z: -0.2, len: 1.45, w0: 0.14, w1: 0.07, segs: 7, col: C.green2, tip: C.green, emis: 0.12, grav: -5.2, phase: 3.6, trim: null });
+      cloth.push({ at: 'hip', off: [-0.24, 0.2, 0.28], z: 0.28, len: 1.5, w0: 0.42, w1: 0.5, segs: 7, col: C.feather, tip: C.cloak2, emis: 0.01, grav: -6.8, phase: 4.8, trim: C.green, trimW: 0.04 });
     } else if (unit === 'fox') {
-      cloth.push({ at: 'neck', off: [-0.14, -0.08, 0.16], z: 0.16, len: 1.75, w0: 0.34, w1: 0.18, segs: 8, col: C.cyan, tip: C.cyan2, emis: 0.12, grav: -4.6, phase: 0.8, trim: null });
-      cloth.push({ at: 'hip', off: [-0.24, 0.16, 0.22], z: 0.22, len: 1.1, w0: 0.4, w1: 0.32, segs: 5, col: C.robe, tip: C.robe2, emis: 0.02, grav: -7.2, phase: 2.2, trim: C.cyan });
-      cloth.push({ at: 'hip', off: [-0.26, 0.14, -0.2], z: -0.2, len: 1.0, w0: 0.36, w1: 0.28, segs: 5, col: C.robe2, tip: C.robe, emis: 0.02, grav: -7.4, phase: 4.5, trim: C.cyan });
+      cloth.push({ at: 'neck', off: [-0.16, -0.06, 0.2], z: 0.2, len: 2.1, w0: 0.42, w1: 0.2, segs: 9, col: C.cyan, tip: C.cyan2, emis: 0.12, grav: -4.6, phase: 0.8, trim: null });
+      cloth.push({ at: 'hip', off: [-0.26, 0.22, 0.26], z: 0.26, len: 1.45, w0: 0.5, w1: 0.42, segs: 7, col: C.robe, tip: C.robe2, emis: 0.02, grav: -7.0, phase: 2.2, trim: C.cyan, trimW: 0.05 });
+      cloth.push({ at: 'hip', off: [-0.28, 0.18, -0.24], z: -0.24, len: 1.35, w0: 0.46, w1: 0.36, segs: 7, col: C.robe2, tip: C.robe, emis: 0.02, grav: -7.2, phase: 4.5, trim: C.cyan, trimW: 0.045 });
+      cloth.push({ at: 'neck', off: [-0.16, -0.04, 0.32], z: 0.32, len: 1.0, w0: 0.5, w1: 0.3, segs: 6, col: C.robe, tip: C.robe2, emis: 0.01, grav: -7.0, phase: 5.5, trim: C.cyan, trimW: 0.04 });
     } else {
-      cloth.push({ at: 'neck', off: [-0.28, -0.08, 0.0], z: 0.0, len: 2.75, w0: 1.0, w1: 1.45, segs: 10, col: C.robe, tip: C.robe2, emis: 0.06, grav: -7.6, phase: 0.4, trim: C.gold, trimW: 0.07 });
-      cloth.push({ at: 'hip', off: [-0.24, 0.24, 0.22], z: 0.22, len: 1.8, w0: 0.24, w1: 0.14, segs: 7, col: C.crimson, tip: C.gold, emis: 0.1, grav: -6.0, phase: 2.0, trim: null });
-      cloth.push({ at: 'hip', off: [-0.26, 0.2, -0.2], z: -0.2, len: 1.65, w0: 0.22, w1: 0.13, segs: 7, col: C.crimson, tip: C.gold, emis: 0.1, grav: -6.2, phase: 4.1, trim: null });
-      cloth.push({ at: 'neck', off: [-0.3, -0.1, 0.34], z: 0.34, len: 2.3, w0: 0.5, w1: 0.72, segs: 8, col: C.robe2, tip: C.robe, emis: 0.04, grav: -7.2, phase: 1.5, trim: C.gold, trimW: 0.05 });
+      // emperor: huge layered cape + sashes + long sleeves
+      cloth.push({ at: 'neck', off: [-0.32, -0.06, 0.0], z: 0.0, len: 3.2, w0: 1.25, w1: 1.85, segs: 11, col: C.robe, tip: C.robe2, emis: 0.05, grav: -7.2, phase: 0.4, trim: C.gold, trimW: 0.08 });
+      cloth.push({ at: 'hip', off: [-0.26, 0.28, 0.26], z: 0.26, len: 2.1, w0: 0.32, w1: 0.18, segs: 8, col: C.crimson, tip: C.gold, emis: 0.1, grav: -5.8, phase: 2.0, trim: C.gold, trimW: 0.05 });
+      cloth.push({ at: 'hip', off: [-0.28, 0.24, -0.24], z: -0.24, len: 1.95, w0: 0.3, w1: 0.16, segs: 8, col: C.crimson, tip: C.gold, emis: 0.1, grav: -6.0, phase: 4.1, trim: C.gold, trimW: 0.045 });
+      cloth.push({ at: 'neck', off: [-0.32, -0.1, 0.36], z: 0.36, len: 2.5, w0: 0.62, w1: 0.9, segs: 9, col: C.robe2, tip: C.robe, emis: 0.04, grav: -7.0, phase: 1.5, trim: C.gold, trimW: 0.055 });
+      cloth.push({ at: 'head', off: [-0.34, 0.1, -0.22], z: -0.22, len: 2.4, w0: 0.44, w1: 0.2, segs: 9, col: C.hair, tip: C.hair2, emis: 0.03, grav: -5.2, phase: 3.2, trim: null });
     }
     return {
       unit, elite, player: !!isPlayer, scale, stance, twoHand, bladeLen, bladeW, bladeCurve, trail, edge, aura, hairStyle,
@@ -3021,12 +4609,33 @@ void main(){
         p.hx = 0.12; p.handSx = 0.12; p.handSy = 2.98; p.ang = 2.72;
         p.grip = 1;
       } else if (f.age < a.wind) {
-        p = mixPose(base, wind, smooth(0, 0.92, f.age / Math.max(0.02, a.wind)));
+        // anticipation: coil in, then hold with a tiny tension tremor before the snap
+        const tw = f.age / Math.max(0.02, a.wind);
+        const k = smooth(0, 0.78, tw);
+        p = mixPose(base, wind, k);
+        const tension = smooth(0.7, 1, tw);
+        p.handSy += Math.sin(time * 52) * 0.012 * tension;
+        p.lean += Math.sin(time * 44) * 0.01 * tension;
       } else if (f.age < a.wind + a.live) {
-        p = mixPose(wind, live, easeOut((f.age - a.wind) / Math.max(0.02, a.live)));
+        // snap: whip past the strike pose (overshoot) then settle into the follow-through
+        const t = (f.age - a.wind) / Math.max(0.02, a.live);
+        const ov = {};
+        for (const kk of ['hipX', 'hipY', 'lean', 'head', 'footFx', 'footFy', 'footBx', 'footBy', 'handSx', 'handSy', 'handOx', 'handOy', 'ang', 'yaw']) ov[kk] = live[kk] + (live[kk] - wind[kk]) * 0.24;
+        if (t < 0.42) p = mixPose(wind, ov, easeOut(t / 0.42));
+        else p = mixPose(ov, live, smooth(0, 1, (t - 0.42) / 0.58));
       } else {
+        // follow-through: drift further, then recover to the stance with a settle bounce
         const rec = clamp((f.age - a.wind - a.live) / Math.max(0.02, a.end - a.wind - a.live), 0, 1);
-        p = mixPose(live, base, smooth(0.12, 1, rec));
+        const ov = {};
+        for (const kk of ['hipX', 'hipY', 'lean', 'head', 'footFx', 'footFy', 'footBx', 'footBy', 'handSx', 'handSy', 'handOx', 'handOy', 'ang', 'yaw']) ov[kk] = live[kk] + (live[kk] - wind[kk]) * 0.3;
+        if (rec < 0.16) p = mixPose(live, ov, smooth(0, 1, rec / 0.16));
+        else {
+          const u = (rec - 0.16) / 0.84;
+          p = mixPose(ov, base, smooth(0, 1, u));
+          const b = Math.sin(u * Math.PI * 2) * (1 - u) * 0.035;
+          p.lean += b;
+          p.hipY -= Math.abs(b) * 0.5;
+        }
       }
       p.grip = spec.twoHand && key !== 'grab' ? 1 : 0;
     } else if (act === 'run' && !air) {
@@ -3060,16 +4669,22 @@ void main(){
         head: 0.02, yaw: 0.05, grip: spec.twoHand ? 1 : 0,
       });
     } else if (act === 'recoil') {
+      const k = 1 - Math.exp(-f.age * 16);
+      const wob = Math.sin(f.age * 36) * Math.exp(-f.age * 8);
       p = Object.assign({}, base, {
-        hipY: 1.5, lean: -0.3, hipX: -0.14, footFx: 0.2, footFy: 0.12, footBx: -0.46, footBy: 0.12,
-        handSx: 0.08, handSy: 2.56, ang: 1.5, handOx: -0.04, handOy: 2.38, yaw: -0.14, grip: spec.twoHand ? 1 : 0,
+        hipY: 1.52, lean: -0.46 * k + wob * 0.12, hipX: -0.2 * k, head: -0.06 * k + wob * 0.08,
+        footFx: 0.16, footFy: 0.12, footBx: -0.48, footBy: 0.12,
+        handSx: 0.02, handSy: 2.58, ang: 1.54, handOx: -0.08, handOy: 2.4, yaw: -0.2 * k + wob * 0.1, grip: spec.twoHand ? 1 : 0,
       });
     } else if (act === 'hurt') {
-      const k = clamp(f.age / 0.1, 0, 1);
+      // heavy recoil: snap back with a settle wobble (reads as a real impact)
+      const k = clamp(f.age / 0.075, 0, 1);
+      const wob = Math.sin(f.age * 42) * Math.exp(-f.age * 10);
+      const hv = f.staggered > 0 || f.glow > 0.35 ? 1.25 : 1.0;
       p = Object.assign({}, base, {
-        hipY: 1.54 - 0.06 * k, lean: -0.34 * k, hipX: -0.14 * k, head: -0.04 * k,
-        footFx: 0.1, footFy: 0.12, footBx: -0.34, footBy: 0.12,
-        handSx: 0.06, handSy: 2.36, ang: 1.32, handOx: -0.1, handOy: 2.32, yaw: -0.12 * k, grip: spec.twoHand ? 0 : 0,
+        hipY: 1.54 - 0.12 * k * hv, lean: (-0.52 * k + wob * 0.16) * hv, hipX: -0.24 * k * hv, head: -0.09 * k + wob * 0.1,
+        footFx: 0.08, footFy: 0.12, footBx: -0.4, footBy: 0.12,
+        handSx: 0.02, handSy: 2.48, ang: 1.44, handOx: -0.18, handOy: 2.32, yaw: (-0.2 * k + wob * 0.16) * hv, grip: 0,
       });
     } else if (act === 'stun') {
       const heavy = f.staggered > 0;
@@ -3141,9 +4756,9 @@ void main(){
   function smoothPose(prev, target, dt, act) {
     if (!prev) return Object.assign({}, target);
     let rate = 16;
-    if (act === 'attack') rate = 44;
+    if (act === 'attack') rate = 56;
     else if (act === 'dash') rate = 40;
-    else if (act === 'hurt') rate = 32;
+    else if (act === 'hurt') rate = 40;
     else if (act === 'down') rate = 9;
     else if (act === 'block' || act === 'recoil') rate = 24;
     else if (act === 'run') rate = 21;
@@ -3441,27 +5056,29 @@ void main(){
     const lcyl = (a, b, r, c, ro = 0.7, me = 0.02, em = 0) => add(T().cyl, M4.alignY(a, b, r), c, ro, me, em);
     const lcone = (a, b, r, c, ro = 0.75, me = 0, em = 0, zs = 1) => add(T().cone, M4.alignY(a, b, r, zs), c, ro, me, em);
 
-    // ------ skeleton ------
-    const hip = [p.hipX, p.hipY, 0];
+    // ------ skeleton (tall, lean GGST-ish proportions: ~5.5-6 heads tall) ------
+    const LEG = 1.16, TORSO = 1.13;
+    const hip = [p.hipX, p.hipY * LEG, 0];
     const td = [Math.sin(p.lean), Math.cos(p.lean), 0];
-    const chest = [hip[0] + td[0] * 0.95, hip[1] + td[1] * 0.95, 0];
-    const neck = [hip[0] + td[0] * 1.08, hip[1] + td[1] * 1.08, 0];
-    const headC = [chest[0] + td[0] * 0.44 + p.head * 0.25, chest[1] + td[1] * 0.44 + 0.17, 0.02];
-    const shBase = [chest[0] + td[0] * 0.11 + 0.02, chest[1] + td[1] * 0.11 + 0.03, 0];
-    const shS = [shBase[0], shBase[1], 0.34];
-    const shO = [shBase[0] - 0.01, shBase[1] - 0.01, -0.32];
-    // legs
-    const hipLF = [hip[0], hip[1], 0.18], hipLB = [hip[0], hip[1], -0.18];
-    const tgtF = [p.footFx, p.footFy, 0.22], tgtB = [p.footBx, p.footBy, -0.22];
-    const legF = ik2(hipLF, tgtF, 0.82, 0.84, 1);
-    const legB = ik2(hipLB, tgtB, 0.82, 0.84, 1);
-    // arms
-    const handSTgt = [p.handSx, p.handSy, 0.4];
-    const handS = ik2(shS, handSTgt, 0.62, 0.62, -1);
+    const chest = [hip[0] + td[0] * 1.02 * TORSO, hip[1] + td[1] * 1.02 * TORSO, 0];
+    const neck = [hip[0] + td[0] * 1.18 * TORSO, hip[1] + td[1] * 1.18 * TORSO, 0];
+    const headC = [chest[0] + td[0] * 0.52 + p.head * 0.25, chest[1] + td[1] * 0.52 + 0.24, 0.02];
+    const shBase = [chest[0] + td[0] * 0.13 + 0.02, chest[1] + td[1] * 0.13 + 0.035, 0];
+    const shS = [shBase[0], shBase[1], 0.36];
+    const shO = [shBase[0] - 0.01, shBase[1] - 0.01, -0.34];
+    // legs (long)
+    const hipLF = [hip[0], hip[1] - 0.02, 0.19], hipLB = [hip[0], hip[1] - 0.02, -0.19];
+    const tgtF = [p.footFx, Math.max(0.12, p.footFy), 0.24], tgtB = [p.footBx, Math.max(0.12, p.footBy), -0.24];
+    const legF = ik2(hipLF, tgtF, 0.98, 1.0, 1);
+    const legB = ik2(hipLB, tgtB, 0.98, 1.0, 1);
+    // arms (hand targets are lifted with the taller torso)
+    const handSY = p.handSy * 1.16 + 0.12, handOY = p.handOy * 1.16 + 0.12;
+    const handSTgt = [p.handSx, handSY, 0.42];
+    const handS = ik2(shS, handSTgt, 0.74, 0.7, -1);
     let offTgt;
-    if (p.grip > 0.5) offTgt = [handS.end[0] - Math.cos(p.ang) * 0.29, handS.end[1] - Math.sin(p.ang) * 0.29, 0.32];
-    else offTgt = [p.handOx, p.handOy, -0.17];
-    const handO = ik2(shO, offTgt, 0.6, 0.6, -1);
+    if (p.grip > 0.5) offTgt = [handS.end[0] - Math.cos(p.ang) * 0.34, handS.end[1] - Math.sin(p.ang) * 0.34, 0.32];
+    else offTgt = [p.handOx, handOY, -0.18];
+    const handO = ik2(shO, offTgt, 0.7, 0.68, -1);
 
     const sk = { hip, chest, neck, headC, shBase, shS, shO, legF, legB, handS, handO, td };
     fi.sk = sk;
@@ -3495,31 +5112,47 @@ void main(){
     }
     // hakama / robe skirt
     if (spec.unit === 'ronin') {
-      add(T().taper, M4.trs(hip[0] - 0.02, hip[1] - 0.14, 0, 0, 0, -p.lean * 0.5, 0.54, 0.56, 0.58), C.navy, 0.82, 0.02);
-      // white haori tails at front / side
-      add(T().box, M4.trs(hip[0] - 0.18, hip[1] + 0.12, 0.34, 0, 0, 0.12, 0.2, 0.62, 0.06), C.robe, 0.84, 0.01);
+      // wide hakama: long flared silhouette from waist to mid-shin
+      add(T().taper, M4.trs(hip[0] - 0.01, hip[1] - 0.56, 0, 0, 0, -p.lean * 0.45, 0.62, 1.3, 0.6), C.navy, 0.84, 0.02);
+      add(T().taper, M4.trs(hip[0] - 0.04, hip[1] - 0.82, 0.05, 0, 0, -p.lean * 0.45, 0.5, 0.8, 0.52), C.navy2, 0.86, 0.02);
+      // split hakama: white/teal front panel, teal piping, ink fold lines
+      add(T().box, M4.trs(hip[0] + 0.22, hip[1] - 0.52, 0.38, 0, 0, 0.08, 0.34, 1.02, 0.055), C.robe, 0.82, 0.02);
+      add(T().box, M4.trs(hip[0] + 0.22, hip[1] - 0.52, 0.415, 0, 0, 0.08, 0.07, 0.96, 0.035), C.teal, 0.62, 0.06, 0.12);
+      add(T().box, M4.trs(hip[0] + 0.22, hip[1] - 0.52, 0.43, 0, 0, 0.08, 0.17, 0.16, 0.025), C.trim, 0.3, 0.9, 0.35);
+      add(T().box, M4.trs(hip[0] - 0.28, hip[1] - 0.46, 0.39, 0, 0, 0.16, 0.05, 0.86, 0.04), C.ink, 0.8, 0.01);
+      add(T().box, M4.trs(hip[0] + 0.02, hip[1] - 0.72, 0.42, 0, 0, 0.04, 0.04, 0.62, 0.035), C.teal2, 0.7, 0.04, 0.08);
+      // white haori tails over the hips
+      add(T().box, M4.trs(hip[0] - 0.22, hip[1] + 0.14, 0.42, 0, 0, 0.16, 0.26, 0.68, 0.06), C.robe, 0.84, 0.01);
+      add(T().box, M4.trs(hip[0] - 0.26, hip[1] + 0.16, -0.3, 0, 0, 0.12, 0.3, 0.64, 0.06), C.robe, 0.84, 0.01);
     } else if (spec.unit === 'oni') {
-      add(T().taper, M4.trs(hip[0], hip[1] - 0.1, 0, 0, 0, -p.lean * 0.4, 0.58, 0.58, 0.6), C.cloth, 0.84, 0.02);
-      // tassets
-      for (const [tx, tz, ty, ry] of [[0.24, 0.26, -0.12, 0], [-0.2, 0.28, -0.14, 0.2], [0.05, 0.42, -0.08, 0], [-0.28, 0.14, -0.1, 0.5], [0.1, -0.34, -0.12, 0]]) {
-        add(T().box, M4.trs(hip[0] + tx, hip[1] + ty, tz, 0, ry, 0.08, 0.34, 0.62, 0.1), C.armor2, 0.42, 0.32, 0);
-        add(T().box, M4.trs(hip[0] + tx, hip[1] + ty - 0.3, tz + 0.02, 0, ry, 0.08, 0.36, 0.1, 0.12), C.gold, 0.3, 0.9, 0.3);
+      // long armoured tassets / skirt
+      add(T().taper, M4.trs(hip[0], hip[1] - 0.52, 0, 0, 0, -p.lean * 0.4, 0.58, 1.2, 0.56), C.armor, 0.84, 0.04, 0.02);
+      add(T().taper, M4.trs(hip[0] - 0.02, hip[1] - 0.72, 0.04, 0, 0, -p.lean * 0.4, 0.46, 0.8, 0.46), C.cloth, 0.86, 0.02);
+      for (const [tx, tz, ty, ry, sy] of [[0.24, 0.42, -0.3, 0, 1.1], [-0.22, 0.43, -0.32, 0.2, 1.05], [0.06, 0.47, -0.24, 0, 1.15], [-0.3, 0.36, -0.3, 0.5, 0.95], [0.16, -0.36, 0.44, 0, 1.1]]) {
+        add(T().box, M4.trs(hip[0] + tx, hip[1] + ty, tz, 0, ry, 0.1, 0.36, sy, 0.11), C.armor2, 0.42, 0.32, 0);
+        add(T().box, M4.trs(hip[0] + tx, hip[1] + ty - sy * 0.46, tz + 0.03, 0, ry, 0.1, 0.4, 0.11, 0.13), C.gold, 0.28, 0.9, 0.32);
+        add(T().box, M4.trs(hip[0] + tx, hip[1] + ty + sy * 0.3, tz + 0.035, 0, ry, 0.1, 0.08, sy * 0.6, 0.04), C.ink, 0.8, 0.02);
       }
     } else if (spec.unit === 'fox') {
-      add(T().taper, M4.trs(hip[0], hip[1] - 0.12, 0, 0, 0, -p.lean * 0.4, 0.52, 0.54, 0.56), C.robe, 0.84, 0.01);
-      add(T().box, M4.trs(hip[0] - 0.22, hip[1] - 0.1, 0.28, 0, 0, 0.1, 0.18, 0.7, 0.06), C.cyan, 0.75, 0.05, 0.2);
-      add(T().box, M4.trs(hip[0] + 0.05, hip[1] - 0.1, 0.34, 0, 0, 0.05, 0.2, 0.64, 0.06), C.robe2, 0.84, 0.01);
+      add(T().taper, M4.trs(hip[0], hip[1] - 0.58, 0, 0, 0, -p.lean * 0.4, 0.64, 1.3, 0.64), C.robe, 0.84, 0.01);
+      add(T().taper, M4.trs(hip[0] - 0.02, hip[1] - 0.78, 0.06, 0, 0, -p.lean * 0.4, 0.52, 0.86, 0.52), C.robe2, 0.84, 0.01);
+      add(T().box, M4.trs(hip[0] - 0.24, hip[1] - 0.2, 0.4, 0, 0, 0.12, 0.2, 0.95, 0.07), C.cyan, 0.72, 0.05, 0.22);
+      add(T().box, M4.trs(hip[0] + 0.06, hip[1] - 0.24, 0.43, 0, 0, 0.06, 0.24, 0.9, 0.07), C.robe2, 0.84, 0.01);
+      add(T().box, M4.trs(hip[0] - 0.34, hip[1] - 0.4, 0.42, 0, 0, 0.2, 0.045, 0.8, 0.045), C.ink, 0.82, 0.01);
     } else if (spec.unit === 'emperor') {
-      // layered robe skirt
-      add(T().taper, M4.trs(hip[0], hip[1] - 0.14, 0, 0, 0, -p.lean * 0.4, 0.58, 0.64, 0.62), C.robe, 0.74, 0.08, 0.04);
-      add(T().taper, M4.trs(hip[0] - 0.04, hip[1] - 0.2, 0.14, 0, 0, -p.lean * 0.4, 0.45, 0.6, 0.48), C.robe2, 0.7, 0.12, 0.05);
-      // gold front panel
-      add(T().box, M4.trs(hip[0] + 0.22, hip[1] - 0.26, 0.36, 0, 0, 0.08, 0.32, 0.82, 0.08), C.crimson, 0.6, 0.1, 0.1);
-      add(T().box, M4.trs(hip[0] + 0.22, hip[1] - 0.26, 0.405, 0, 0, 0.08, 0.08, 0.78, 0.04), C.gold, 0.24, 0.92, 0.55);
-      for (let k = -1; k <= 1; k++) add(T().box, M4.trs(hip[0] + 0.25, hip[1] - 0.26 + k * 0.22, 0.42, 0, 0, 0.08, 0.16, 0.05, 0.03), C.gold2, 0.22, 0.94, 0.6);
+      // layered imperial robe: long purple skirt, black under-robe, crimson/gold front panel
+      add(T().taper, M4.trs(hip[0], hip[1] - 0.68, 0, 0, 0, -p.lean * 0.4, 0.76, 1.5, 0.74), C.robe, 0.76, 0.08, 0.05);
+      add(T().taper, M4.trs(hip[0] - 0.04, hip[1] - 0.78, 0.16, 0, 0, -p.lean * 0.4, 0.58, 1.26, 0.56), C.robe2, 0.72, 0.12, 0.05);
+      add(T().box, M4.trs(hip[0] + 0.24, hip[1] - 0.72, 0.45, 0, 0, 0.08, 0.42, 1.5, 0.09), C.crimson, 0.62, 0.1, 0.1);
+      add(T().box, M4.trs(hip[0] + 0.24, hip[1] - 0.72, 0.5, 0, 0, 0.08, 0.1, 1.42, 0.045), C.gold, 0.24, 0.92, 0.55);
+      for (let k = -2; k <= 2; k++) add(T().box, M4.trs(hip[0] + 0.27, hip[1] - 0.72 + k * 0.27, 0.53, 0, 0, 0.08, 0.22, 0.06, 0.03), C.gold2, 0.22, 0.94, 0.6);
+      add(T().box, M4.trs(hip[0] - 0.36, hip[1] - 0.52, 0.42, 0, 0, 0.2, 0.055, 1.0, 0.05), C.ink, 0.82, 0.02);
+      add(T().box, M4.trs(hip[0] + 0.06, hip[1] - 0.52, 0.46, 0, 0, 0.06, 0.05, 1.05, 0.045), C.gold, 0.3, 0.9, 0.35);
     } else {
-      add(T().taper, M4.trs(hip[0], hip[1] - 0.12, 0, 0, 0, -p.lean * 0.4, 0.52, 0.56, 0.56), C.cloak2, 0.84, 0.02);
-      add(T().box, M4.trs(hip[0] - 0.2, hip[1] - 0.1, 0.27, 0, 0, 0.1, 0.16, 0.72, 0.06), C.feather, 0.8, 0.02);
+      add(T().taper, M4.trs(hip[0], hip[1] - 0.62, 0, 0, 0, -p.lean * 0.4, 0.66, 1.34, 0.66), C.cloak2, 0.86, 0.02);
+      add(T().taper, M4.trs(hip[0] - 0.04, hip[1] - 0.3, 0.12, 0, 0, -p.lean * 0.4, 0.5, 1.1, 0.52), C.cloak, 0.84, 0.02);
+      add(T().box, M4.trs(hip[0] - 0.22, hip[1] - 0.3, 0.39, 0, 0, 0.12, 0.22, 1.0, 0.07), C.feather, 0.8, 0.02);
+      add(T().box, M4.trs(hip[0] + 0.02, hip[1] - 0.4, 0.44, 0, 0, 0.05, 0.05, 0.9, 0.04), C.ink, 0.84, 0.01);
     }
 
     // ------ torso ------
@@ -3551,9 +5184,15 @@ void main(){
       add(T().box, M4.trs(hip[0] - 0.28, hip[1] + 0.08, 0.33, 0, 0, 0.2, 0.1, 0.34, 0.04), C.teal2, 0.7, 0.03);
       // gold clasp
       add(T().torus, M4.trs(hip[0] + 0.3, hip[1] + 0.82, 0.34, 0, 0, 0.2, 0.085, 0.6, 0.085), C.trim, 0.25, 0.92, 0.4);
-      // shoulder cloth
-      add(T().sphere, M4.trs(shS[0], shS[1], shS[2] - 0.03, 0, 0, -p.lean, 0.24, 0.2, 0.24), C.robe, 0.82, 0.01);
-      add(T().sphere, M4.trs(shO[0], shO[1], -0.27, 0, 0, -p.lean, 0.22, 0.19, 0.22), C.robe, 0.82, 0.01);
+      // shoulder cloth + wide white haori sleeves
+      add(T().sphere, M4.trs(shS[0], shS[1], shS[2] - 0.03, 0, 0, -p.lean, 0.31, 0.24, 0.3), C.robe, 0.82, 0.01);
+      add(T().sphere, M4.trs(shO[0], shO[1], -0.27, 0, 0, -p.lean, 0.29, 0.23, 0.29), C.robe, 0.82, 0.01);
+      add(T().taper, M4.alignY(shS, [shS[0] - 0.06, shS[1] - 0.62, shS[2] + 0.06], 0.34, 0.85), C.robe, 0.84, 0.01);
+      add(T().taper, M4.alignY(shO, [shO[0] - 0.06, shO[1] - 0.62, shO[2] - 0.04], 0.33, 0.85), C.robe, 0.84, 0.01);
+      add(T().box, M4.trs(shO[0] - 0.02, shO[1] - 0.12, -0.34, 0, 0, 0.1, 0.1, 0.72, 0.04), C.teal, 0.62, 0.06, 0.1);
+      // ink under-lapels for interior line accents
+      add(T().box, M4.mul(tM(0.66, 0.06, 0.335, 0.1, 0.74, 0.045), M4.rotZ(0.42)), C.ink, 0.84, 0.02);
+      add(T().box, M4.mul(tM(0.66, 0.06, 0.34, 0.1, 0.74, 0.045), M4.rotZ(-0.42)), C.ink, 0.84, 0.02);
       // sheathed second blade at the hip
       const shA = [hip[0] - 0.2, hip[1] + 0.05, -0.32], shB = [hip[0] - 1.1, hip[1] - 0.45, -0.38];
       lcyl(shA, shB, 0.065, C.dark, 0.42, 0.2);
@@ -3572,7 +5211,8 @@ void main(){
       add(T().sphere, M4.trs(chest[0] + 0.17, chest[1] + 0.08, 0.39, 0, 0, 0, 0.075, 0.075, 0.04), C.mane2, 0.3, 0.4, 1.6);
       // rope belt
       add(T().torus, M4.trs(hip[0], hip[1] + 0.24, 0, 0, 0, -p.lean, 0.4, 0.44, 0.42), C.rope, 0.8, 0.08);
-      add(T().sphere, M4.trs(hip[0] + 0.28, hip[1] + 0.26, 0.32, 0, 0, 0, 0.16, 0.16, 0.16), C.gold, 0.3, 0.88, 0.35);
+      add(T().sphere, M4.trs(hip[0] + 0.28, hip[1] + 0.26, 0.46, 0, 0, 0, 0.18, 0.18, 0.16), C.gold, 0.3, 0.88, 0.35);
+      add(T().torus, M4.trs(hip[0] + 0.28, hip[1] + 0.26, 0.52, 0, 0, 0, 0.1, 0.5, 0.1), C.gold2 || C.gold, 0.24, 0.9, 0.45);
       // huge layered shoulder guards
       for (const [sh, zoff, sgn] of [[shS, 0.06, 1], [shO, -0.04, -1]]) {
         add(T().sphere, M4.trs(sh[0] + 0.02, sh[1] + 0.02, sh[2] + zoff, 0, 0, -p.lean, 0.35, 0.22, 0.38), C.armor2, 0.4, 0.36, 0.04);
@@ -3582,7 +5222,8 @@ void main(){
         if (fi.spec.elite) add(T().cone, M4.trs(sh[0] - 0.08, sh[1] + 0.36, sh[2] + zoff + 0.1, 0, 0, -0.35, 0.065, 0.3, 0.065), C.gold2 || C.gold, 0.28, 0.92, 0.3);
       }
       // waist sash knots
-      add(T().box, M4.trs(hip[0] - 0.26, hip[1] + 0.1, 0.26, 0, 0, 0.16, 0.14, 0.5, 0.06), C.mane, 0.75, 0.02, 0.04);
+      add(T().box, M4.trs(hip[0] - 0.26, hip[1] + 0.1, 0.45, 0, 0, 0.16, 0.16, 0.62, 0.06), C.mane, 0.75, 0.02, 0.06);
+      add(T().box, M4.trs(hip[0] - 0.26, hip[1] + 0.1, 0.49, 0, 0, 0.16, 0.07, 0.58, 0.035), C.gold, 0.3, 0.9, 0.3);
     } else if (spec.unit === 'raven') {
       // layered dark robe with green sash and a feather mantle
       add(T().sphere, tM(0.62, 0.02, 0.02, 0.29, 0.38, 0.36), C.cloak, 0.82, 0.03);
@@ -3703,165 +5344,217 @@ void main(){
       }
     }
 
-    // ------ head & hair / masks ------
+    // ------ head & hair / masks (anime redesign: big heads, painted faces, bold hair) ------
+    const headTilt = -p.lean * 0.5 - p.head * 0.4;
+    const headRoot = M4.mul(root, M4.trs(headC[0], headC[1], headC[2], 0, 0, headTilt));
+    const headB = M4.mul(headRoot, M4.rotY(0.30));
+    const hp = (tpl, lx, ly, lz, sx, sy, sz, c, ro = 0.62, me = 0.02, em = 0, rx = 0, ry = 0, rz = 0) => mb.add(tpl, M4.mul(headB, M4.trs(lx, ly, lz, rx, ry, rz, sx, sy, sz)), c, ro, me, em);
+    const hseg = (a, b, r, c, ro = 0.58, me = 0.05, em = 0) => mb.add(T().cone, M4.mul(headB, M4.alignY(a, b, r, 0.72)), c, ro, me, em);
     // neck
-    lcyl([neck[0], neck[1] - 0.05, 0], [headC[0] - td[0] * 0.08, headC[1] - 0.17, 0.01], 0.12, spec.unit === 'oni' ? C.skin : spec.unit === 'emperor' ? C.skin : C.skin, 0.72, 0.02);
-    const headB = M4.mul(root, M4.trs(headC[0], headC[1], headC[2], 0, 0, -p.lean * 0.55 - p.head * 0.4, 1, 1, 1));
-    const hp = (tpl, lx, ly, lz, sx, sy, sz, c, ro = 0.65, me = 0.02, em = 0, rx = 0, ry = 0, rz = 0) => mb.add(tpl, M4.mul(headB, M4.trs(lx, ly, lz, rx, ry, rz, sx, sy, sz)), c, ro, me, em);
-    const hseg = (a, b, r, c, ro = 0.6, me = 0.05, em = 0) => mb.add(T().cone, M4.mul(headB, M4.alignY(a, b, r, 0.7)), c, ro, me, em);
-    const skinC = spec.unit === 'oni' ? C.skin : spec.unit === 'fox' ? C.skin : C.skin;
-    hp(T().sphere, 0, 0, 0, 0.26, 0.29, 0.25, skinC, 0.66, 0.02);
-    // jaw/chin
-    hp(T().sphere, 0.08, -0.15, 0, 0.19, 0.17, 0.19, skinC, 0.66, 0.02);
+    lcyl([neck[0], neck[1] - 0.04, 0], [headC[0] - td[0] * 0.08, headC[1] - 0.24, 0.01], 0.13, C.skin, 0.7, 0.02);
+    // painted anime face overlay (attached to the head orientation, in front of the skull)
+    const atlas = stage.faceAtlas;
+    const ukey = spec.unit + (spec.elite ? 'Elite' : '');
+    let fuv = [0, 0, 0.1667, 0.2];
+    if (atlas && atlas.cells && atlas.cells[ukey]) fuv = atlas.cells[ukey][faceExprFor(f)];
+    const faceQuad = {
+      corners: [[-0.41, 0.385, 0.375], [0.41, 0.385, 0.375], [0.41, -0.385, 0.375], [-0.41, -0.385, 0.375]].map((q) => M4.point(headB, q)),
+      uv: fuv,
+    };
 
     if (spec.unit === 'ronin') {
-      // white spiky hair
-      hp(T().sphere, -0.05, 0.1, 0, 0.28, 0.25, 0.27, C.hair, 0.55, 0.04, 0.05);
-      hp(T().sphere, -0.14, 0.02, 0, 0.25, 0.3, 0.28, C.hair, 0.58, 0.04, 0.04);
-      const spikes = [
-        [[-0.14, 0.26, 0.02], [-0.46, 0.62, 0.08], 0.13], [[-0.04, 0.3, -0.12], [-0.12, 0.72, -0.28], 0.13],
-        [[0.02, 0.3, 0.1], [0.12, 0.68, 0.24], 0.12], [[-0.2, 0.2, 0.16], [-0.52, 0.38, 0.34], 0.11],
-        [[-0.16, 0.16, -0.18], [-0.48, 0.34, -0.36], 0.11], [[0.12, 0.22, 0.02], [0.36, 0.48, 0.06], 0.1],
-        [[0.14, 0.12, 0.12], [0.36, 0.22, 0.22], 0.085], [[-0.1, 0.08, 0.22], [-0.3, 0.16, 0.46], 0.09],
-        [[0.1, 0.12, -0.14], [0.3, 0.2, -0.3], 0.085],
+      const skinC = C.skin;
+      hp(T().sphere, 0, 0, 0, 0.33, 0.36, 0.28, skinC, 0.66, 0.02);
+      hp(T().sphere, 0.02, -0.19, 0.06, 0.25, 0.21, 0.23, skinC, 0.66, 0.02);
+      for (const s of [-1, 1]) hp(T().sphere, s * 0.33, -0.03, -0.01, 0.07, 0.12, 0.085, skinC, 0.66, 0.02);
+      // wild silver-white hair mass (big silhouette)
+      hp(T().sphere, -0.06, 0.15, -0.05, 0.41, 0.37, 0.33, C.hair, 0.54, 0.04, 0.03);
+      hp(T().sphere, 0.0, 0.31, -0.06, 0.33, 0.23, 0.3, C.hair, 0.54, 0.04, 0.03);
+      hp(T().sphere, -0.18, 0.06, -0.18, 0.34, 0.36, 0.27, C.hair2, 0.58, 0.04, 0.02);
+      const rl = [
+        [-0.12, 0.34, -0.06, -0.80, 0.82, -0.26, 0.17], [0.0, 0.40, -0.04, -0.14, 0.98, -0.16, 0.18],
+        [0.14, 0.36, 0.0, 0.62, 0.88, 0.02, 0.16], [-0.24, 0.20, -0.14, -1.02, 0.44, -0.40, 0.16],
+        [0.22, 0.20, -0.12, 0.88, 0.50, -0.32, 0.14], [-0.1, 0.28, -0.22, -0.42, 0.74, -0.64, 0.16],
+        [0.08, 0.26, -0.24, 0.30, 0.64, -0.64, 0.14], [-0.26, 0.04, 0.0, -0.68, -0.24, 0.06, 0.135],
+        [0.28, 0.08, 0.02, 0.68, -0.12, 0.14, 0.12], [-0.2, 0.14, -0.2, -0.74, -0.32, -0.5, 0.17],
+        [0.06, 0.12, -0.24, 0.2, -0.48, -0.58, 0.16], [-0.02, 0.38, 0.06, 0.06, 0.72, 0.42, 0.11],
+        [-0.3, 0.06, 0.12, -0.56, -0.3, 0.24, 0.095], [0.31, 0.08, 0.1, 0.58, -0.24, 0.22, 0.09],
       ];
-      for (const [a, b, r] of spikes) hseg(a, b, r, C.hair, 0.52, 0.04, 0.06);
-      // fringe strands falling over the brow
-      hseg([0.14, 0.2, 0.12], [0.36, 0.02, 0.19], 0.085, C.hair, 0.52, 0.04, 0.05);
-      hseg([0.17, 0.2, -0.06], [0.35, 0.0, -0.12], 0.075, C.hair2, 0.54, 0.04, 0.04);
-      hp(T().sphere, 0.14, -0.15, 0.0, 0.16, 0.13, 0.245, C.teal, 0.6, 0.05, 0.14);
-      hp(T().torus, 0.02, 0.02, 0.0, 0.24, 0.4, 0.25, C.teal2, 0.55, 0.08, 0.12, 0.2);
-      // eyes: luminous slits
-      for (const s of [-1, 1]) {
-        hp(T().box, 0.24, 0.06, 0.105 * s, 0.045, 0.032, 0.09, C.eye, 0.3, 0.2, 4.8, 0, 0, 0);
-        hp(T().box, 0.245, 0.095, 0.105 * s, 0.05, 0.025, 0.12, C.hair2, 0.55, 0.05, 0, 0, 0, s * 0.22);
-      }
-      // headband knot / tails
-      hp(T().box, 0.06, 0.2, 0.27, 0.16, 0.06, 0.03, C.teal, 0.6, 0.05, 0.15);
+      for (const [ax, ay, az, bx, by, bz, r] of rl) hseg([ax, ay, az], [ax + (bx - ax) * 0.9, ay + (by - ay) * 0.84, az + (bz - az) * 0.9], r * 0.93, C.hair, 0.54, 0.04, 0.04);
+      // highlight strands on top locks
+      for (const [ax, ay, az, bx, by, bz, r] of [
+        [-0.1, 0.38, -0.02, -0.6, 0.78, -0.2, 0.062], [0.06, 0.42, 0.0, 0.42, 0.84, 0.02, 0.058],
+        [-0.2, 0.24, -0.12, -0.82, 0.52, -0.34, 0.052], [0.22, 0.24, -0.1, 0.7, 0.6, -0.24, 0.045],
+      ]) hseg([ax, ay, az], [bx, by, bz], r, C.hairHi, 0.5, 0.03, 0.08);
+      // bangs framing the face (leave the eyes clear)
+      hseg([-0.26, 0.38, 0.16], [-0.48, 0.1, 0.36], 0.115, C.hair, 0.54, 0.04, 0.04);
+      hseg([0.26, 0.38, 0.16], [0.48, 0.12, 0.35], 0.115, C.hair, 0.54, 0.04, 0.04);
+      hseg([-0.06, 0.43, 0.22], [-0.2, 0.24, 0.42], 0.085, C.hairHi, 0.52, 0.04, 0.06);
+      hseg([0.14, 0.43, 0.22], [0.24, 0.26, 0.41], 0.08, C.hair, 0.54, 0.04, 0.04);
+      hseg([-0.3, 0.06, 0.18], [-0.44, -0.28, 0.28], 0.08, C.hair, 0.54, 0.04, 0.04);
+      hseg([0.32, 0.08, 0.16], [0.46, -0.24, 0.26], 0.075, C.hair, 0.54, 0.04, 0.04);
+      // teal hachimaki headband + knot + tails + gold clasp
+      hp(T().torus, -0.02, 0.29, 0.0, 0.36, 0.13, 0.315, C.teal, 0.5, 0.1, 0.12);
+      hp(T().sphere, -0.36, 0.28, 0.02, 0.1, 0.09, 0.1, C.teal2, 0.5, 0.1, 0.08);
+      hseg([-0.38, 0.27, 0.02], [-0.92, 0.08, 0.18], 0.07, C.teal, 0.55, 0.06, 0.1);
+      hseg([-0.38, 0.25, -0.02], [-0.86, -0.18, -0.22], 0.06, C.teal2, 0.55, 0.06, 0.08);
+      hp(T().sphere, -0.4, 0.33, 0.06, 0.06, 0.06, 0.06, C.trim, 0.26, 0.9, 0.3);
+      // scarf wrap around the neck
+      add(T().torus, M4.trs(neck[0] - 0.01, neck[1] + 0.02, 0.02, 0, 0, 0, 0.34, 0.62, 0.34), C.teal, 0.55, 0.05, 0.1);
     } else if (spec.unit === 'oni') {
-      // crimson oni mask / face
-      hp(T().sphere, 0.06, -0.02, 0, 0.24, 0.25, 0.24, C.skin, 0.48, 0.08, 0.05);
-      hp(T().box, 0.2, 0.08, 0, 0.11, 0.09, 0.34, C.armor2, 0.42, 0.32, 0.03);
-      hp(T().box, 0.235, 0.13, 0, 0.045, 0.04, 0.36, C.gold, 0.28, 0.9, 0.35);
-      // red painted cheek / brow marks
+      const skinC = C.skin;
+      hp(T().sphere, 0, 0, 0, 0.36, 0.38, 0.29, skinC, 0.58, 0.04, 0.03);
+      hp(T().sphere, 0.02, -0.19, 0.06, 0.28, 0.23, 0.25, skinC, 0.58, 0.04, 0.03);
+      // pointed ears + gold earrings
       for (const s of [-1, 1]) {
-        hp(T().box, 0.25, 0.0, 0.12 * s, 0.05, 0.15, 0.055, C.armor3, 0.4, 0.25, 0.15, 0, 0, s * 0.25);
+        hseg([s * 0.34, 0.02, -0.02], [s * 0.52, 0.2, -0.06], 0.1, skinC, 0.6, 0.04, 0.03);
+        hp(T().torus, s * 0.44, -0.12, 0.0, 0.075, 0.7, 0.075, C.gold, 0.26, 0.9, 0.35);
       }
-      // fangs
-      for (const s of [-1, 1]) {
-        hp(T().cone, 0.25, -0.2, 0.08 * s, 0.055, 0.17, C.horn, 0.35, 0.15, 0.08, 0, 0, Math.PI);
-        hp(T().cone, 0.23, -0.19, 0.15 * s, 0.04, 0.11, C.horn, 0.35, 0.15, 0.08, 0, 0, Math.PI);
-      }
-      hp(T().box, 0.27, -0.11, 0, 0.06, 0.045, 0.24, C.dark, 0.5, 0.1);
-      // glowing eyes
-      for (const s of [-1, 1]) {
-        hp(T().sphere, 0.24, 0.08, 0.11 * s, 0.055, 0.038, 0.075, C.eye, 0.25, 0.2, 6.5);
-        hp(T().box, 0.23, 0.15, 0.11 * s, 0.07, 0.055, 0.15, C.armor2, 0.45, 0.3);
-      }
-      // horns: sweeping ivory + gold bands (dark roots)
-      for (const s of [-1, 1]) {
-        const a = [0.0, 0.18, 0.17 * s], b = [0.08, 0.42, 0.24 * s], c = [0.24, 0.64, 0.32 * s], d = [0.44, 0.78, 0.32 * s];
-        hseg(a, b, 0.082, C.armor3, 0.4, 0.3, 0.06);
-        hseg(b, c, 0.068, C.horn, 0.36, 0.16, 0.12);
-        hseg(c, d, 0.036, C.horn, 0.36, 0.16, 0.12);
-        hp(T().torus, b[0], b[1], b[2], 0.09, 0.5, 0.09, C.gold, 0.26, 0.9, 0.4, 0, 0, 0.4);
-        hp(T().torus, c[0], c[1], c[2], 0.078, 0.5, 0.078, C.gold, 0.26, 0.9, 0.4, 0, 0, 0.7);
-        if (spec.elite) hseg([c[0] + 0.06, c[1] + 0.1, c[2] + 0.1 * s], [c[0] + 0.24, c[1] + 0.34, c[2] + 0.14 * s], 0.038, C.gold, 0.26, 0.9, 0.5);
-      }
-      // wild mane: layered flame-like locks
+      // wild crimson mane (long flame locks)
+      hp(T().sphere, -0.06, 0.14, -0.08, 0.45, 0.42, 0.36, C.mane, 0.66, 0.04, 0.1);
       const mane = [
-        [[-0.16, 0.28, 0.02], [-0.62, 0.62, 0.08], 0.19], [[-0.12, 0.22, 0.16], [-0.58, 0.36, 0.34], 0.17],
-        [[-0.12, 0.22, -0.16], [-0.58, 0.34, -0.36], 0.17], [[-0.22, 0.08, 0.04], [-0.74, 0.12, 0.12], 0.18],
-        [[-0.2, 0.0, 0.18], [-0.62, -0.16, 0.36], 0.15], [[-0.2, 0.0, -0.18], [-0.62, -0.18, -0.36], 0.15],
-        [[0.0, 0.34, 0.02], [-0.22, 0.8, 0.1], 0.16], [[0.12, 0.3, 0.14], [0.1, 0.74, 0.3], 0.12],
+        [-0.12, 0.32, 0.0, -0.8, 0.8, -0.12, 0.2], [0.04, 0.36, -0.04, 0.14, 1.0, -0.14, 0.19],
+        [-0.26, 0.16, -0.1, -1.1, 0.36, -0.32, 0.19], [0.24, 0.2, -0.1, 0.94, 0.46, -0.28, 0.18],
+        [-0.16, 0.24, -0.24, -0.64, 0.7, -0.7, 0.19], [0.14, 0.24, -0.24, 0.44, 0.66, -0.72, 0.18],
+        [-0.3, 0.02, 0.02, -0.78, -0.28, 0.02, 0.16], [0.32, 0.04, 0.0, 0.82, -0.14, 0.06, 0.15],
+        [-0.2, 0.08, -0.28, -0.62, -0.42, -0.62, 0.18], [0.1, 0.06, -0.3, 0.28, -0.56, -0.68, 0.17],
+        [-0.02, 0.36, 0.08, 0.14, 0.78, 0.44, 0.14], [-0.28, 0.24, 0.14, -0.62, 0.52, 0.38, 0.13],
+        [0.28, 0.24, 0.14, 0.64, 0.54, 0.34, 0.12],
       ];
-      for (let mi = 0; mi < mane.length; mi++) hseg(mane[mi][0], mane[mi][1], mane[mi][2], mi % 3 === 0 ? C.mane2 : C.mane, 0.7, 0.05, 0.14);
-      // forehead crest
-      hp(T().torus, 0.11, 0.26, 0, 0.16, 0.36, 0.16, C.gold, 0.25, 0.92, 0.45, 0.2);
-      hp(T().cone, 0.14, 0.38, 0, 0.065, 0.22, C.gold, 0.26, 0.92, 0.5, 0, 0, 0.3);
-    } else if (spec.unit === 'raven') {
-      // dark hair / feathers
-      hp(T().sphere, -0.06, 0.08, 0, 0.26, 0.24, 0.26, C.cloak2, 0.68, 0.03);
-      for (const [x, y, z, lx, ly, lz] of [[-0.12, 0.1, 0.16, -0.42, -0.14, 0.3], [-0.14, 0.12, -0.14, -0.46, -0.1, -0.28], [-0.16, 0.02, 0, -0.5, -0.22, 0.04]]) hseg([x, y, z], [lx, ly, lz], 0.12, C.cloak2, 0.8, 0.02, 0.04);
-      // wide kasa hat
-      hp(T().cone, -0.03, 0.44, 0, 0.68, 0.35, C.hat, 0.52, 0.06, 0.01);
-      hp(T().torus, -0.03, 0.29, 0, 0.6, 0.9, 0.6, C.hat2, 0.55, 0.08, 0.02);
-      hp(T().cyl, -0.03, 0.28, 0, 0.47, 0.09, C.green, 0.42, 0.2, 0.3);
-      // wide mask + long beak
-      hp(T().sphere, 0.18, -0.02, 0, 0.19, 0.2, 0.23, C.mask, 0.42, 0.12, 0.03);
-      hp(T().box, 0.26, 0.08, 0, 0.12, 0.06, 0.34, C.hat2, 0.5, 0.1);
-      hseg([0.26, -0.03, 0], [0.68, -0.14, 0], 0.1, C.beak, 0.42, 0.12, 0.02);
-      hseg([0.3, 0.0, 0], [0.58, 0.0, 0], 0.055, C.hat2, 0.5, 0.1);
-      for (const s of [-1, 1]) {
-        hp(T().sphere, 0.26, 0.07, 0.1 * s, 0.045, 0.033, 0.06, C.eye, 0.25, 0.2, 6.0);
-        hp(T().box, 0.25, 0.12, 0.1 * s, 0.06, 0.035, 0.12, C.hat2, 0.5, 0.1, 0, 0, 0, s * 0.3);
+      for (let mi = 0; mi < mane.length; mi++) {
+        const [ax, ay, az, bx, by, bz, r] = mane[mi];
+        hseg([ax, ay, az], [bx, by, bz], r, mi % 3 === 0 ? C.mane2 : C.mane, 0.66, 0.05, 0.12);
       }
-      // feather crest on the hat
-      for (const [s, x] of [[1, 0.02], [-1, -0.1]]) {
-        hseg([x, 0.62, 0.22 * s], [x - 0.36, 1.05, 0.4 * s], 0.075, s > 0 ? C.feather2 : C.green2, 0.58, 0.05, 0.18);
-        hseg([x, 0.6, 0.3 * s], [x - 0.48, 0.88, 0.52 * s], 0.055, C.green, 0.55, 0.05, 0.22);
+      for (const [ax, ay, az, bx, by, bz, r] of [[-0.16, 0.34, -0.02, -0.66, 0.72, -0.14, 0.075], [0.06, 0.4, -0.04, 0.22, 0.86, -0.1, 0.07]]) hseg([ax, ay, az], [bx, by, bz], r, C.mane2, 0.62, 0.05, 0.16);
+      // huge ivory horns (in front of the mane), sweeping up/out with dark roots + gold bands
+      for (const s of [-1, 1]) {
+        const A = [0.18 * s, 0.28, 0.14], B = [0.46 * s, 0.6, 0.22], Cc = [0.72 * s, 0.94, 0.25], D = [0.68 * s, 1.26, 0.38];
+        hseg(A, B, 0.18, C.armor3, 0.4, 0.2, 0.1);
+        hseg(B, Cc, 0.15, C.horn, 0.34, 0.1, 0.12);
+        hseg(Cc, D, 0.085, C.horn, 0.34, 0.1, 0.12);
+        hp(T().torus, B[0], B[1], B[2], 0.16, 0.8, 0.16, C.gold, 0.26, 0.9, 0.4, 0, 0, 0.6);
+        hp(T().torus, Cc[0], Cc[1], Cc[2], 0.115, 0.8, 0.115, C.gold, 0.26, 0.9, 0.4, 0, 0, 0.8);
+        hseg([Cc[0] + 0.02 * s, Cc[1] + 0.1, 0.25], [Cc[0] + 0.16 * s, Cc[1] + 0.38, 0.34], 0.07, C.gold2 || C.gold, 0.24, 0.9, 0.5);
+        if (spec.elite) hseg([D[0] + 0.06 * s, D[1] + 0.06, D[2] + 0.02], [D[0] + 0.28 * s, D[1] + 0.34, D[2] + 0.08], 0.06, C.gold, 0.24, 0.9, 0.5);
+      }
+      // forehead crest + centre gem
+      hp(T().torus, 0.02, 0.35, 0.22, 0.17, 0.65, 0.12, C.gold, 0.24, 0.92, 0.4, 0.15);
+      hp(T().cone, 0.02, 0.5, 0.24, 0.07, 0.24, C.gold, 0.24, 0.92, 0.45, 0, 0, 0.25);
+      hp(T().sphere, 0.02, 0.36, 0.29, 0.075, 0.09, 0.055, C.crimson || C.mane, 0.3, 0.4, 1.8);
+      // lower tusks jutting from the jaw
+      for (const s of [-1, 1]) {
+        hseg([0.15 * s, -0.34, 0.14], [0.22 * s, -0.08, 0.3], 0.055, C.horn, 0.35, 0.15, 0.1);
+        hseg([0.27 * s, -0.16, 0.16], [0.32 * s, 0.0, 0.32], 0.04, C.horn, 0.35, 0.15, 0.1);
+      }
+    } else if (spec.unit === 'raven') {
+      hp(T().sphere, -0.02, 0.02, -0.02, 0.38, 0.40, 0.32, C.cloak2, 0.82, 0.03);
+      hp(T().sphere, -0.04, -0.16, -0.06, 0.32, 0.24, 0.28, C.cloak, 0.82, 0.03);
+      // dark feather cowl behind the head
+      hp(T().sphere, -0.1, 0.16, -0.24, 0.46, 0.4, 0.26, C.cloak, 0.84, 0.02);
+      // beak: amber-gold crow tengu beak (emerges below the eyes so the mask stays readable)
+      hseg([0.02, -0.04, 0.36], [0.16, -0.12, 0.72], 0.13, C.beak, 0.4, 0.14, 0.12);
+      hseg([0.16, -0.12, 0.72], [0.34, -0.28, 0.94], 0.055, C.beak, 0.4, 0.14, 0.12);
+      hseg([0.02, -0.1, 0.36], [0.2, -0.22, 0.68], 0.085, C.hat2, 0.5, 0.1, 0.02);
+      hp(T().sphere, 0.07, 0.0, 0.5, 0.075, 0.05, 0.07, C.beak, 0.25, 0.85, 0.35);
+      // wide kasa hat tilted back (raised so the face is clear) + green band + gold crest
+      hp(T().cone, -0.06, 0.68, -0.2, 0.82, 0.4, C.hat, 0.55, 0.06, 0.02, -0.36);
+      hp(T().torus, -0.06, 0.58, -0.16, 0.72, 0.75, 0.72, C.hat2, 0.55, 0.08, 0.02, -0.36);
+      hp(T().torus, -0.06, 0.61, -0.17, 0.5, 0.9, 0.5, C.green, 0.42, 0.2, 0.3, -0.36);
+      hp(T().sphere, 0.34, 0.7, 0.16, 0.1, 0.12, 0.06, C.trim, 0.24, 0.9, 0.45);
+      hp(T().sphere, 0.29, 0.66, 0.22, 0.06, 0.07, 0.04, C.green, 0.3, 0.3, 1.2);
+      // crow feather crest sweeping behind
+      const fc = [
+        [0.02, 0.72, -0.3, -0.5, 1.18, -0.62, 0.1, C.feather2], [0.16, 0.7, -0.26, -0.24, 1.14, -0.56, 0.085, C.green],
+        [0.3, 0.62, -0.28, 0.7, 0.98, -0.62, 0.09, C.cloak], [0.4, 0.5, -0.16, 0.94, 0.68, -0.36, 0.08, C.feather],
+        [-0.14, 0.62, -0.34, -0.78, 0.94, -0.72, 0.09, C.cloak2], [0.06, 0.74, -0.16, 0.04, 1.24, -0.32, 0.07, C.green2],
+      ];
+      for (const [ax, ay, az, bx, by, bz, r, cc] of fc) hseg([ax, ay, az], [bx, by, bz], r, cc, 0.62, 0.06, 0.12);
+      // feather tufts at the cheeks
+      for (const s of [-1, 1]) {
+        hseg([s * 0.32, 0.02, 0.12], [s * 0.62, 0.18, 0.28], 0.1, C.feather, 0.8, 0.03, 0.04);
+        hseg([s * 0.34, -0.08, 0.1], [s * 0.66, -0.22, 0.24], 0.085, C.feather2, 0.78, 0.04, 0.1);
+        hseg([s * 0.3, 0.18, 0.04], [s * 0.6, 0.34, 0.12], 0.075, C.cloak, 0.84, 0.02, 0.02);
       }
     } else if (spec.unit === 'fox') {
-      // white hair
-      hp(T().sphere, -0.06, 0.08, 0, 0.27, 0.25, 0.27, C.fur, 0.7, 0.03, 0.04);
-      for (const [x, y, z, lx, ly, lz, r] of [[-0.12, 0.16, 0.14, -0.46, 0.04, 0.34, 0.12], [-0.14, 0.14, -0.14, -0.48, 0.0, -0.34, 0.12], [-0.18, 0.04, 0, -0.56, -0.28, 0.04, 0.13], [-0.08, 0.26, 0, -0.3, 0.5, 0.1, 0.11]]) hseg([x, y, z], [lx, ly, lz], r, C.fur, 0.72, 0.02, 0.05);
-      // fox mask
-      hp(T().sphere, 0.18, -0.03, 0, 0.2, 0.23, 0.23, C.mask, 0.38, 0.12, 0.07);
-      hseg([0.26, -0.02, 0], [0.55, -0.11, 0], 0.095, C.mask, 0.38, 0.1, 0.08);
-      hp(T().sphere, 0.5, -0.1, 0, 0.06, 0.055, 0.065, C.dark, 0.4, 0.1);
-      // red / cyan markings
+      hp(T().sphere, 0, 0, 0, 0.35, 0.38, 0.29, C.mask, 0.5, 0.1, 0.04);
+      hp(T().sphere, 0.02, -0.17, 0.06, 0.26, 0.21, 0.23, C.mask, 0.5, 0.1, 0.04);
+      // big fox ears (white with coloured inner + dark tips)
       for (const s of [-1, 1]) {
-        hp(T().box, 0.33, 0.11, 0.1 * s, 0.1, 0.045, 0.06, C.cyan, 0.35, 0.2, 1.4, 0, 0, s * 0.4);
-        hp(T().sphere, 0.28, 0.05, 0.11 * s, 0.05, 0.038, 0.055, C.eye, 0.25, 0.2, 6.5);
-        hp(T().box, 0.22, 0.16, 0.15 * s, 0.12, 0.04, 0.07, C.orange, 0.4, 0.2, 0.6, 0, 0, s * 0.55);
+        hseg([s * 0.22, 0.3, 0.0], [s * 0.4, 0.98, 0.02], 0.2, C.fur, 0.6, 0.04, 0.05);
+        hseg([s * 0.24, 0.36, 0.1], [s * 0.38, 0.88, 0.08], 0.115, C.orange, 0.55, 0.08, 0.12);
+        hseg([s * 0.4, 0.84, 0.02], [s * 0.44, 1.08, 0.03], 0.07, C.dark, 0.55, 0.08, 0.08);
       }
-      hp(T().box, 0.35, 0.02, 0, 0.1, 0.035, 0.05, C.orange, 0.4, 0.2, 0.5);
-      // ears: tall fox ears with dark tips
-      for (const s of [-1, 1]) {
-        const b = [-0.08, 0.34, 0.17 * s];
-        hseg(b, [b[0] + 0.02, 0.82, 0.27 * s], 0.13, C.fur, 0.7, 0.02, 0.06);
-        hseg([b[0] + 0.01, 0.66, 0.24 * s], [b[0] + 0.02, 0.88, 0.29 * s], 0.085, C.orange, 0.45, 0.2, 0.4);
-        hseg(b, [b[0] + 0.16, 0.62, 0.24 * s], 0.06, C.cyan, 0.5, 0.15, 0.35);
+      // white hair mass + wild locks behind
+      hp(T().sphere, -0.06, 0.14, -0.1, 0.42, 0.4, 0.33, C.fur, 0.68, 0.03, 0.05);
+      hp(T().sphere, 0.0, 0.3, -0.1, 0.36, 0.26, 0.3, C.fur, 0.68, 0.03, 0.05);
+      const fl = [
+        [-0.1, 0.36, -0.06, -0.62, 0.8, -0.28, 0.16], [0.08, 0.38, -0.06, 0.55, 0.82, -0.24, 0.15],
+        [-0.24, 0.2, -0.14, -0.86, 0.32, -0.42, 0.15], [0.24, 0.22, -0.14, 0.84, 0.36, -0.38, 0.14],
+        [-0.16, 0.18, -0.24, -0.5, 0.36, -0.66, 0.15], [0.1, 0.14, -0.26, 0.34, 0.14, -0.72, 0.15],
+        [-0.3, 0.04, 0.04, -0.68, -0.32, 0.12, 0.115], [0.32, 0.08, 0.02, 0.68, -0.24, 0.1, 0.11],
+        [-0.06, 0.36, 0.1, -0.2, 0.66, 0.38, 0.1], [0.16, 0.36, 0.1, 0.3, 0.62, 0.36, 0.095],
+      ];
+      for (let i = 0; i < fl.length; i++) { const [ax, ay, az, bx, by, bz, r] = fl[i]; hseg([ax, ay, az], [bx, by, bz], r, i % 4 === 3 ? C.fur2 : C.fur, 0.66, 0.04, 0.05); }
+      for (const [ax, ay, az, bx, by, bz, r] of [[-0.08, 0.4, -0.04, -0.5, 0.74, -0.24, 0.06], [0.1, 0.4, -0.02, 0.42, 0.76, -0.2, 0.055]]) hseg([ax, ay, az], [bx, by, bz], r, C.hairHi || C.fur, 0.62, 0.04, 0.12);
+      // forehead gold ornament + red cords
+      hp(T().sphere, 0.0, 0.44, 0.22, 0.1, 0.1, 0.06, C.trim, 0.26, 0.88, 0.45);
+      hp(T().sphere, 0.0, 0.44, 0.27, 0.055, 0.065, 0.035, C.cyan, 0.3, 0.4, 1.6);
+      hseg([-0.12, 0.4, 0.18], [-0.32, 0.24, 0.24], 0.035, C.orange, 0.55, 0.06, 0.1);
+      hseg([0.12, 0.4, 0.18], [0.32, 0.24, 0.24], 0.035, C.orange, 0.55, 0.06, 0.1);
+      if (spec.elite) {
+        // 夜叉: dark horns + jagged aura collar
+        for (const s of [-1, 1]) {
+          const b = [0.18 * s, 0.42, 0.04];
+          hseg(b, [b[0] + 0.16 * s, b[1] + 0.46, b[2] + 0.08], 0.11, C.dark, 0.35, 0.3, 0.18);
+          hseg([b[0] + 0.1 * s, b[1] + 0.32, b[2] + 0.06], [b[0] + 0.3 * s, b[1] + 0.68, b[2] + 0.14], 0.06, C.orange, 0.3, 0.5, 0.9);
+        }
+        for (let k = 0; k < 5; k++) { const a = (k - 2) * 0.34; hseg([0.02, 0.5, 0.24], [0.1 + Math.sin(a) * 0.35, 0.78 + Math.cos(a) * 0.16, 0.3], 0.055, C.orange, 0.3, 0.5, 0.9); }
       }
     } else {
-      // emperor: crown, golden mask, long hair
-      hp(T().sphere, -0.08, 0.08, 0, 0.27, 0.25, 0.27, C.hair, 0.42, 0.12, 0.06);
-      for (const [x, y, z, lx, ly, lz, r] of [[-0.16, 0.1, 0.16, -0.62, -0.1, 0.34, 0.15], [-0.16, 0.08, -0.16, -0.64, -0.14, -0.34, 0.15], [-0.22, 0.0, 0, -0.74, -0.42, 0, 0.16], [-0.12, 0.28, 0, -0.34, 0.58, 0.08, 0.12]]) hseg([x, y, z], [lx, ly, lz], r, C.hair, 0.46, 0.1, 0.05);
-      // golden mask covering brow & cheeks
-      hp(T().sphere, 0.14, 0.0, 0, 0.21, 0.24, 0.23, C.mask, 0.3, 0.86, 0.35);
-      hp(T().box, 0.24, 0.12, 0, 0.09, 0.075, 0.36, C.gold, 0.24, 0.92, 0.55);
-      hp(T().box, 0.27, -0.08, 0, 0.06, 0.14, 0.2, C.gold, 0.24, 0.92, 0.45);
-      for (const s of [-1, 1]) {
-        hp(T().box, 0.3, 0.07, 0.105 * s, 0.055, 0.032, 0.09, C.eye, 0.2, 0.3, 8.0);
-        hp(T().box, 0.29, 0.13, 0.11 * s, 0.08, 0.045, 0.14, C.gold, 0.22, 0.94, 0.55, 0, 0, s * 0.3);
-        hp(T().torus, 0.37, -0.02, 0.18 * s, 0.07, 0.5, 0.07, C.gold, 0.22, 0.94, 0.6, 0, 0, s * 0.2);
+      // emperor: long white hair, golden half-mask, crescent-moon crown, floating orbs
+      hp(T().sphere, 0, 0, 0, 0.35, 0.38, 0.29, C.skin, 0.66, 0.02);
+      hp(T().sphere, 0.02, -0.2, 0.06, 0.27, 0.22, 0.24, C.skin, 0.66, 0.02);
+      for (const s of [-1, 1]) hp(T().sphere, s * 0.35, -0.03, -0.01, 0.075, 0.13, 0.09, C.skin, 0.66, 0.02);
+      hp(T().sphere, -0.08, 0.16, -0.08, 0.45, 0.42, 0.36, C.hair, 0.54, 0.04, 0.04);
+      const el = [
+        [-0.12, 0.34, -0.08, -0.84, 0.76, -0.3, 0.17], [0.02, 0.4, -0.06, -0.1, 0.98, -0.2, 0.18],
+        [0.16, 0.34, -0.04, 0.66, 0.84, -0.12, 0.16], [-0.26, 0.18, -0.16, -1.02, 0.26, -0.42, 0.16],
+        [0.24, 0.2, -0.14, 0.9, 0.36, -0.34, 0.15], [-0.16, 0.24, -0.24, -0.56, 0.56, -0.68, 0.17],
+        [0.12, 0.22, -0.26, 0.4, 0.44, -0.7, 0.16], [-0.3, 0.02, 0.02, -0.72, -0.36, 0.08, 0.14],
+        [0.32, 0.04, 0.0, 0.72, -0.28, 0.08, 0.135], [-0.2, 0.08, -0.26, -0.68, -0.5, -0.56, 0.17],
+        [0.08, 0.06, -0.28, 0.24, -0.56, -0.64, 0.16], [-0.02, 0.4, 0.06, 0.08, 0.74, 0.4, 0.11],
+      ];
+      for (let i = 0; i < el.length; i++) { const [ax, ay, az, bx, by, bz, r] = el[i]; hseg([ax, ay, az], [bx, by, bz], r, C.hair, 0.54, 0.04, 0.05); }
+      for (const [ax, ay, az, bx, by, bz, r] of [[-0.1, 0.4, -0.04, -0.62, 0.74, -0.24, 0.06], [0.08, 0.42, -0.02, 0.44, 0.82, -0.08, 0.058], [-0.22, 0.22, -0.14, -0.86, 0.36, -0.36, 0.05]]) hseg([ax, ay, az], [bx, by, bz], r, C.hairHi, 0.5, 0.03, 0.1);
+      // bangs
+      hseg([-0.26, 0.38, 0.16], [-0.48, 0.1, 0.36], 0.11, C.hair, 0.54, 0.04, 0.05);
+      hseg([0.26, 0.38, 0.16], [0.48, 0.12, 0.35], 0.11, C.hair, 0.54, 0.04, 0.05);
+      hseg([-0.3, 0.06, 0.18], [-0.44, -0.3, 0.28], 0.08, C.hair, 0.54, 0.04, 0.05);
+      hseg([0.32, 0.08, 0.16], [0.46, -0.26, 0.26], 0.075, C.hair, 0.54, 0.04, 0.05);
+      // crescent-moon crown: gold ring partly veiled by a dark topknot
+      hp(T().torus, 0, 0.62, -0.08, 0.72, 0.36, 0.72, C.gold, 0.22, 0.92, 0.55, Math.PI / 2);
+      hp(T().sphere, 0, 1.02, 0.08, 0.56, 0.34, 0.3, C.hair2, 0.56, 0.04, 0.05);
+      hp(T().sphere, 0, 0.94, 0.18, 0.34, 0.2, 0.22, C.hair, 0.56, 0.04, 0.05);
+      // crown rays + sun jewel
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 6 - 0.5) * 2.2;
+        const bx = Math.sin(a) * 0.62, by = 0.6 + Math.cos(a) * 0.5;
+        hp(T().cone, bx * 1.02, by + 0.18, -0.04, 0.075, 0.42 + (k % 2) * 0.16, C.gold2 || C.gold, 0.2, 0.94, 0.6, 0, 0, Math.sin(a) * 0.6);
+        hp(T().sphere, bx * 1.12, by + 0.42, -0.02, 0.07, 0.08, 0.07, C.gold2 || C.gold, 0.18, 0.95, 0.9);
       }
-      // moustache and beard
-      hseg([0.28, -0.13, 0.08], [0.48, -0.28, 0.14], 0.045, C.hair, 0.5, 0.08, 0.04);
-      hseg([0.28, -0.13, -0.08], [0.48, -0.28, -0.14], 0.045, C.hair, 0.5, 0.08, 0.04);
-      hp(T().cone, 0.18, -0.36, 0, 0.12, 0.34, C.hair, 0.55, 0.06, 0.04, 0, 0, Math.PI);
-      // crown band + tall rays
-      hp(T().torus, 0.0, 0.26, 0, 0.28, 0.5, 0.28, C.gold, 0.22, 0.94, 0.7, 0.1);
-      hp(T().cyl, 0.0, 0.3, 0, 0.3, 0.12, C.gold, 0.22, 0.94, 0.65);
-      const rays = spec.elite ? 9 : 7;
-      for (let k = 0; k < rays; k++) {
-        const a = (k / (rays - 1) - 0.5) * 2.3;
-        const bx = 0.04 + Math.sin(a) * 0.28, bz = Math.cos(a) * 0.28;
-        const len = 0.42 + (k % 2) * 0.22 + (spec.elite ? 0.16 : 0);
-        hseg([bx, 0.36, bz], [bx + Math.sin(a) * 0.14, 0.36 + len, bz * 1.2], 0.055, C.gold, 0.2, 0.94, 0.85);
-        hp(T().sphere, bx + Math.sin(a) * 0.14, 0.36 + len, bz * 1.2, 0.055, 0.065, 0.055, C.gold2 || C.gold, 0.18, 0.96, 1.1);
+      hp(T().torus, 0, 0.56, 0.06, 0.32, 0.5, 0.28, C.gold2 || C.gold, 0.2, 0.94, 0.65);
+      hp(T().sphere, 0.02, 0.42, 0.26, 0.12, 0.14, 0.07, C.gold2 || C.gold, 0.2, 0.92, 0.75);
+      hp(T().sphere, 0.02, 0.42, 0.32, 0.065, 0.075, 0.035, C.crimson, 0.3, 0.35, 1.9);
+      // floating orbs orbiting the crown
+      const orbN = spec.elite ? 7 : 5;
+      for (let k = 0; k < orbN; k++) {
+        const a = (k / orbN) * TAU + time * 0.6;
+        const rr = 0.95 + (k % 2) * 0.22;
+        hp(T().sphere, Math.cos(a) * rr, 0.62 + Math.sin(a * 2.0 + k) * 0.34, -0.2 + Math.sin(a) * rr * 0.35, 0.085, 0.1, 0.085, k % 2 ? C.gold2 || C.gold : C.gold, 0.2, 0.35, 2.2 + (spec.elite ? 0.6 : 0));
       }
-      // halo disc behind the crown
-      for (let k = 0; k < (spec.elite ? 2 : 1); k++) {
-        hp(T().torus, -0.16 - k * 0.08, 0.28, 0, 0.62 + k * 0.24, 0.42, 0.62 + k * 0.24, k ? C.gold2 || C.gold : C.gold, 0.2, 0.95, 0.95, Math.PI / 2);
-      }
-      // floating flame orbs for the true emperor
-      if (spec.elite) {
-        for (let k = 0; k < 4; k++) {
-          const a = k * 1.6 + time * 0.5;
-          hp(T().sphere, Math.cos(a) * 0.52, 0.34 + Math.sin(a * 2) * 0.2, -0.26 + Math.sin(a) * 0.3, 0.09, 0.13, 0.09, C.gold2 || C.gold, 0.2, 0.3, 2.6);
-        }
-      }
+      // beard/moustache hint + stern jaw
+      hseg([0.27, -0.16, 0.1], [0.42, -0.34, 0.16], 0.04, C.hair, 0.5, 0.08, 0.04);
+      hseg([0.27, -0.16, -0.1], [0.42, -0.34, -0.16], 0.04, C.hair, 0.5, 0.08, 0.04);
     }
 
     // fox tails (after torso, before sword)
@@ -3904,8 +5597,447 @@ void main(){
       head: M4.point(root, [headC[0], headC[1], headC[2]]),
       hip: M4.point(root, [hip[0], hip[1], hip[2]]),
       hand: M4.point(root, [handS.end[0], handS.end[1], handS.end[2]]),
-      root, pose: p, sk, face, scale: sc, glow, edgeCol, trailCol,
+      root, pose: p, sk, face, scale: sc, glow, edgeCol, trailCol, faceQuad,
     };
+  }
+
+  // ============================================================================
+  // Procedural anime face atlas (painted with Canvas 2D) + face-quad helper.
+  // One 256x256 cell per unit x expression (idle / attack / hurt); mapped onto a
+  // depth-tested overlay quad attached to each fighter's head.
+  // ============================================================================
+  const FACE_UNITS = ['ronin', 'oni', 'oniElite', 'raven', 'ravenElite', 'fox', 'foxElite', 'emperor', 'emperorElite'];
+  const FACE_EXPR = ['idle', 'attack', 'hurt'];
+  const FACE_DEFS = {
+    ronin: { kind: 'human', iris: '#9af8ff', iris2: '#1e9ad8', lash: '#101020', brow: '#dbe6ff', mark: '#22f0dc', accent: '#22f0dc', style: 'hero' },
+    oni: { kind: 'oni', iris: '#ffe45c', iris2: '#ff5a1a', lash: '#180a0e', brow: '#2a0a0c', mark: '#ffcf5a', accent: '#ff7a3c', style: 'fierce' },
+    oniElite: { kind: 'oni', iris: '#fff4b0', iris2: '#ff4a10', lash: '#140608', brow: '#2a0a0c', mark: '#ffd166', accent: '#ffb347', style: 'fierce', elite: true },
+    raven: { kind: 'raven', mask: '#f2ead8', mask2: '#c8c0ae', edge: '#17122c', iris: '#42ffb4', iris2: '#0a8a6a', brow: '#2a2440', mark: '#8a5cff', accent: '#38ffb0' },
+    ravenElite: { kind: 'raven', mask: '#e6dcf6', mask2: '#b8a8d8', edge: '#1a1234', iris: '#d0b0ff', iris2: '#6a2ac8', brow: '#2a1c48', mark: '#ffcf6a', accent: '#c3a0ff', elite: true },
+    fox: { kind: 'fox', mask: '#fbfdff', mask2: '#d2e4f8', edge: '#1b2448', iris: '#5ae8ff', iris2: '#1a6ad0', brow: '#2a3458', mark: '#ff5a3a', accent: '#62e4ff' },
+    foxElite: { kind: 'fox', mask: '#fff0e0', mask2: '#f0c8b8', edge: '#2a1430', iris: '#ffb44a', iris2: '#c84a1a', brow: '#3a1830', mark: '#ff3a5a', accent: '#ffb15c', elite: true },
+    emperor: { kind: 'emperor', mask: '#f4d488', mask2: '#c8944a', edge: '#281022', iris: '#fff4b0', iris2: '#ff9020', brow: '#2a1420', mark: '#a11b2e', accent: '#ffe08a' },
+    emperorElite: { kind: 'emperor', mask: '#ffe4a0', mask2: '#e0a850', edge: '#1e0c1e', iris: '#ffffff', iris2: '#ff6a10', brow: '#2a1020', mark: '#d01e3a', accent: '#fff0b0', elite: true },
+  };
+
+  function faceInk(ctx, w, col) {
+    ctx.strokeStyle = col || '#140c18';
+    ctx.lineWidth = w;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+  }
+  function facePoly(ctx, pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  }
+  function faceStar(ctx, x, y, r, n, rot) {
+    ctx.beginPath();
+    for (let i = 0; i < n * 2; i++) {
+      const a = rot + (i / (n * 2)) * TAU;
+      const rr = i % 2 ? r * 0.43 : r;
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  // Anime eye, drawn in local coordinates (side = +1 for the eye on the right side
+  // of the face from the viewer's perspective).
+  function faceEye(ctx, x, y, w, h, def, expr, side, opts) {
+    opts = opts || {};
+    const mask = !!opts.mask;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(side, 1);
+    if (opts.slant) ctx.rotate(-opts.slant);
+    const lid = expr === 1 ? 0.76 : expr === 2 ? 0.5 : 1.0;
+    const hh = h * 0.5 * lid;
+    if (expr === 2 && !mask) {
+      // squeezed-shut hurt eye (><)
+      faceInk(ctx, 11, '#160c14');
+      ctx.beginPath(); ctx.moveTo(-w * 0.42, -h * 0.2); ctx.lineTo(-w * 0.05, 0); ctx.lineTo(-w * 0.42, h * 0.22); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-w * 0.1, -h * 0.24); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (mask) {
+      // dark socket + luminous stylised eye
+      ctx.fillStyle = def.edge;
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.58, h * 0.62, 0, 0, TAU); ctx.fill();
+      faceInk(ctx, 7, '#0a0812'); ctx.stroke();
+      // glowing sclera / iris
+      const gr = ctx.createRadialGradient(-w * 0.1, -h * 0.1, 2, 0, 0, Math.max(w, h) * 0.5);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.34, def.iris);
+      gr.addColorStop(0.72, def.iris2);
+      gr.addColorStop(1, '#120a18');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      if (def.kind === 'fox' || def.kind === 'raven') ctx.ellipse(0, 0, w * 0.42, h * (expr === 1 ? 0.34 : 0.42), 0.1, 0, TAU);
+      else ctx.ellipse(0, 0, w * 0.4, h * 0.4, 0, 0, TAU);
+      ctx.fill();
+      faceInk(ctx, 6, '#0a0812'); ctx.stroke();
+      // slit iris / highlight
+      ctx.fillStyle = '#0a0812';
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.1, h * 0.3, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath(); ctx.arc(-w * 0.14, -h * 0.16, w * 0.1, 0, TAU); ctx.fill();
+      if (expr === 1) {
+        ctx.fillStyle = def.iris;
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath(); ctx.ellipse(0, 0, w * 0.64, h * 0.56, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+      return;
+    }
+    // sclera
+    const inner = -w * 0.5, outer = w * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(inner, 3);
+    ctx.bezierCurveTo(inner + w * 0.14, -hh * 1.12, outer - w * 0.14, -hh * 1.14, outer, -h * 0.08);
+    ctx.bezierCurveTo(outer - w * 0.12, hh * 0.9, inner + w * 0.24, hh * 1.05, inner, 3);
+    ctx.closePath();
+    ctx.fillStyle = '#fffaf0';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    // iris
+    const r = Math.min(w, h) * (opts.big ? 0.4 : 0.34);
+    const ix = w * 0.04, iy = 1;
+    const ig = ctx.createLinearGradient(0, iy - r, 0, iy + r);
+    ig.addColorStop(0, '#1a1024');
+    ig.addColorStop(0.35, def.iris2);
+    ig.addColorStop(0.72, def.iris);
+    ig.addColorStop(1, '#fff7cc');
+    ctx.fillStyle = ig;
+    ctx.beginPath(); ctx.ellipse(ix, iy, r, r * 1.06, 0, 0, TAU); ctx.fill();
+    faceInk(ctx, 5, '#1a0e18'); ctx.stroke();
+    // pupil
+    ctx.fillStyle = '#120a16';
+    ctx.beginPath(); ctx.ellipse(ix, iy + 1, r * 0.42, r * 0.5, 0, 0, TAU); ctx.fill();
+    // highlights
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ix - r * 0.42, iy - r * 0.42, r * 0.34, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(ix + r * 0.36, iy + r * 0.36, r * 0.16, 0, TAU); ctx.fill();
+    // coloured lower reflection
+    ctx.fillStyle = def.iris;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath(); ctx.ellipse(ix + r * 0.1, iy + r * 0.62, r * 0.48, r * 0.26, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    // upper lash (thick ink, winged outer corner)
+    ctx.fillStyle = '#140c16';
+    ctx.beginPath();
+    ctx.moveTo(inner - w * 0.06, 3);
+    ctx.bezierCurveTo(inner + w * 0.1, -hh * 1.3, outer - w * 0.08, -hh * 1.36, outer + w * 0.16, -h * 0.16);
+    ctx.bezierCurveTo(outer + w * 0.02, -hh * 0.56, outer - w * 0.2, -hh * 0.78, outer - w * 0.24, -hh * 0.82);
+    ctx.bezierCurveTo(inner + w * 0.2, -hh * 0.94, inner + w * 0.04, -hh * 0.42, inner - w * 0.06, 3);
+    ctx.closePath();
+    ctx.fill();
+    // lower lash small tick
+    faceInk(ctx, 5, '#211018');
+    ctx.beginPath(); ctx.moveTo(outer - w * 0.36, hh * 0.62); ctx.quadraticCurveTo(outer - w * 0.2, hh * 0.86, outer - w * 0.04, hh * 0.74); ctx.stroke();
+    // eyelid crease
+    faceInk(ctx, 4, 'rgba(60,24,36,0.55)');
+    ctx.beginPath(); ctx.moveTo(inner + w * 0.1, -hh * 1.2); ctx.quadraticCurveTo(-w * 0.02, -hh * 1.52, outer - w * 0.12, -hh * 1.28); ctx.stroke();
+    ctx.restore();
+  }
+
+  function faceBrow(ctx, side, def, expr, mask) {
+    const oni = def.kind === 'oni';
+    ctx.save();
+    ctx.translate(side * (oni ? 62 : 60), oni ? -54 : -60);
+    ctx.scale(side, 1);
+    ctx.fillStyle = mask ? def.edge : def.brow;
+    // angry = inner end low, outer end high (negative canvas rotation)
+    let ang = expr === 1 ? -0.44 : expr === 2 ? 0.34 : -0.14;
+    if (mask) ang *= 0.85;
+    if (oni) ang -= 0.12;
+    let y0 = expr === 2 ? -8 : 0;
+    ctx.rotate(ang);
+    ctx.beginPath();
+    if (mask) {
+      ctx.moveTo(-44, -4 + y0); ctx.quadraticCurveTo(-10, -16 + y0, 34, -8 + y0);
+      ctx.quadraticCurveTo(46, -10 + y0, 48, -2 + y0); ctx.quadraticCurveTo(10, 2 + y0, -44, 9 + y0);
+    } else {
+      ctx.moveTo(-40, 4 + y0); ctx.quadraticCurveTo(-8, -12 + y0, 36, -4 + y0);
+      ctx.quadraticCurveTo(46, -2 + y0, 42, 6 + y0); ctx.quadraticCurveTo(4, 3 + y0, -38, 15 + y0);
+    }
+    ctx.closePath();
+    ctx.fill();
+    faceInk(ctx, 4, mask ? '#0a0812' : 'rgba(20,10,20,0.85)');
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function faceMouth(ctx, def, expr) {
+    const kind = def.kind;
+    if (kind === 'fox') {
+      // painted mask nose + mouth
+      ctx.fillStyle = '#1c2030';
+      ctx.beginPath(); ctx.moveTo(-13, 36); ctx.quadraticCurveTo(0, 28, 13, 36); ctx.quadraticCurveTo(0, 52, -13, 36); ctx.fill();
+      faceInk(ctx, 5, '#0e1220'); ctx.stroke();
+      faceInk(ctx, 6, '#261a2a');
+      if (expr === 1) {
+        ctx.fillStyle = '#3a1020'; ctx.beginPath(); ctx.ellipse(0, 70, 24, 16, 0, 0, TAU); ctx.fill(); faceInk(ctx, 5, '#1a0c14'); ctx.stroke();
+        ctx.fillStyle = '#fff8ee'; facePoly(ctx, [[-16, 58], [-8, 58], [-11, 68]]); ctx.fill();
+        facePoly(ctx, [[8, 58], [16, 58], [11, 68]]); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.moveTo(-24, 62); ctx.quadraticCurveTo(0, 78, 24, 62); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 52); ctx.lineTo(0, 66); ctx.stroke();
+      }
+      return;
+    }
+    if (kind === 'raven') {
+      // lower mask edge + small beak base shadow
+      faceInk(ctx, 6, def.edge);
+      ctx.beginPath(); ctx.moveTo(-40, 42); ctx.quadraticCurveTo(0, 58, 40, 42); ctx.stroke();
+      return;
+    }
+    if (kind === 'emperor') {
+      faceInk(ctx, 7, '#2a1020');
+      if (expr === 1) {
+        ctx.fillStyle = '#3a0e18'; ctx.beginPath(); ctx.ellipse(0, 62, 22, 15, 0, 0, TAU); ctx.fill(); faceInk(ctx, 5, '#160810'); ctx.stroke();
+        ctx.fillStyle = '#fff0d8'; ctx.fillRect(-14, 50, 28, 7);
+      } else if (expr === 2) {
+        faceInk(ctx, 8, '#2a1020'); ctx.beginPath(); ctx.moveTo(-20, 60); ctx.quadraticCurveTo(0, 52, 20, 60); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(-18, 60); ctx.quadraticCurveTo(0, 68, 18, 58); ctx.stroke();
+        faceInk(ctx, 4, 'rgba(255,225,170,0.55)'); ctx.beginPath(); ctx.moveTo(-10, 68); ctx.quadraticCurveTo(0, 72, 10, 67); ctx.stroke();
+      }
+      return;
+    }
+    if (kind === 'oni') {
+      // fanged mouth
+      if (expr === 1) {
+        ctx.fillStyle = '#3a0a12'; ctx.beginPath(); ctx.moveTo(-36, 52); ctx.quadraticCurveTo(0, 44, 36, 52); ctx.quadraticCurveTo(30, 92, 0, 96); ctx.quadraticCurveTo(-30, 92, -36, 52); ctx.closePath(); ctx.fill();
+        faceInk(ctx, 7, '#180608'); ctx.stroke();
+        ctx.fillStyle = '#c8281e'; ctx.beginPath(); ctx.ellipse(0, 86, 18, 10, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#fff6e0';
+        facePoly(ctx, [[-26, 54], [-12, 56], [-19, 78]]); ctx.fill();
+        facePoly(ctx, [[26, 54], [12, 56], [19, 78]]); ctx.fill();
+        facePoly(ctx, [[-8, 54], [0, 55], [-3, 68]]); ctx.fill();
+        facePoly(ctx, [[8, 54], [0, 55], [3, 68]]); ctx.fill();
+      } else if (expr === 2) {
+        ctx.fillStyle = '#2a0810'; ctx.beginPath(); ctx.moveTo(-26, 62); ctx.quadraticCurveTo(0, 52, 26, 62); ctx.quadraticCurveTo(20, 82, 0, 84); ctx.quadraticCurveTo(-20, 82, -26, 62); ctx.closePath(); ctx.fill();
+        faceInk(ctx, 6, '#150608'); ctx.stroke();
+        ctx.fillStyle = '#fff6e0'; facePoly(ctx, [[-14, 58], [-5, 58], [-9, 72]]); ctx.fill(); facePoly(ctx, [[14, 58], [5, 58], [9, 72]]); ctx.fill();
+      } else {
+        ctx.fillStyle = '#2a0810'; ctx.beginPath(); ctx.moveTo(-32, 60); ctx.quadraticCurveTo(0, 52, 32, 60); ctx.quadraticCurveTo(24, 80, 0, 83); ctx.quadraticCurveTo(-24, 80, -32, 60); ctx.closePath(); ctx.fill();
+        faceInk(ctx, 7, '#150608'); ctx.stroke();
+        ctx.fillStyle = '#fff6e0';
+        facePoly(ctx, [[-24, 58], [-12, 58], [-18, 80]]); ctx.fill();
+        facePoly(ctx, [[24, 58], [12, 58], [18, 80]]); ctx.fill();
+        facePoly(ctx, [[-24, 60], [24, 60], [0, 68]]); ctx.fillStyle = '#fff6e0'; ctx.fill();
+      }
+      return;
+    }
+    // human (ronin)
+    faceInk(ctx, 7, '#3a1418');
+    if (expr === 1) {
+      ctx.fillStyle = '#3a0c16'; ctx.beginPath(); ctx.moveTo(-26, 58); ctx.quadraticCurveTo(0, 48, 26, 58); ctx.quadraticCurveTo(20, 88, 0, 90); ctx.quadraticCurveTo(-20, 88, -26, 58); ctx.closePath(); ctx.fill();
+      faceInk(ctx, 6, '#1c0810'); ctx.stroke();
+      ctx.fillStyle = '#fff8ea'; ctx.fillRect(-20, 54, 40, 9);
+      ctx.fillStyle = '#c8383a'; ctx.beginPath(); ctx.ellipse(0, 82, 13, 7, 0, 0, TAU); ctx.fill();
+    } else if (expr === 2) {
+      ctx.fillStyle = '#2e0c14'; ctx.beginPath(); ctx.ellipse(0, 68, 22, 12, 0, 0, TAU); ctx.fill(); faceInk(ctx, 6, '#1c0810'); ctx.stroke();
+      ctx.fillStyle = '#fff8ea'; ctx.fillRect(-17, 61, 34, 8);
+      faceInk(ctx, 3, '#8a5a52'); ctx.beginPath(); ctx.moveTo(-17, 69); ctx.lineTo(17, 69); ctx.stroke();
+    } else {
+      // confident smirk
+      ctx.fillStyle = '#3a1418';
+      ctx.beginPath(); ctx.moveTo(-22, 66); ctx.quadraticCurveTo(6, 78, 30, 58); ctx.quadraticCurveTo(8, 88, -22, 74); ctx.closePath(); ctx.fill();
+      faceInk(ctx, 5, '#2a0e14'); ctx.stroke();
+      ctx.fillStyle = '#fff8ea'; ctx.fillRect(-14, 68, 24, 5);
+    }
+  }
+
+  function drawFaceCell(ctx, def, expr) {
+    const kind = def.kind;
+    // subtle face shading is left to the 3D head; only features are painted here.
+    if (kind === 'fox') {
+      // full fox mask plate
+      const g = ctx.createLinearGradient(0, -110, 0, 110);
+      g.addColorStop(0, def.mask); g.addColorStop(0.62, def.mask); g.addColorStop(1, def.mask2);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -112);
+      ctx.bezierCurveTo(78, -108, 100, -44, 96, 8);
+      ctx.bezierCurveTo(92, 62, 52, 96, 0, 108);
+      ctx.bezierCurveTo(-52, 96, -92, 62, -96, 8);
+      ctx.bezierCurveTo(-100, -44, -78, -108, 0, -112);
+      ctx.closePath();
+      ctx.fill();
+      faceInk(ctx, 9, def.edge); ctx.stroke();
+      // red markings above eyes / cheeks
+      ctx.fillStyle = def.mark;
+      facePoly(ctx, [[-74, -58], [-26, -68], [-34, -44], [-82, -36]]); ctx.fill();
+      facePoly(ctx, [[74, -58], [26, -68], [34, -44], [82, -36]]); ctx.fill();
+      ctx.globalAlpha = 0.9;
+      facePoly(ctx, [[-92, 18], [-62, 24], [-68, 42], [-96, 38]]); ctx.fill();
+      facePoly(ctx, [[92, 18], [62, 24], [68, 42], [96, 38]]); ctx.fill();
+      ctx.globalAlpha = 1;
+      faceInk(ctx, 5, def.edge);
+      ctx.beginPath(); ctx.moveTo(-64, -84); ctx.quadraticCurveTo(0, -104, 64, -84); ctx.stroke();
+      // forehead diamond
+      ctx.fillStyle = def.accent; facePoly(ctx, [[0, -88], [13, -72], [0, -56], [-13, -72]]); ctx.fill(); faceInk(ctx, 5, def.edge); ctx.stroke();
+      // eyes + brows
+      for (const s of [-1, 1]) {
+        faceEye(ctx, s * 52, -12, 60, 52, def, expr, s, { mask: true });
+        faceBrow(ctx, s, def, expr, true);
+      }
+      // whisker marks
+      faceInk(ctx, 5, def.accent);
+      for (const s of [-1, 1]) {
+        for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(s * (58 + k * 5), 26 + k * 10); ctx.quadraticCurveTo(s * (82 + k * 3), 20 + k * 12, s * (96 - k * 2), 26 + k * 12); ctx.stroke(); }
+      }
+      faceMouth(ctx, def, expr);
+      return;
+    }
+    if (kind === 'raven') {
+      // bone-white tengu mask plate (upper 2/3), lower face is dark hood
+      const g = ctx.createLinearGradient(0, -112, 0, 70);
+      g.addColorStop(0, def.mask); g.addColorStop(0.7, def.mask); g.addColorStop(1, def.mask2);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -114);
+      ctx.bezierCurveTo(86, -110, 104, -40, 94, 22);
+      ctx.bezierCurveTo(84, 54, 46, 70, 0, 74);
+      ctx.bezierCurveTo(-46, 70, -84, 54, -94, 22);
+      ctx.bezierCurveTo(-104, -40, -86, -110, 0, -114);
+      ctx.closePath(); ctx.fill();
+      faceInk(ctx, 9, def.edge); ctx.stroke();
+      // feather / crow markings
+      ctx.fillStyle = def.mark;
+      facePoly(ctx, [[-80, -70], [-30, -84], [-42, -52], [-88, -40]]); ctx.fill();
+      facePoly(ctx, [[80, -70], [30, -84], [42, -52], [88, -40]]); ctx.fill();
+      faceInk(ctx, 5, def.edge);
+      ctx.beginPath(); ctx.moveTo(-58, -88); ctx.quadraticCurveTo(-20, -102, 0, -100); ctx.quadraticCurveTo(20, -102, 58, -88); ctx.stroke();
+      // beak base ridge (the 3D beak sits in front)
+      ctx.fillStyle = def.mask2;
+      facePoly(ctx, [[0, -6], [26, 22], [0, 60], [-26, 22]]); ctx.fill();
+      faceInk(ctx, 6, def.edge); ctx.stroke();
+      for (const s of [-1, 1]) {
+        faceEye(ctx, s * 54, -16, 62, 54, def, expr, s, { mask: true });
+        faceBrow(ctx, s, def, expr, true);
+      }
+      // crimson / accent eye-corner streaks
+      faceInk(ctx, 6, def.accent);
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 88, -4); ctx.lineTo(s * 102, 14); ctx.moveTo(s * 80, 6); ctx.lineTo(s * 92, 26); ctx.stroke(); }
+      return;
+    }
+    if (kind === 'emperor') {
+      // golden half-mask + exposed stern mouth
+      const g = ctx.createLinearGradient(0, -110, 0, 50);
+      g.addColorStop(0, '#fff0b8'); g.addColorStop(0.35, def.mask); g.addColorStop(1, def.mask2);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -112);
+      ctx.bezierCurveTo(84, -108, 102, -42, 94, 12);
+      ctx.bezierCurveTo(84, 42, 48, 54, 0, 56);
+      ctx.bezierCurveTo(-48, 54, -84, 42, -94, 12);
+      ctx.bezierCurveTo(-102, -42, -84, -108, 0, -112);
+      ctx.closePath(); ctx.fill();
+      faceInk(ctx, 9, def.edge); ctx.stroke();
+      // crimson sun markings
+      ctx.fillStyle = def.mark;
+      facePoly(ctx, [[-82, -58], [-34, -74], [-40, -42], [-88, -32]]); ctx.fill();
+      facePoly(ctx, [[82, -58], [34, -74], [40, -42], [88, -32]]); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, -92); ctx.lineTo(0, -66); ctx.moveTo(-12, -79); ctx.lineTo(12, -79); ctx.strokeStyle = def.mark; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.stroke();
+      // gold forehead crest
+      ctx.fillStyle = '#fff4c8'; facePoly(ctx, [[0, -78], [16, -58], [0, -38], [-16, -58]]); ctx.fill(); faceInk(ctx, 5, def.edge); ctx.stroke();
+      ctx.fillStyle = def.mark; ctx.beginPath(); ctx.arc(0, -58, 5, 0, TAU); ctx.fill();
+      for (const s of [-1, 1]) {
+        faceEye(ctx, s * 54, -8, 62, 50, def, expr, s, { mask: true });
+        faceBrow(ctx, s, def, expr, true);
+      }
+      // cheek gold lines
+      faceInk(ctx, 5, '#c89a4a');
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 66, 34); ctx.quadraticCurveTo(s * 82, 42, s * 86, 58); ctx.stroke(); }
+      faceMouth(ctx, def, expr);
+      return;
+    }
+    // human / oni: skin comes from the 3D head; paint brows, eyes, markings, mouth
+    const oni = kind === 'oni';
+    for (const s of [-1, 1]) {
+      if (oni) faceEye(ctx, s * 60, -4, 62, 46, def, expr, s, { big: true, slant: 0.17 });
+      else faceEye(ctx, s * 62, -8, 68, 60, def, expr, s, { big: true, slant: 0.06 });
+      faceBrow(ctx, s, def, expr, false);
+    }
+    // nose
+    faceInk(ctx, 5, 'rgba(90,36,40,0.75)');
+    ctx.beginPath(); ctx.moveTo(3, 26); ctx.lineTo(10, 40); ctx.quadraticCurveTo(2, 46, -7, 41); ctx.stroke();
+    if (kind === 'oni') {
+      // forehead war paint + cheek stripes
+      ctx.fillStyle = def.mark;
+      facePoly(ctx, [[0, -92], [17, -66], [0, -40], [-17, -66]]); ctx.fill();
+      faceInk(ctx, 5, '#2a0a0c'); ctx.stroke();
+      for (const s of [-1, 1]) {
+        faceInk(ctx, 8, def.mark);
+        ctx.beginPath(); ctx.moveTo(s * 76, 10); ctx.quadraticCurveTo(s * 96, 22, s * 88, 42); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(s * 70, 34); ctx.quadraticCurveTo(s * 84, 44, s * 78, 60); ctx.stroke();
+      }
+      faceMouth(ctx, def, expr);
+      return;
+    }
+    // ronin: teal forehead mark + cheek blush + headband hint
+    ctx.fillStyle = def.accent;
+    facePoly(ctx, [[0, -88], [9, -76], [0, -64], [-9, -76]]); ctx.fill();
+    faceInk(ctx, 3, '#0c6a68'); ctx.stroke();
+    ctx.fillStyle = def.accent;
+    facePoly(ctx, [[-30, -92], [-74, -84], [-76, -74], [-30, -80]]); ctx.fill();
+    facePoly(ctx, [[30, -92], [74, -84], [76, -74], [30, -80]]); ctx.fill();
+    ctx.fillStyle = 'rgba(255,120,110,0.28)';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 70, 40, 22, 12, 0.2 * s, 0, TAU); ctx.fill(); }
+    faceMouth(ctx, def, expr);
+  }
+
+  function buildFaceAtlas() {
+    const cell = 256, cols = 6, rows = 5;
+    const c = document.createElement('canvas');
+    c.width = cols * cell; c.height = rows * cell;
+    const ctx = c.getContext('2d');
+    const cells = {};
+    FACE_UNITS.forEach((key, ui) => {
+      const def = FACE_DEFS[key];
+      cells[key] = [];
+      for (let ei = 0; ei < 3; ei++) {
+        const idx = ui * 3 + ei;
+        const cx = (idx % cols) * cell, cy = Math.floor(idx / cols) * cell;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(cx, cy, cell, cell); ctx.clip();
+        ctx.translate(cx + cell / 2, cy + cell / 2);
+        drawFaceCell(ctx, def, ei);
+        ctx.restore();
+        cells[key][ei] = [cx / c.width, cy / c.height, (cx + cell) / c.width, (cy + cell) / c.height];
+      }
+    });
+    return { canvas: c, cells, cell };
+  }
+
+  function faceExprFor(f) {
+    const a = f && f.act;
+    if (a === 'hurt' || a === 'stun' || a === 'down') return 2;
+    if (a === 'attack' || a === 'charge' || a === 'cast' || a === 'block' || a === 'recoil' || a === 'perceive') return 1;
+    return 0;
+  }
+
+  function pushFaceQuad(buf, q) {
+    if (!q) return;
+    const c = q.corners, uv = q.uv;
+    const order = [[0, 0, 1], [1, 2, 1], [2, 2, 3], [0, 0, 1], [2, 2, 3], [3, 0, 3]];
+    buf.ensure(30);
+    const a = buf.a;
+    let o = buf.n;
+    for (const [i, u, v] of order) {
+      a[o++] = c[i][0]; a[o++] = c[i][1]; a[o++] = c[i][2];
+      a[o++] = u === 0 ? uv[0] : uv[2];
+      a[o++] = v === 1 ? uv[1] : uv[3];
+    }
+    buf.n = o;
   }
 
   // ============================================================================
@@ -3919,7 +6051,7 @@ void main(){
   const wpos = (x, y, z = 0) => [(x - 384) / 38, y / 38, z];
   function fpos(stage, f, height = 2.25) {
     const st = stage.fi && stage.fi[f.id] ? stage.fi[f.id].spec.scale : 1;
-    return [(clamp(finite(f.x, 384), 46, 722) - 384) / 38, Math.max(0, f.y || 0) / 38 + height * st * 0.92, 0.25];
+    return [(clamp(finite(f.x, 384), 46, 722) - 384) / 38, Math.max(0, f.y || 0) / 38 + height * st * 1.28, 0.25];
   }
   function actorColor(stage, f, key) {
     if (!f) return VC.cyan;
@@ -4076,6 +6208,10 @@ void main(){
     stage.shake = Math.max(stage.shake, shake);
     stage.flash = Math.max(stage.flash, flash);
     stage.ca = Math.max(stage.ca, ca);
+    if (shake >= 2.6) {
+      stage.punch = Math.max(stage.punch || 0, Math.min(4.2, shake * 0.52));
+      stage.impact = Math.max(stage.impact || 0, Math.min(0.95, (shake - 1.9) / 3.2));
+    }
   }
 
   // ---- event handler ------------------------------------------------------------
@@ -4150,22 +6286,25 @@ void main(){
       if (grab) col = VC.orange;
       if (key === 'execute') col = VC.gold;
       const hx = fp[0] - dir * 0.28, hy = fp[1] + 0.05, hz = 0.35;
-      const n = ult ? 46 : grab ? 22 : big ? 28 : 18;
-      spawnSparks(stage, hx, hy, hz, col, n, ult ? 10.5 : big ? 8.2 : 6.6, { up: ult ? 2.0 : 1.2, bias: dir * (ult ? 2.0 : 1.2), hdr: ult ? 3.6 : 3.0 });
-      if (big || crit) spawnShards(stage, hx, hy, hz, col, ult ? 20 : 10, ult ? 9 : 7, { bias: dir * 1.4 });
-      spawnRing(stage, hx, hy, hz, col, ult ? 0.35 : 0.3, ult ? 3.3 : big ? 2.6 : 2.1, ult ? 0.44 : 0.32, { strength: ult ? 1.15 : 0.95 });
-      if (ult) spawnRing(stage, hx, hy, hz, colMix(col, VC.white, 0.5), 0.25, 4.0, 0.5, { strength: 0.9 });
-      spawnRing(stage, fp[0], 0.08, 0, col, 0.3, ult ? 2.8 : 2.0, 0.36, { ground: true, strength: 0.85 });
-      spawnArc(stage, hx, hy, hz, col, ult ? 2.2 : big ? 1.8 : 1.4, ult ? 0.6 : big ? 0.4 : 0.3, dir, ult ? 0.26 : 0.17, { strength: ult ? 1.2 : 0.95 });
-      spawnFlash(stage, hx, hy, hz, col, ult ? 0.75 : big ? 0.55 : 0.4, ult ? 13 : big ? 9 : 7, ult ? 0.3 : 0.2);
+      const n = ult ? 26 : grab ? 18 : big ? 20 : 14;
+      spawnSparks(stage, hx, hy, hz, col, n, ult ? 9.2 : big ? 7.4 : 5.8, { up: ult ? 1.6 : 1.0, bias: dir * (ult ? 1.7 : 1.1), hdr: ult ? 2.9 : 2.6 });
+      if (big || crit) spawnShards(stage, hx, hy, hz, col, ult ? 10 : 7, ult ? 8.0 : 6.2, { bias: dir * 1.4 });
+      spawnRing(stage, hx, hy, hz, col, ult ? 0.3 : 0.28, ult ? 2.2 : big ? 2.0 : 1.7, ult ? 0.4 : 0.3, { strength: ult ? 0.9 : 0.8 });
+      if (ult) spawnRing(stage, hx, hy, hz, colMix(col, VC.white, 0.5), 0.25, 2.7, 0.44, { strength: 0.65 });
+      spawnRing(stage, fp[0], 0.08, 0, col, 0.3, ult ? 2.0 : 1.7, 0.34, { ground: true, strength: 0.7 });
+      spawnArc(stage, hx, hy, hz, col, ult ? 1.55 : big ? 1.3 : 1.05, ult ? 0.5 : big ? 0.36 : 0.27, dir, ult ? 0.23 : 0.16, { strength: ult ? 1.05 : 0.9 });
+      spawnFlash(stage, hx, hy, hz, col, ult ? 0.55 : big ? 0.5 : 0.38, ult ? 11 : big ? 9 : 7, ult ? 0.28 : 0.2);
       if (grab) {
         spawnArc(stage, hx, hy, 0.4, VC.orange, 1.2, 0.34, dir, 0.16);
         spawnSmoke(stage, fp[0], 0.5, 0.2, 4, [0.4, 0.28, 0.24], { speed: 1.6, up: 1.2, alpha: 0.22 });
       }
       if (crit) {
         stage.finisher = { t: 0, dur: key === 'execute' ? 0.62 : 0.52, dir, color: col, strength: key === 'execute' ? 1.35 : ult ? 1.15 : 0.85 };
-        spawnArc(stage, hx, hy, 0.6, col, 2.3, 0.62, dir, 0.3, { a0: -1.5, a1: 1.3, strength: 1.3 });
+        spawnArc(stage, hx, hy, 0.6, col, 1.75, 0.54, dir, 0.27, { a0: -1.5, a1: 1.3, strength: 1.15 });
+        stage.cinema = Math.max(stage.cinema || 0, key === 'execute' ? 1.0 : 0.85);
+        stage.cinemaColor = col;
       }
+      stage.impactColor = col;
       if (src) {
         const sp = fpos(stage, src, 1.9);
         spawnEmbers(stage, sp[0], sp[1], sp[2], col, ult ? 16 : 5, { speed: 2.4, up: 2.6 });
@@ -4194,9 +6333,12 @@ void main(){
       spawnRing(stage, fp[0], 0.08, 0, col, 0.35, 2.6, 0.38, { ground: true, strength: 0.9 });
       spawnBolt(stage, [gx - 1.6, gy + 1.4, 0.6], [gx + 1.0, gy - 0.8, 0.7], col, 0.42, 0.26, 11, 1.35);
       spawnBolt(stage, [gx + 0.5, gy + 2.2, 0.4], [gx - 0.9, gy + 0.1, 0.6], VC.white, 0.27, 0.2, 17, 1.2);
-      spawnArc(stage, gx, gy, 0.5, col, 1.9, 0.5, f.face || 1, 0.24, { a0: -1.45, a1: 1.35, strength: 1.4 });
+      spawnArc(stage, gx, gy, 0.5, col, 1.45, 0.44, f.face || 1, 0.22, { a0: -1.45, a1: 1.35, strength: 1.2 });
       spawnFlash(stage, gx, gy, 0.6, col, 0.8, 12, 0.35);
       spawnEmbers(stage, gx, gy, 0.4, col, 18, { speed: 3.2, up: 2.8 });
+      stage.impactColor = col;
+      stage.cinema = Math.max(stage.cinema || 0, 0.4);
+      stage.cinemaColor = col;
       kick(stage, 4.0, 0.15, 0.65);
       return;
     }
@@ -4208,9 +6350,10 @@ void main(){
       spawnShards(stage, gx, gy, gz, VC.white, 7, 6, { bias: dir });
       spawnRing(stage, gx, gy, gz, col, 0.4, 4.0, 0.4, { strength: 1.3 });
       spawnRing(stage, fp[0], 0.08, 0, col, 0.4, 3.2, 0.36, { ground: true, strength: 1.1 });
-      spawnArc(stage, gx, gy + 0.1, gz + 0.2, col, 2.1, 0.52, dir, 0.2, { strength: 1.2 });
+      spawnArc(stage, gx, gy + 0.1, gz + 0.2, col, 1.5, 0.46, dir, 0.19, { strength: 1.05 });
       spawnFlash(stage, gx, gy, 0.4, col, 0.7, 10, 0.26);
       spawnSmoke(stage, gx, gy - 0.4, 0.2, 5, [0.42, 0.34, 0.28], { speed: 2.0, up: 1.2, alpha: 0.24 });
+      stage.impactColor = col;
       kick(stage, 3.6, 0.12, 0.5);
       return;
     }
@@ -4224,8 +6367,9 @@ void main(){
       spawnRing(stage, mx, my, mz, VC.gold, 0.4, 4.2, 0.36, { strength: 1.35 });
       spawnRing(stage, mx, 0.08, 0, VC.gold, 0.4, 3.4, 0.34, { ground: true, strength: 1.0 });
       spawnBolt(stage, [ax, my + 0.4, 0.5], [bx, my - 0.2, 0.5], VC.gold, 0.38, 0.24, 23, 1.3);
-      spawnArc(stage, mx, my, mz + 0.25, VC.gold, 1.8, 0.42, 1, 0.18, { strength: 1.2 });
+      spawnArc(stage, mx, my, mz + 0.25, VC.gold, 1.35, 0.38, 1, 0.17, { strength: 1.05 });
       spawnFlash(stage, mx, my, 0.5, VC.gold, 0.6, 9, 0.22);
+      stage.impactColor = VC.gold;
       kick(stage, 3.0, 0.1, 0.4);
       return;
     }
@@ -4332,7 +6476,7 @@ void main(){
       spawnShards(stage, fp[0], fp[1], 0.4, col, 22, 9, { bias: dir2 * 1.2 });
       spawnRing(stage, fp[0], fp[1], 0.4, col, 0.4, 3.6, 0.55, { strength: 1.2 });
       spawnRing(stage, fp[0], 0.08, 0, col, 0.5, 3.4, 0.5, { ground: true, width: 2, strength: 1.05 });
-      spawnArc(stage, fp[0], fp[1] + 0.2, 0.5, col, 2.1, 0.5, dir2, 0.26, { strength: 1.15 });
+      spawnArc(stage, fp[0], fp[1] + 0.2, 0.5, col, 1.55, 0.44, dir2, 0.23, { strength: 1.0 });
       spawnBolt(stage, [fp[0] - 2.5, 11, -3], [fp[0], fp[1], 0.4], col, 0.55, 0.32, 31, 1.3);
       spawnFlash(stage, fp[0], fp[1], 0.5, col, 0.85, 12, 0.38);
       spawnEmbers(stage, fp[0], 1.0, 0.2, col, 20, { speed: 2.8, up: 2.8 });
@@ -4443,8 +6587,14 @@ void main(){
     stage.shake = Math.max(0, stage.shake - dt * (7 + stage.shake * 7));
     stage.flash *= Math.exp(-dt * 8.5);
     stage.ca *= Math.exp(-dt * 4.8);
+    stage.punch = (stage.punch || 0) * Math.exp(-dt * 7.0);
+    stage.impact = Math.max(0, (stage.impact || 0) - dt * 5.2);
+    stage.cinema = Math.max(0, (stage.cinema || 0) - dt * 3.0);
     if (stage.flash < 0.002) stage.flash = 0;
     if (stage.ca < 0.002) stage.ca = 0;
+    if (stage.punch < 0.01) stage.punch = 0;
+    if (stage.impact < 0.01) stage.impact = 0;
+    if (stage.cinema < 0.01) stage.cinema = 0;
     // lightning scheduling
     if (stage.theme && stage.theme.sky.lightning > 0) {
       stage.lightningTimer -= dt;
@@ -4772,46 +6922,86 @@ void main(){
       const a = attacks[f.attack];
       if (f.age >= a.wind - 0.03 && f.age <= a.wind + a.live + 0.13) {
         active = true;
-        life = a.ult ? 0.28 : a.execute ? 0.24 : 0.16;
-        strength = a.ult ? 1.6 : a.execute ? 1.45 : a.key === 'counter' ? 1.25 : 1;
+        life = a.ult ? 0.22 : a.execute ? 0.2 : 0.13;
+        strength = a.ult ? 1.35 : a.execute ? 1.25 : a.key === 'counter' ? 1.15 : 1;
       }
     }
     if (active) {
-      trail.push({ base: info.blade.base, mid: info.blade.mid, tip: info.blade.tip, t: time, life, color: info.trailCol, strength });
-      if (trail.length > 26) trail.shift();
+      // only record while the blade is actually sweeping (prevents a held pose from
+      // stacking dozens of sprites into a white blob)
+      const last = trail[trail.length - 1];
+      const tp = info.blade.tip;
+      const moved = !last || Math.hypot(tp[0] - last.tip[0], tp[1] - last.tip[1], tp[2] - last.tip[2]) > 0.07;
+      if (moved) {
+        trail.push({ base: info.blade.base, mid: info.blade.mid, tip: info.blade.tip, t: time, life, color: info.trailCol, strength });
+        if (trail.length > 16) trail.shift();
+      }
     }
     while (trail.length && time - trail[0].t > trail[0].life) trail.shift();
   }
-  function buildTrails(stage, add, cam, time) {
-    // Slash trails are rendered as a chain of additive comet sprites following the
-    // blade tip + edge; robust and reads beautifully with bloom.
+  function buildTrails(stage, add, cam, time, ink) {
+    const inkC = ink || add;
+    // Slash trails: a bold ink-outlined crescent slash during the live window plus a
+    // chain of comet sprites following the blade tip.
     for (let fi2 = 0; fi2 < 2; fi2++) {
       const pts = stage.trailPts[fi2];
       if (pts.length < 2) continue;
+      const f0 = stage.duel && stage.duel.units ? stage.duel.units[fi2] : null;
+      if (f0 && f0.act === 'attack' && f0.attack && attacks[f0.attack]) {
+        const atk = attacks[f0.attack];
+        const inLive = f0.age >= atk.wind - 0.015 && f0.age <= atk.wind + atk.live + 0.05;
+        if (inLive) {
+          const first = pts[0], last = pts[pts.length - 1];
+          const dx = last.tip[0] - first.tip[0], dy = last.tip[1] - first.tip[1];
+          const len = Math.hypot(dx, dy);
+          if (len > 0.4) {
+            const mx = (first.tip[0] + last.tip[0]) * 0.5, my = (first.tip[1] + last.tip[1]) * 0.5;
+            const mz = (first.tip[2] + last.tip[2]) * 0.5 + 0.24;
+            const ang = Math.atan2(dy, dx);
+            const col = last.color, white = [1, 1, 1];
+            const pop = 0.82 + 0.3 * clamp((f0.age - atk.wind) / Math.max(0.02, atk.live), 0, 1);
+            const sm = Math.min(1.22, Math.sqrt(last.strength));
+            const w = Math.min(3.2, 1.0 + len * 1.0) * pop * sm;
+            const h = Math.min(2.2, 0.68 + len * 0.5) * pop * sm;
+            inkC.billboard(cam, mx, my, mz, w * 1.1, h * 1.1, [0, 0, 0], 0.86, 12, 0, 0.2, ang);
+            add.billboard(cam, mx, my, mz + 0.02, w * 0.94, h * 0.94, colMul(col, 1.3), 0.72, 12, 0, 0.4, ang);
+            add.billboard(cam, mx, my, mz + 0.03, w * 0.66, h * 0.62, colMix(colMul(col, 1.45), white, 0.18), 0.62, 12, 0, 0.6, ang);
+            add.billboard(cam, mx, my, mz + 0.04, w * 0.26, h * 0.18, white, 0.12, 12, 0, 0.8, ang);
+            // ink brush speed-lines trailing behind the swing
+            const rr = prng(fi2 * 31 + 7);
+            for (let k = 0; k < 4; k++) {
+              const off = (k - 1.5) * 0.34;
+              const px = mx - Math.sin(ang) * off * w * 0.7, py = my + Math.cos(ang) * off * h * 0.7;
+              inkC.billboard(cam, px - Math.cos(ang) * w * 0.42, py - Math.sin(ang) * w * 0.42, mz - 0.02, w * 0.7, 0.12 + rr() * 0.06, [0, 0, 0], 0.66, 17, 0.6, k, ang + Math.PI);
+              add.billboard(cam, px - Math.cos(ang) * w * 0.38, py - Math.sin(ang) * w * 0.38, mz, w * 0.5, 0.08 + rr() * 0.04, colMix(col, white, 0.6), 0.7, 17, 0.4, k, ang + Math.PI);
+            }
+          }
+        }
+      }
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i];
         const fa = Math.max(0, 1 - (time - a.t) / a.life), fb = Math.max(0, 1 - (time - b.t) / b.life);
         if (fa <= 0.005 || fb <= 0.005) continue;
         const col = b.color;
         const white = [1.0, 0.98, 0.94];
-        const steps = 3;
+        const steps = 2;
         for (let k = 0; k < steps; k++) {
           const t = k / steps;
           const tip = vlerp(a.tip, b.tip, t);
           const f = lerp(fa, fb, t);
-          const sz = (0.34 + 0.42 * f) * b.strength;
+          const sz = (0.28 + 0.34 * f) * Math.min(1.25, b.strength);
           // soft wide halo + hot core along the tip path
-          add.billboard(cam, tip[0], tip[1], tip[2], sz * 2.4, sz * 2.4, colMul(colMix(col, white, 0.15), 1.15), 0.2 * f * b.strength, 0, 0, 0, 0);
-          add.billboard(cam, tip[0], tip[1], tip[2], sz * 1.15, sz * 1.15, colMix(colMul(col, 1.9), white, 0.45), 0.62 * f * b.strength, 2, 0, i + k, i * 0.7 + k);
+          add.billboard(cam, tip[0], tip[1], tip[2], sz * 2.1, sz * 2.1, colMul(colMix(col, white, 0.1), 1.05), 0.055 * f, 0, 0, 0, 0);
+          add.billboard(cam, tip[0], tip[1], tip[2], sz * 1.0, sz * 1.0, colMix(colMul(col, 1.45), white, 0.22), 0.3 * f, 2, 0, i + k, i * 0.7 + k);
         }
         // a glowing edge stroke from mid to tip
         const midS = vlerp(a.mid, b.mid, 0.5);
-        add.billboard(cam, midS[0], midS[1], midS[2], 0.42 * b.strength, 0.42 * b.strength, colMul(colMix(col, white, 0.3), 1.5), 0.3 * (fa + fb) * 0.5 * b.strength, 0, 0, 0, 0);
+        add.billboard(cam, midS[0], midS[1], midS[2], 0.32 * b.strength, 0.32 * b.strength, colMul(colMix(col, white, 0.2), 1.2), 0.1 * (fa + fb) * 0.5, 0, 0, 0, 0);
       }
       // bright spark at the current tip
       const last = pts[pts.length - 1];
-      add.billboard(cam, last.tip[0], last.tip[1], last.tip[2], 0.55 * last.strength, 0.55 * last.strength, colMix(colMul(last.color, 2.2), [1, 1, 1], 0.6), 0.7, 2, 0, 1, 0.4);
-      add.billboard(cam, last.tip[0], last.tip[1], last.tip[2], 1.5 * last.strength, 1.5 * last.strength, colMul(last.color, 1.1), 0.22, 0, 0, 0, 0);
+      add.billboard(cam, last.tip[0], last.tip[1], last.tip[2], 0.32, 0.32, colMix(colMul(last.color, 1.8), [1, 1, 1], 0.45), 0.3, 2, 0, 1, 0.4);
+      add.billboard(cam, last.tip[0], last.tip[1], last.tip[2], 0.8, 0.8, colMul(last.color, 1.0), 0.06, 0, 0, 0, 0);
     }
   }
   function captureGhost(stage, f, fi, time, tint, alpha0, life) {
@@ -4830,7 +7020,7 @@ void main(){
     }
     const list = stage.ghosts[f.id];
     list.push({ raw, tint, alpha0, life, age: 0 });
-    if (list.length > 7) list.shift();
+    if (list.length > 3) list.shift();
   }
   function captureGhosts(stage, f, fi, time, dt) {
     if (!fi.info || f.act === 'down' || f.act === 'cast') return;
@@ -4841,20 +7031,20 @@ void main(){
     if (f.act === 'perceive') hot = true;
     if (f.act === 'attack' && f.attack && attacks[f.attack]) {
       const a = attacks[f.attack];
-      if (f.age >= a.wind - 0.05 && f.age <= a.wind + a.live + 0.09) {
-        if (a.ult || ['lunge', 'counter', 'blink', 'execute', 'chargeMax', 'judgment', 'cleave', 'dive'].includes(f.attack)) hot = true;
-      }
+      // every strike leaves a smear silhouette through the live window (readable arcs)
+      if (f.age >= a.wind - 0.02 && f.age <= a.wind + a.live + 0.06) hot = true;
+      tint = colMix(spec.trail, VC.white, a.ult || a.attack === 'execute' ? 0.16 : 0.05);
     }
     if (f.act === 'charge' && f.charge > 0.72) hot = true;
     stage.ghostTimers[f.id] = Math.max(0, stage.ghostTimers[f.id] - dt);
     if (hot && stage.ghostTimers[f.id] <= 0) {
-      captureGhost(stage, f, fi, time, tint, f.id ? 0.38 : 0.42, f.act === 'dash' ? 0.2 : 0.16);
-      stage.ghostTimers[f.id] = 0.045;
+      captureGhost(stage, f, fi, time, tint, f.id ? 0.065 : 0.08, f.act === 'dash' ? 0.12 : 0.085);
+      stage.ghostTimers[f.id] = 0.08;
     }
     stage.flashGhostTimers[f.id] = Math.max(0, stage.flashGhostTimers[f.id] - dt);
     if (f.glow > 0.015 && stage.flashGhostTimers[f.id] <= 0) {
-      captureGhost(stage, f, fi, time, [0.85, 0.78, 0.66], 0.11 + Math.min(0.1, f.glow * 1.1), 0.065);
-      stage.flashGhostTimers[f.id] = 0.03;
+      captureGhost(stage, f, fi, time, [0.95, 0.82, 0.6], 0.026 + Math.min(0.026, f.glow * 0.3), 0.04);
+      stage.flashGhostTimers[f.id] = 0.07;
     }
   }
   function buildGhostBatch(stage, buf) {
@@ -4862,16 +7052,16 @@ void main(){
     for (let i = 0; i < 2; i++) {
       for (const g of stage.ghosts[i]) {
         const k = 1 - g.age / g.life;
-        const fade = Math.pow(Math.max(0, k), 1.5) * g.alpha0 * 0.85;
+        const fade = Math.pow(Math.max(0, k), 1.6) * g.alpha0 * 0.9;
         const raw = g.raw;
         buf.ensure(raw.length);
         const a = buf.a;
         let o = buf.n;
         for (let j = 0; j < raw.length; j += 6) {
           a[o++] = raw[j]; a[o++] = raw[j + 1]; a[o++] = raw[j + 2];
-          a[o++] = (raw[j + 3] * 0.35 + g.tint[0] * 0.55) * fade;
-          a[o++] = (raw[j + 4] * 0.35 + g.tint[1] * 0.55) * fade;
-          a[o++] = (raw[j + 5] * 0.35 + g.tint[2] * 0.55) * fade;
+          a[o++] = (raw[j + 3] * 0.05 + g.tint[0] * 0.95) * fade;
+          a[o++] = (raw[j + 4] * 0.05 + g.tint[1] * 0.95) * fade;
+          a[o++] = (raw[j + 5] * 0.05 + g.tint[2] * 0.95) * fade;
         }
         buf.n = o;
       }
@@ -4903,8 +7093,9 @@ void main(){
   }
 
   // ---- build transient VFX (rings, arcs, bolts, particles) -----------------------
-  function renderTransient(stage, d, cam, add, alpha, fx, time) {
+  function renderTransient(stage, d, cam, add, alpha, fx, time, ink) {
     const dbg = stage.debug || {};
+    const inkC = ink || alpha;
     // rings
     if (!dbg.rings) for (const r of stage.rings) {
       const p = clamp(r.age / r.life, 0, 1);
@@ -4919,16 +7110,31 @@ void main(){
         add.billboard(cam, r.x, r.y, r.z, rad * 1.35, rad * 1.35, colMul(r.color, 1.0), 0.2 * fade, 0, 0, 0, 0);
       }
     }
-    // arcs (crescent slash sprites — quad-only, driver safe)
+    // bold anime slash arcs: ink outline -> saturated crescent -> white hot core + speed lines
     if (!dbg.arcs) for (const a of stage.arcs) {
       const p = clamp(a.age / a.life, 0, 1);
-      const fade = Math.pow(1 - p, 1.25) * a.strength;
-      const pop = 0.84 + 0.26 * p;
+      const fade = Math.pow(1 - p, 1.2) * a.strength;
+      const pop = 0.82 + 0.32 * p;
       const ang = a.dir > 0 ? -0.58 : Math.PI + 0.58;
       const cx = a.x + a.dir * 0.16, cy = a.y + 0.15;
-      add.billboard(cam, cx, cy, a.z + 0.02, a.radius * 3.2 * pop, a.radius * 2.6 * pop, colMul(a.color, 0.8), 0.2 * fade, 0, 0, 0, 0);
-      add.billboard(cam, cx, cy, a.z + 0.06, a.radius * 2.5 * pop, a.radius * 2.0 * pop, colMul(a.color, 1.6), 0.68 * fade, 12, 0, a.seed, ang);
-      add.billboard(cam, cx, cy, a.z + 0.08, a.radius * 2.0 * pop, a.radius * 1.55 * pop, colMix(colMul(a.color, 2.4), VC.white, 0.55), 0.85 * fade, 12, 0, a.seed + 0.4, ang);
+      const big = a.strength >= 0.9;
+      // ink underlay (slightly larger, crisp dark contour)
+      inkC.billboard(cam, cx - a.dir * 0.05, cy + 0.04, a.z + 0.02, a.radius * 3.05 * pop, a.radius * 2.45 * pop, [0, 0, 0], 0.82 * Math.min(1, fade), 12, 0, a.seed + 0.2, ang);
+      if (big) {
+        // ink splat + radiating brush speed-lines
+        inkC.billboard(cam, a.x, a.y, a.z + 0.01, a.radius * 2.5, a.radius * 2.5, [0, 0, 0], 0.62 * fade, 16, 0, a.seed, a.seed * 3.1);
+        const rr = prng(a.seed * 97 + 3);
+        for (let k = 0; k < 6; k++) {
+          const aa = a.dir > 0 ? -1.6 + k * 0.52 + (rr() - 0.5) * 0.2 : Math.PI + 1.6 - k * 0.52 + (rr() - 0.5) * 0.2;
+          const dd = a.radius * (1.15 + rr() * 0.9);
+          const lx = a.x + Math.cos(aa) * dd, ly = a.y + Math.sin(aa) * dd;
+          inkC.billboard(cam, lx, ly, a.z + 0.03, a.radius * (1.3 + rr() * 1.1), 0.14 + rr() * 0.09, [0, 0, 0], 0.7 * fade, 17, 0.65, a.seed + k, aa);
+          add.billboard(cam, lx, ly, a.z + 0.05, a.radius * (0.9 + rr() * 0.8), 0.1 + rr() * 0.06, colMix(a.color, VC.white, 0.45), 0.58 * fade, 17, 0.4, a.seed + k, aa);
+        }
+      }
+      add.billboard(cam, cx, cy, a.z + 0.02, a.radius * 2.8 * pop, a.radius * 2.25 * pop, colMul(a.color, 0.8), 0.07 * fade, 0, 0, 0, 0);
+      add.billboard(cam, cx, cy, a.z + 0.06, a.radius * 2.1 * pop, a.radius * 1.7 * pop, colMul(a.color, 1.15), 0.46 * fade, 12, 0, a.seed, ang);
+      add.billboard(cam, cx, cy, a.z + 0.08, a.radius * 1.55 * pop, a.radius * 1.22 * pop, colMix(colMul(a.color, 1.35), VC.white, 0.12), 0.36 * fade, 12, 0, a.seed + 0.4, ang);
     }
     // bolts (chain of additive sparks)
     if (!dbg.bolts) for (const b of stage.bolts) {
@@ -4937,11 +7143,16 @@ void main(){
       drawBoltQuads(add, cam, b.a, b.b, b.color, b.width * 0.62, fade, b.seed, time);
       drawBoltQuads(add, cam, b.a, b.b, VC.white, b.width * 0.3, fade * 0.8, b.seed + 5, time);
     }
-    // impact glows / flash lights
+    // impact star / flash lights (anime impact-frame style burst)
     if (!dbg.flashes) for (const fl of stage.flashes) {
       const p = clamp(fl.age / fl.life, 0, 1);
       const fade = Math.pow(1 - p, 1.8) * Math.min(1.25, fl.power);
-      add.billboard(cam, fl.x, fl.y, fl.z, 1.8 + 1.2 * fl.power, 1.8 + 1.2 * fl.power, colMul(fl.color, 1.5), fade * 0.55, 0, 0, 0, 0);
+      add.billboard(cam, fl.x, fl.y, fl.z, 1.8 + 1.2 * fl.power, 1.8 + 1.2 * fl.power, colMul(fl.color, 1.25), fade * 0.15, 0, 0, 0, 0);
+      if (fl.power >= 0.45) {
+        const sz = 1.8 + 2.2 * fl.power;
+        add.billboard(cam, fl.x, fl.y, fl.z + 0.04, sz * (0.72 + 0.5 * p), sz * (0.72 + 0.5 * p), colMix(colMul(fl.color, 1.6), VC.white, 0.28), fade * 0.48, 15, 0, fl.x * 1.7 + fl.y, 0.35 + fl.seed * 0.2);
+        inkC.billboard(cam, fl.x, fl.y, fl.z + 0.02, sz * 0.9, sz * 0.9, [0, 0, 0], Math.min(0.75, fade * 0.8), 16, 0, fl.x + fl.y, fl.seed || 1.3);
+      }
     }
     // transient particles
     if (!dbg.parts) for (const p of stage.parts) {
@@ -4957,7 +7168,10 @@ void main(){
           add.billboard(cam, p.x, p.y, p.z, sz, sz, p.color, a, 2, 0, p.rot, p.rot);
         }
       } else if (p.kind === 'shard') {
-        if (!dbg.shards) add.billboard(cam, p.x, p.y, p.z, p.size * 2.0, p.size * 2.0, p.color, a, 5, 0, p.rot, p.rot + 0.3);
+        if (!dbg.shards) {
+          inkC.billboard(cam, p.x, p.y, p.z - 0.01, p.size * 2.35, p.size * 2.35, [0, 0, 0], Math.min(0.8, a * 0.85), 5, 0, p.rot, p.rot + 0.3);
+          add.billboard(cam, p.x, p.y, p.z, p.size * 2.0, p.size * 2.0, p.color, a, 5, 0, p.rot, p.rot + 0.3);
+        }
       } else if (p.kind === 'ember') {
         if (!dbg.embers) add.billboard(cam, p.x, p.y, p.z, p.size * 2.2, p.size * 2.2, p.color, a * (0.6 + 0.4 * Math.sin(time * 20 + p.rot)), 0, 0, 0, 0);
       } else {
@@ -4984,10 +7198,11 @@ void main(){
     add.billboard(cam, x, y, z, w, h, col, alpha, 12, pr, seed, ang);
   }
 
-  function renderHazards(stage, d, cam, add, alpha, fx, time) {
+  function renderHazards(stage, d, cam, add, alpha, fx, time, ink) {
     const th = stage.theme;
     const list = d.hazards || [];
     if (!list.length) return;
+    const inkC = ink || alpha;
     for (let idx = 0; idx < list.length; idx++) {
       const h = list[idx];
       const age = finite(h.age, 0), wait = finite(h.wait, 1);
@@ -5011,10 +7226,13 @@ void main(){
       if (tele) {
         if (isSpeed) {
           const laneCenter = originX + dir * 10.5;
+          inkC.ground(laneCenter, 0, 22.7, 1.75, 0.06, [0, 0, 0], 0.42 + 0.16 * pulse, 10, prog, seed, 0);
+          inkC.ground(originX, 0, 3.3, 3.3, 0.062, [0, 0, 0], 0.55, 8, prog, seed + 0.2, 0);
           add.ground(laneCenter, 0, 22, 1.35, 0.064, colMul(base, 1.5), 0.48 + 0.2 * pulse, 10, prog, seed, 0);
           add.ground(originX, 0, 2.8, 2.8, 0.066, colMul(base, 1.6), 0.55, 7, prog, 0.25 + seed, 0);
           if (isBeam) {
             const a = 0.24 + 0.22 * pulse + 0.16 * prog;
+            hzBeam(inkC, cam, originX, -0.05, 0.06, 8.9, 4.4, [0, 0, 0], a * 0.7 + 0.2, seed, time);
             hzBeam(add, cam, originX, 0.0, 0.08, 8.8, 3.6, colMul(base, 0.6), a * 0.22, seed, time);
             hzBeam(add, cam, originX, 0.05, 0.08, 8.8, 1.7 + 0.5 * prog, base, a * 0.62, seed + 0.3, time);
             hzBeam(add, cam, originX, 0.08, 0.08, 8.8, 0.38, colMix(base, white, 0.25), a * 0.85, seed + 0.6, time);
@@ -5025,11 +7243,14 @@ void main(){
           }
         } else {
           const sz = radius * 2.5;
+          inkC.ground(x, 0, sz * 1.12, sz * 1.12, 0.062, [0, 0, 0], 0.58, 8, prog, seed + 0.2, 0);
+          inkC.ground(x, 0, sz * 0.94, sz * 0.94, 0.064, [0, 0, 0], 0.36, 7, prog, seed, 0);
           add.ground(x, 0, sz, sz, 0.066, colMul(base, 1.7), 0.9, 7, prog, seed, 0);
           add.ground(x, 0, sz * 0.82, sz * 0.82, 0.068, colMul(base, 1.2), 0.55, 8, prog, seed + 0.3, 0);
           add.ground(x, 0, sz * 1.35, sz * 1.35, 0.063, colMul(base, 0.8), 0.24, 0, 0, seed, 0);
           const bh = kind === 'bolt' || kind === 'chain' ? 8.8 : 6.6;
           const a = 0.26 + 0.2 * pulse + 0.16 * prog;
+          hzBeam(inkC, cam, x, 0.02, 0.06, bh + 0.1, 2.0 + 0.6 * prog, [0, 0, 0], a * 0.9, seed, time);
           hzBeam(add, cam, x, 0.0, 0.08, bh, 1.5 + 0.5 * prog, colMul(base, 0.6), a * 0.34, seed, time);
           hzBeam(add, cam, x, 0.04, 0.08, bh, 0.38, colMix(base, white, 0.25), a * 0.8, seed + 0.3, time);
           // descending warning glyph
@@ -5067,6 +7288,9 @@ void main(){
         else if (kind === 'night') { cc = colMix(HX('#b48cff'), base, 0.35); rad = 1.15; hgt = 3.2; }
         const ang = dir > 0 ? tilt : -tilt;
         const pulseW = 0.88 + 0.12 * Math.sin(time * 22 + idx);
+        // ink contour + ground brush ring behind the crescent wave
+        inkC.ground(x - dir * 0.4, 0, 4.8 + rad * 2.2, 3.0, 0.062, [0, 0, 0], 0.5, 0, 0, seed, 0);
+        inkC.billboard(cam, x, 1.12, 0.08, rad * 5.2, rad * 4.6, [0, 0, 0], 0.82 * pulseW, 12, 0, seed + 0.1, ang);
         add.ground(x - dir * 0.5, 0, 4.2 + rad * 2, 2.6, 0.066, colMul(cc, 1.4), 0.46, 0, 0, seed, 0);
         add.ground(x, 0, 2.8, 2.2, 0.07, colMul(cc, 1.9), 0.45, 8, 0.5, seed, 0);
         add.billboard(cam, x, 1.1, 0.15, rad * 6.0, rad * 5.0, colMul(cc, 0.75), 0.24, 0, 0, 0, 0);
@@ -5098,6 +7322,10 @@ void main(){
       if (isBeam) {
         const cc = base;
         const pb = 0.88 + 0.12 * Math.sin(time * 19 + idx);
+        // ink outline curtain + brush ring
+        hzBeam(inkC, cam, x, -0.35, 0.05, 9.9, 6.2, [0, 0, 0], 0.5, seed, time);
+        inkC.ground(x, 0, 4.9, 4.0, 0.062, [0, 0, 0], 0.55, 0, 0, 0, 0);
+        inkC.ground(x, 0, 3.5, 3.5, 0.064, [0, 0, 0], 0.6, 8, 0.5, seed, 0);
         add.ground(x, 0, 4.4, 3.6, 0.066, colMul(cc, 1.8), 0.7, 0, 0, 0, 0);
         add.ground(x, 0, 3.0, 3.0, 0.07, colMul(cc, 2.0), 0.78, 8, 0.5, seed, 0);
         // layered full-height light curtain (kept saturated rather than white)
@@ -5118,6 +7346,7 @@ void main(){
       if (kind === 'ice' || kind === 'frost' || kind === 'shard') {
         const k = smooth(0, 0.16, t) * (1 - smooth(0.28, 0.42, t));
         const cc = kind === 'shard' ? HX('#b8f6ff') : colMix(HX('#8fe8ff'), base, kind === 'frost' ? 0.5 : 0.3);
+        inkC.ground(x, 0, radius * 2.9, radius * 2.9, 0.062, [0, 0, 0], 0.55 * k + 0.1, 8, 0.5, seed, 0);
         add.ground(x, 0, radius * 2.7, radius * 2.7, 0.066, colMul(cc, 1.8), 0.8 * k + 0.12, 0, 0, seed, 0);
         add.ground(x, 0, radius * 2.4, radius * 2.4, 0.072, colMul(cc, 2.0), 0.8 * k + 0.08, 8, 0.6, seed, 0);
         add.billboard(cam, x, 0.5, 0.25, 4.4, 4.4, colMul(cc, 1.3), 0.34 * k, 0, 0, 0, 0);
@@ -5126,6 +7355,7 @@ void main(){
           : [[-0.42, 3.1, 0.85, 0.2], [0.36, 2.6, 0.78, -0.16], [0.0, 3.6, 0.72, 0.05]];
         spikes.forEach(([ox, sh, sw, lean], si) => {
           const hh = sh * (0.45 + 0.55 * k);
+          inkC.billboard(cam, x + ox, hh * 0.5 + 0.1, 0.13 + si * 0.07, sw * 2.25, hh * 1.52, [0, 0, 0], 0.85 * (0.35 + 0.65 * k), 5, 0, seed + si + 0.1, lean);
           add.billboard(cam, x + ox, hh * 0.5 + 0.1, 0.18 + si * 0.07, sw * 1.9, hh * 1.35, colMul(cc, 1.1), 0.66 * (0.35 + 0.65 * k), 5, 0, seed + si, lean);
           add.billboard(cam, x + ox + lean * 0.2, hh * 0.56 + 0.1, 0.25 + si * 0.07, sw * 0.72, hh * 0.95, colMix(colMul(cc, 1.75), white, 0.3), 0.82 * (0.35 + 0.65 * k), 5, 0, seed + si + 0.4, lean);
           add.billboard(cam, x + ox + lean * 0.35, hh * 0.9 + 0.1, 0.28 + si * 0.07, 0.42, 0.42, colMix(colMul(cc, 2.0), white, 0.5), 0.7 * k, 2, 0, si, time * 2 + si);
@@ -5142,8 +7372,10 @@ void main(){
         const cc = colMix(HX('#ff7a2a'), base, 0.18);
         add.ground(x, 0, radius * 2.9, radius * 2.9, 0.066, colMul(cc, 1.7), 0.75 * k + 0.12, 0, 0, seed, 0);
         add.ground(x, 0, radius * 2.6, radius * 2.6, 0.072, colMul(HX('#ffd27a'), 2.0), 0.8 * k + 0.08, 8, 0.5, seed, 0);
+        inkC.billboard(cam, x, 1.8, 0.2, 6.8, 7.4, [0, 0, 0], 0.52 * k, 0, 0, 0, 0);
         add.billboard(cam, x, 1.8, 0.3, 6.0, 6.8, colMul(cc, 1.4), 0.44 * k, 0, 0, 0, 0);
         const hh = 4.2 * (0.55 + 0.45 * k);
+        hzBeam(inkC, cam, x, 0.06, 0.06, hh * 1.04, 2.7, [0, 0, 0], 0.8 * k, seed, time);
         hzBeam(add, cam, x, 0.1, 0.08, hh, 2.2, colMul(HX('#ff5a1a'), 0.95), 0.56 * k, seed, time);
         hzBeam(add, cam, x + Math.sin(time * 9 + idx) * 0.14, 0.25, 0.08, hh * 0.86, 1.15, colMul(HX('#ffb347'), 1.15), 0.68 * k, seed + 0.4, time);
         hzBeam(add, cam, x, 0.38, 0.08, hh * 0.68, 0.42, colMul(HX('#ffe08a'), 1.5), 0.82 * k, seed + 0.8, time);
@@ -5161,6 +7393,8 @@ void main(){
         add.ground(x, 0, radius * 2.5, radius * 2.5, 0.072, colMul(cc, 2.2), 0.85 * k + 0.08, 8, 0.5, seed, 0);
         add.billboard(cam, x, 0.45, 0.25, 5.0, 2.4, colMul(cc, 2.2), 0.55 * k, 0, 0, 0, 0);
         add.billboard(cam, x, 8.8, -0.2, 6.0, 4.0, colMul(cc, 1.5), 0.3 * k, 0, 0, 0, 0);
+        hzBeam(inkC, cam, x, 0.0, 0.08, 9.8, 2.2, [0, 0, 0], 0.66 * k, seed, time);
+        drawBoltQuads(inkC, cam, [x + 0.5, 10.4, -0.4], [x + 0.1, 0.1, 0.15], [0, 0, 0], 0.72, 0.8 * k, seed * 100 + 9, time);
         hzBeam(add, cam, x, 0.0, 0.1, 9.6, 1.6, colMul(cc, 0.55), 0.12 * k, seed, time);
         drawBoltQuads(add, cam, [x + 0.5, 10.4, -0.4], [x + 0.1, 0.1, 0.15], cc, 0.5, 0.85 * k, seed * 100 + 9, time);
         drawBoltQuads(add, cam, [x - 0.6, 10.2, -0.2], [x - 0.15, 0.1, 0.2], cc, 0.36, 0.72 * k, seed * 100 + 21, time);
@@ -5182,16 +7416,19 @@ void main(){
         const yDrop = lerp(9.2, 1.0, e);
         const big = kind === 'sword';
         const num = kind === 'rain' ? 4 : kind === 'star' ? 3 : 1;
+        inkC.billboard(cam, x, (yDrop + 9.8) * 0.5, 0.03, big ? 2.3 : 1.4, 9.8 - yDrop, [0, 0, 0], 0.6 * k, 13, 0.5, seed, 0);
         add.billboard(cam, x, (yDrop + 9.8) * 0.5, 0.05, big ? 1.8 : 1.1, 9.8 - yDrop, colMul(cc, 0.8), 0.16 * k, 13, 0.5, seed, 0);
         add.billboard(cam, x, (yDrop + 9.8) * 0.5, 0.1, big ? 0.55 : 0.34, 9.8 - yDrop, colMul(cc, 1.6), 0.32 * k, 13, 0.8, seed + 0.4, 0);
         for (let j = 0; j < num; j++) {
           const off = num === 1 ? 0 : (j - (num - 1) / 2) * (kind === 'rain' ? 0.9 : 0.6);
           const yy = yDrop + (j % 2) * 0.7 + 0.3;
           if (kind === 'sword' || kind === 'rain') {
+            hzSword(inkC, cam, x + off, yy, 0.18 + j * 0.04, big ? 2.42 : 1.32, big ? 5.95 : 3.85, [0, 0, 0], (big ? 0.9 : 0.8) * k, seed + j, off * 0.16);
             hzSword(add, cam, x + off, yy, 0.2 + j * 0.04, big ? 2.0 : 1.05, big ? 5.4 : 3.4, colMul(cc, big ? 1.65 : 1.4), (big ? 0.95 : 0.88) * k, seed + j, off * 0.16);
             hzSword(add, cam, x + off, yy, 0.25 + j * 0.04, big ? 1.1 : 0.58, big ? 4.6 : 2.8, colMix(colMul(cc, 2.0), white, 0.35), (big ? 0.7 : 0.62) * k, seed + j + 0.5, off * 0.16);
             add.billboard(cam, x + off, yy - 1.0, 0.15, 1.2, 2.6, colMul(cc, 1.3), 0.32 * k, 0, 0, 0, 0);
           } else {
+            inkC.billboard(cam, x + off, yy, 0.22, 3.3 + 0.6 * (j % 2), 3.3 + 0.6 * (j % 2), [0, 0, 0], 0.72 * k, 15, 0, j + idx, 0.3 + j * 0.3);
             add.billboard(cam, x + off, yy, 0.25, 2.2 + 0.5 * (j % 2), 2.2 + 0.5 * (j % 2), colMul(cc, 2.1), 0.9 * k, 2, 0, j + idx, time * 3 + j);
             add.billboard(cam, x + off, yy, 0.25, 0.75, 0.75, colMix(colMul(cc, 2.2), white, 0.5), 0.8 * k, 0, 0, 0, 0);
             add.billboard(cam, x + off, yy - 1.2, 0.2, 0.45, 2.8, colMul(cc, 1.7), 0.35 * k, 11, 0, j, 0);
@@ -5199,7 +7436,10 @@ void main(){
         }
         if (tActive > 0.72) {
           const ik = smooth(0.72, 0.9, tActive) * (1 - smooth(0.92, 1, tActive) * 0.5);
+          inkC.billboard(cam, x, 0.55, 0.36, 6.2 * (1 + 0.4 * ik), 3.2 * (1 + 0.4 * ik), [0, 0, 0], 0.78 * ik * k, 16, 0, seed, 0.5);
+          inkC.billboard(cam, x, 1.0, 0.38, 4.2 * (1 + 0.4 * ik), 4.2 * (1 + 0.4 * ik), [0, 0, 0], 0.62 * ik * k, 15, 0, seed + 0.3, 0.4);
           add.billboard(cam, x, 0.55, 0.4, 5.2 * (1 + 0.4 * ik), 2.4 * (1 + 0.4 * ik), colMul(cc, 2.2), 0.72 * ik * k, 0, 0, 0, 0);
+          add.billboard(cam, x, 1.0, 0.42, 3.0 * (1 + 0.3 * ik), 3.0 * (1 + 0.3 * ik), colMix(colMul(cc, 2.4), VC.white, 0.6), 0.85 * ik * k, 15, 0, seed + 0.5, 0.5);
           add.ground(x, 0, 4.8, 4.8, 0.074, colMul(cc, 2.2), 0.7 * ik * k, 8, 0.6, seed, 0);
           spawnHazardHitFlash(stage, x, cc, ik);
         }
@@ -5267,12 +7507,23 @@ void main(){
       this.fx = null;
       this._fxBatch = null;
       this.fxBatch = new FxBatch(32768);
-      this.quadAdd = new QuadBatch(16384);
+      this.quadAdd = new QuadBatch(16200);
       this.quadShadow = new QuadBatch(512);
+      this.quadInk = new QuadBatch(2048);
       this.quadAlpha = new QuadBatch(4096);
       this.ghostBatch = new VBuf(6, 16384);
-      this.tune = { exposure: 0.93, bloom: 0.3, rays: 0.32, ao: 0.8, dof: 1.0, grain: 0.026, adaptive: true };
-      this.debug = { weather: false, auras: false, hazards: false, transient: false, trails: false, ghosts: false, bloom: false, rays: false, dof: false, ao: false, flare: false };
+      this.faceBuf = new VBuf(5, 64);
+      this.tune = { exposure: 0.96, bloom: 0.12, grain: 0.012, sat: 1.16, contrast: 1.07, outline: 1.0, ink: 0.8, adaptive: true };
+      this.debug = { weather: false, auras: false, hazards: false, transient: false, trails: false, ghosts: false, bloom: false, outline: false, faces: false, cinema: false };
+      this.art = null;
+      this._artTex = {};
+      this._artReady = false;
+      this.faceAtlas = null;
+      this.faceTex = null;
+      this.toon = null;
+      this.impact = 0;
+      this.punch = 0;
+      this.cinema = 0;
       this.grade = { shadow: [1, 1, 1], high: [1, 1, 1] };
       this.env = null;
       this.envGlows = [];
@@ -5282,9 +7533,9 @@ void main(){
       this._onLost = (e) => { e.preventDefault(); this._contextLost = true; };
       this._onRestored = () => {
         try {
+          this._artTex = {};
+          this._artReady = false;
           this._initGLResources();
-          this._envReady = false;
-          if (this.env) this._uploadEnv();
           this._createTargets(this.renderW, this.renderH);
           this._contextLost = false;
         } catch (e) {
@@ -5390,58 +7641,65 @@ void main(){
       const gl = this._gl;
       const P = (name, vs, fs) => new Program(gl, name, vs, fs);
       this.prog = {
-        sky: P('sky', GLSL.fullscreenVS, GLSL.skyFS),
-        lit: P('lit', GLSL.litVS, GLSL.litFS),
-        shadow: P('shadow', GLSL.shadowVS, GLSL.shadowFS),
+        backdrop: P('backdrop', GLSL.fullscreenVS, GLSL.backdropFS),
+        lit: P('lit', GLSL.litVS, GLSL.toonFS),
         ghost: P('ghost', GLSL.ghostVS, GLSL.ghostFS),
         quad: P('quad', GLSL.quadVS, GLSL.quadFS),
-        fx: P('fx', GLSL.fxVS, GLSL.fxFS),
-        ao: P('ao', GLSL.fullscreenVS, GLSL.aoFS),
-        aoBlur: P('aoBlur', GLSL.fullscreenVS, GLSL.aoBlurFS),
+        face: P('face', GLSL.faceVS, GLSL.faceFS),
+        outline: P('outline', GLSL.fullscreenVS, GLSL.outlineFS),
         down: P('down', GLSL.fullscreenVS, GLSL.downFS),
         bright: P('bright', GLSL.fullscreenVS, GLSL.brightFS),
         blur: P('blur', GLSL.fullscreenVS, GLSL.blurFS),
-        godray: P('godray', GLSL.fullscreenVS, GLSL.godrayFS),
-        composite: P('composite', GLSL.fullscreenVS, GLSL.compositeFS),
+        anime: P('anime', GLSL.fullscreenVS, GLSL.animeFS),
         fxaa: P('fxaa', GLSL.fullscreenVS, GLSL.fxaaFS),
       };
       this.fsVAO = gl.createVertexArray();
       this.noiseTex = createNoiseTexture(gl, 256);
+      this.faceAtlas = buildFaceAtlas();
+      this.faceTex = this._canvasTex(this.faceAtlas.canvas, false, false);
       this._createBuffers();
-      this._envReady = false;
+      this._artReady = false;
+    }
+    _canvasTex(canvas, flipY, mip) {
+      const gl = this._gl;
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, !!flipY);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+      return tex;
+    }
+    _ensureArt() {
+      if (!this.theme) return;
+      const key = this.theme.key || 'maple';
+      if (!this._artTex[key]) {
+        const built = buildStageArt(key, this.classic);
+        this._artTex[key] = {
+          bg: this._canvasTex(built.bg, true, true),
+          fg: this._canvasTex(built.fg, true, true),
+        };
+      }
+      this.art = this._artTex[key];
+      this._artReady = true;
     }
     _createBuffers() {
       const gl = this._gl;
-      this.sb = {
-        near: this._slot(_LIT_LAYOUT, 52, gl.STATIC_DRAW),
-        far: this._slot(_LIT_LAYOUT, 52, gl.STATIC_DRAW),
-        ground: this._slot(_LIT_LAYOUT, 52, gl.STATIC_DRAW),
-        water: this._slot(_LIT_LAYOUT, 52, gl.STATIC_DRAW),
-      };
       this.db = {
         chars: [this._slot(_LIT_LAYOUT, 52), this._slot(_LIT_LAYOUT, 52)],
         ghost: this._slot(_GHOST_LAYOUT, 24),
-        fx: this._slot(_FX_LAYOUT, 36),
         qAdd: this._slot(_QUAD_LAYOUT, 52),
         qShadow: this._slot(_QUAD_LAYOUT, 52),
+        qInk: this._slot(_QUAD_LAYOUT, 52),
         qAlpha: this._slot(_QUAD_LAYOUT, 52),
+        face: this._slot([[0, 3, 0], [1, 2, 12]], 20),
       };
     }
-    _uploadEnv() {
-      const gl = this._gl;
-      if (!gl || !this.env || !this.sb) return;
-      const up = (slot, mb) => {
-        const data = mb.buf.a.subarray(0, mb.buf.n);
-        gl.bindBuffer(gl.ARRAY_BUFFER, slot.buf);
-        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-        slot.count = mb.buf.n / 13;
-      };
-      up(this.sb.near, this.env.near);
-      up(this.sb.far, this.env.far);
-      up(this.sb.ground, this.env.ground);
-      up(this.sb.water, this.env.water);
-      this._envReady = true;
-    }
+    _uploadEnv() { this._envReady = true; }
     _uploadDynamic() {
       const gl = this._gl;
       const up = (slot, buf) => {
@@ -5453,23 +7711,11 @@ void main(){
       up(this.db.chars[0], this.fi[0].mb.buf);
       up(this.db.chars[1], this.fi[1].mb.buf);
       up(this.db.ghost, this.ghostBatch);
-      // Keep the additive FX VBO at a stable minimum size (avoids tiny dynamic buffers
-      // and keeps the same allocation path for trails, arcs and bolts).
-      {
-        const buf = this.fxBatch.buf;
-        let data = buf.a.subarray(0, buf.n);
-        if (data.length < 12288) {
-          const padded = new Float32Array(12288);
-          padded.set(data);
-          data = padded;
-        }
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.db.fx.buf);
-        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-        this.db.fx.count = buf.n / this.db.fx.floats;
-      }
       up(this.db.qAdd, this.quadAdd.buf);
       up(this.db.qShadow, this.quadShadow.buf);
+      up(this.db.qInk, this.quadInk.buf);
       up(this.db.qAlpha, this.quadAlpha.buf);
+      up(this.db.face, this.faceBuf);
     }
 
     // ---- render targets --------------------------------------------------------
@@ -5487,13 +7733,6 @@ void main(){
           gl.deleteTexture(this.scene.depthTex);
         } catch (e) {}
         this.scene = null;
-      }
-      if (this.shadow) {
-        try {
-          gl.deleteFramebuffer(this.shadow.fbo);
-          gl.deleteTexture(this.shadow.tex);
-        } catch (e) {}
-        this.shadow = null;
       }
       if (this.rt) {
         for (const k in this.rt) {
@@ -5515,6 +7754,7 @@ void main(){
       const hw = Math.max(1, Math.ceil(w / 2)), hh = Math.max(1, Math.ceil(h / 2));
       const qw = Math.max(1, Math.ceil(w / 4)), qh = Math.max(1, Math.ceil(h / 4));
       const ew = Math.max(1, Math.ceil(w / 8)), eh = Math.max(1, Math.ceil(h / 8));
+      void hw; void hh;
       // --- scene MRT + depth texture ---
       const sc = {};
       sc.fbo = gl.createFramebuffer();
@@ -5543,35 +7783,11 @@ void main(){
       if (st !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Stage3D: scene framebuffer incomplete (0x' + st.toString(16) + ')');
       sc.w = w; sc.h = h;
       this.scene = sc;
-      // --- shadow map ---
-      const ss = this.shadowSize;
-      const sh = { size: ss };
-      sh.fbo = gl.createFramebuffer();
-      sh.tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, sh.tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, ss, ss, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, sh.fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sh.tex, 0);
-      gl.drawBuffers([gl.NONE]);
-      gl.readBuffer(gl.NONE);
-      st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-      if (st !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Stage3D: shadow framebuffer incomplete (0x' + st.toString(16) + ')');
-      this.shadow = sh;
-      // --- post targets ---
+      // --- post targets: 3-level bloom + LDR ---
       const rt = {};
-      rt.aoA = this._newRT(hw, hh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-      rt.aoB = this._newRT(hw, hh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-      rt.dofA = this._newRT(hw, hh, CI, gl.RGBA, CT, gl.LINEAR);
-      rt.dofB = this._newRT(hw, hh, CI, gl.RGBA, CT, gl.LINEAR);
-      rt.rays = this._newRT(hw, hh, CI, gl.RGBA, CT, gl.LINEAR);
       rt.bloomA = [this._newRT(hw, hh, CI, gl.RGBA, CT, gl.LINEAR), this._newRT(qw, qh, CI, gl.RGBA, CT, gl.LINEAR), this._newRT(ew, eh, CI, gl.RGBA, CT, gl.LINEAR)];
       rt.bloomT = [this._newRT(hw, hh, CI, gl.RGBA, CT, gl.LINEAR), this._newRT(qw, qh, CI, gl.RGBA, CT, gl.LINEAR), this._newRT(ew, eh, CI, gl.RGBA, CT, gl.LINEAR)];
+      rt.ink = this._newRT(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
       rt.ldr = this._newRT(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
       this.rt = rt;
       this.rtSizes = { hw, hh, qw, qh, ew, eh };
@@ -5590,15 +7806,14 @@ void main(){
       }
       cw = Math.round(cw); ch = Math.round(ch);
       if (!force && cw === this.cssW && ch === this.cssH && this.rt) return false;
-      const dpr = Math.min(1.6, window.devicePixelRatio || 1);
-      // Render at CSS resolution on standard displays, supersample up to 1.5x on hi-DPI.
-      let scale = Math.min(1.5, Math.max(1.0, dpr));
-      scale = Math.min(scale, 1600 / cw, 900 / ch);
+      // 30HX-class GPU: supersample 1.35x at 720p-ish, 1.0x at 1080p; adaptive
+      // resolution steps down automatically if a weaker GPU can't hold 60fps.
+      let scale = Math.min(1.35, 1920 / cw, 1080 / ch);
       scale *= this._perf.scale || 1;
-      scale = Math.max(0.5, Math.min(1.5, scale));
+      scale = Math.max(0.5, Math.min(1.35, scale));
       let w = Math.round(cw * scale), h = Math.round(ch * scale);
-      w = clamp(w, 320, 1600);
-      h = clamp(h, 200, 900);
+      w = clamp(w, 320, 1920);
+      h = clamp(h, 200, 1080);
       this.cssW = cw; this.cssH = ch;
       this.renderW = w; this.renderH = h;
       if (this._canvas) {
@@ -5649,33 +7864,40 @@ void main(){
       this.moonDir = computeMoonDir(this.theme);
       this.time = 0;
       this._t = 0;
-      this.cam = { dist: 19.2, follow: 0, time: 0 };
+      this.cam = { dist: 13.0, follow: 0, time: 0 };
       this.lightning = null;
       this.lightningTimer = this.theme.sky.lightning > 0 ? 0.55 + Math.random() * 0.4 : 0;
       this._hazFlash = null;
       this._lastNow = 0;
       this._lastVfxError = null;
+      this.impact = 0;
+      this.punch = 0;
+      this.cinema = 0;
+      this.impactColor = this.theme.pal.accent;
+      this.cinemaColor = this.theme.pal.accent;
+      const art = TOON_ART[this.theme.key] || TOON_ART.maple;
+      this.toon = {
+        shadow: HX(art.shadow), mid: HX(art.mid), lit: HX(art.lit), rim: HX(art.rim), ink: HX(art.ink),
+        amb: this.theme.light ? colMul(this.theme.light.skyAmb, 0.9) : [0.3, 0.3, 0.6],
+      };
       const grads = {
-        maple: { s: [1.0, 0.93, 1.04], h: [1.06, 0.98, 0.9] },
-        bamboo: { s: [0.9, 1.02, 0.98], h: [1.0, 1.03, 0.9] },
-        snow: { s: [0.88, 0.95, 1.12], h: [1.02, 1.02, 0.96] },
-        storm: { s: [0.88, 0.9, 1.14], h: [0.95, 0.94, 1.08] },
-        fire: { s: [1.04, 0.92, 0.92], h: [1.1, 0.98, 0.82] },
-        eclipse: { s: [1.0, 0.9, 1.1], h: [1.08, 0.98, 0.85] },
-        abyss: { s: [1.02, 0.9, 1.08], h: [1.08, 0.94, 1.0] },
-        celestial: { s: [1.0, 0.95, 1.06], h: [1.08, 1.0, 0.85] },
+        maple: { s: [1.0, 0.96, 1.02], h: [1.05, 1.0, 0.94] },
+        bamboo: { s: [0.94, 1.0, 1.0], h: [1.0, 1.04, 0.98] },
+        snow: { s: [0.94, 0.98, 1.06], h: [1.02, 1.02, 1.0] },
+        storm: { s: [0.95, 0.95, 1.06], h: [1.0, 1.0, 1.05] },
+        fire: { s: [1.03, 0.97, 0.96], h: [1.07, 1.0, 0.92] },
+        eclipse: { s: [1.02, 0.96, 1.04], h: [1.06, 1.0, 0.94] },
+        abyss: { s: [1.03, 0.96, 1.03], h: [1.06, 0.98, 1.0] },
+        celestial: { s: [1.0, 0.99, 1.04], h: [1.05, 1.02, 0.95] },
       };
       const gg = grads[this.theme.key] || grads.maple;
       this.grade = { shadow: gg.s, high: gg.h };
-      // build set & fighters
-      this.env = buildEnv(idx, this.theme, this.classic);
-      this.envGlows = this.env.glows || [];
+      // painted 2D-anime stage (original 3D env builders are retired)
+      this.env = null;
+      this.envGlows = [];
+      try { this._ensureArt(); } catch (e) { this._lastVfxError = e; }
       initFighterFx(this, d);
       resetFx(this, true);
-      this._envReady = false;
-      if (this._gl && this.sb) {
-        try { this._uploadEnv(); } catch (e) { this._envReady = false; }
-      }
     }
 
     clear() {
@@ -5748,7 +7970,7 @@ void main(){
       const world = document.getElementById('world');
       if (world && (world.clientWidth !== this.cssW || world.clientHeight !== this.cssH) && world.clientWidth > 16) this._resize(false);
       if (!this.rt || !this.scene) return;
-      if (!this._envReady && this.env) this._uploadEnv();
+      if (!this.art || !this._artReady) { try { this._ensureArt(); } catch (e) { this._lastVfxError = e; } }
       if (!this.fi || this.fi.length < 2) initFighterFx(this, d);
       const time = this.time;
       const cam = setupCamera(this, d, time);
@@ -5760,7 +7982,15 @@ void main(){
       this.fxBatch.reset();
       this.quadAdd.reset();
       this.quadShadow.reset();
+      this.quadInk.reset();
       this.quadAlpha.reset();
+      this.faceBuf.reset();
+      if (!this.debug.faces && this.faceAtlas) {
+        for (let i = 0; i < 2; i++) {
+          const q = this.fi[i].info && this.fi[i].info.faceQuad;
+          if (q) pushFaceQuad(this.faceBuf, q);
+        }
+      }
       // contact blob shadows
       for (let i = 0; i < 2; i++) {
         const f = d.units[i], fi = this.fi[i];
@@ -5773,11 +8003,11 @@ void main(){
       }
       const dbg = this.debug || {};
       if (!dbg.weather) renderWeather(this, cam, this.quadAdd, this.quadAlpha, this.fxBatch, time);
-      if (!dbg.auras) { try { renderAuras(this, d, cam, this.quadAdd, this.fxBatch, time); } catch (e) { this._lastVfxError = e; } }
-      if (!dbg.hazards) { try { renderHazards(this, d, cam, this.quadAdd, this.quadAlpha, this.fxBatch, time); } catch (e) { this._lastVfxError = e; } }
-      if (!dbg.transient) { try { renderTransient(this, d, cam, this.quadAdd, this.quadAlpha, this.fxBatch, time); } catch (e) { this._lastVfxError = e; } }
+      if (!dbg.auras) { try { renderAuras(this, d, cam, this.quadAdd, this.fxBatch, time, this.quadInk); } catch (e) { this._lastVfxError = e; } }
+      if (!dbg.hazards) { try { renderHazards(this, d, cam, this.quadAdd, this.quadAlpha, this.fxBatch, time, this.quadInk); } catch (e) { this._lastVfxError = e; } }
+      if (!dbg.transient) { try { renderTransient(this, d, cam, this.quadAdd, this.quadAlpha, this.fxBatch, time, this.quadInk); } catch (e) { this._lastVfxError = e; } }
       for (let i = 0; i < 2; i++) sampleTrail(this, d.units[i], this.fi[i], time);
-      if (!dbg.trails) { try { buildTrails(this, this.quadAdd, cam, time); } catch (e) { this._lastVfxError = e; } }
+      if (!dbg.trails) { try { buildTrails(this, this.quadAdd, cam, time, this.quadInk); } catch (e) { this._lastVfxError = e; } }
       // afterimages
       if (!dbg.ghosts) {
         for (let i = 0; i < 2; i++) captureGhosts(this, d.units[i], this.fi[i], time, dt);
@@ -5805,8 +8035,8 @@ void main(){
       };
       for (let i = 0; i < 2; i++) {
         const l = th.lanterns[i];
-        if (l) put(i, [l.x, l.y - 0.3, l.z + 0.6], l.col, 1.55, 11.5);
-        else put(i, [i ? 8 : -8, 4, -4], th.pal.glow, 0.6, 9);
+        if (l) put(i, [l.x, l.y - 0.3, l.z + 0.6], l.col, 1.05, 11.5);
+        else put(i, [i ? 8 : -8, 4, -4], th.pal.glow, 0.5, 9);
       }
       const [p, e] = d.units;
       const fi0 = this.fi[0], fi1 = this.fi[1];
@@ -5814,8 +8044,8 @@ void main(){
       const ecol = fi1 && fi1.spec ? (fi1.spec.elite ? colMix(fi1.spec.aura, VC.gold, 0.25) : fi1.spec.aura) : VC.orange;
       const ppos = fi0 && fi0.info ? fi0.info.chest : [0, 2, 0.3];
       const epos = fi1 && fi1.info ? fi1.info.chest : [3, 2, 0.3];
-      let pI = 0.85 + (p.act === 'charge' ? (p.charge || 0) * 2.4 : 0) + (p.act === 'attack' ? 1.0 : 0) + (p.energy >= 100 ? 0.45 : 0);
-      let eI = 0.65 + (d.awake ? 0.7 : 0) + (d.enrage ? 1.0 : 0) + (e.act === 'attack' ? 0.65 : 0) + (e.act === 'cast' ? 0.9 : 0);
+      let pI = 0.22 + (p.act === 'charge' ? (p.charge || 0) * 2.0 : 0) + (p.act === 'attack' ? 0.55 : 0) + (p.energy >= 100 ? 0.35 : 0);
+      let eI = 0.16 + (d.awake ? 0.6 : 0) + (d.enrage ? 0.8 : 0) + (e.act === 'attack' ? 0.45 : 0) + (e.act === 'cast' ? 0.6 : 0);
       if (p.act === 'down') pI *= 0.3;
       if (e.act === 'down') eI *= 0.2;
       put(2, [ppos[0], ppos[1] + 0.3, ppos[2] + 0.6], pcol, pI, 7.5);
@@ -5823,17 +8053,11 @@ void main(){
       const fl = (this.flashes || []).map((f) => ({ f, k: f.power * (1 - f.age / f.life) })).sort((a, b) => b.k - a.k);
       for (let i = 0; i < 2; i++) {
         const it = fl[i];
-        if (it) put(4 + i, [it.f.x, it.f.y + 0.2, it.f.z + 0.4], it.f.color, 3.6 * it.k, Math.max(7, it.f.range * 0.85));
+        if (it) put(4 + i, [it.f.x, it.f.y + 0.2, it.f.z + 0.4], it.f.color, 1.7 * it.k, Math.max(6, it.f.range * 0.8));
         else put(4 + i, [0, -50, 0], [0, 0, 0], 0, 1);
       }
       this.lightPos = pos;
       this.lightCol = col;
-      // shadow matrix
-      const target = [0, 3.2, -2];
-      const eye = [target[0] + SUN_DIR[0] * 48, target[1] + SUN_DIR[1] * 48, target[2] + SUN_DIR[2] * 48];
-      const lv = M4.lookAt(eye, target, [0, 1, 0]);
-      const lp = M4.ortho(-28, 28, -22, 22, 1, 115);
-      this.lightVP = M4.mul(lp, lv);
     }
 
     _drawFull(rt, w, h, prog, texs) {
@@ -5852,127 +8076,46 @@ void main(){
 
     _renderPasses(d, cam, moonUV, time) {
       const gl = this._gl;
-      const th = this.theme, L = th.light, SK = th.sky;
+      const th = this.theme, SK = th.sky;
       const W = this.renderW, H = this.renderH;
       const { hw, hh, qw, qh, ew, eh } = this.rtSizes;
       const rt = this.rt;
-      // ================= shadow map ==========================================
-      const ss = this.shadow.size;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow.fbo);
-      gl.viewport(0, 0, ss, ss);
-      gl.drawBuffers([gl.NONE]);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LEQUAL);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.CULL_FACE);
-      gl.clearDepth(1);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      {
-        const sp = this.prog.shadow.use();
-        sp.setMat4('uLightVP', this.lightVP);
-        gl.bindVertexArray(this.sb.near.vao);
-        if (this.sb.near.count) gl.drawArrays(gl.TRIANGLES, 0, this.sb.near.count);
-        for (let i = 0; i < 2; i++) {
-          gl.bindVertexArray(this.db.chars[i].vao);
-          if (this.db.chars[i].count) gl.drawArrays(gl.TRIANGLES, 0, this.db.chars[i].count);
-        }
-      }
-      // ================= HDR scene ============================================
+      const dbg = this.debug || {};
+      const bgTex = this.art && this.art.bg, fgTex = this.art && this.art.fg;
+      const followX = this.cam ? (this.cam.follow || 0) : 0;
+      const bgZoom = clamp(12.6 / Math.max(1, cam.dist), 0.93, 1.25);
+      const fgZoom = 1 + (bgZoom - 1) * 1.7;
+
+      // ================= HDR scene (backdrop + characters + ink + faces + FX) ====
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.fbo);
       gl.viewport(0, 0, W, H);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-      gl.clearColor(0, 0, 0, 1);
+      gl.clearColor(0, 0, 0, 0);
       gl.clearDepth(1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const ltn = lightningStrength(this, time) * Math.min(1, SK.lightning);
-      // --- sky ---
+
+      // ---- painted 2D backdrop ----
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(false);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(this.fsVAO);
-      {
-        const sp = this.prog.sky.use();
-        sp.setMat4('uInvVP', cam.invVP);
-        sp.set3f('uCamPos', cam.pos);
-        sp.set3f('uMoonDir', this.moonDir);
-        sp.set1f('uTime', time);
-        sp.set1f('uMoonSize', SK.moonSize);
-        sp.set3f('uSkyTop', SK.top);
-        sp.set3f('uSkyMid', SK.mid);
-        sp.set3f('uSkyHorizon', SK.horizon);
-        sp.set3f('uSkyGlow', SK.glow);
-        sp.set3f('uCloud', SK.cloud);
-        sp.set3f('uCloudDark', SK.cloudDark);
-        sp.set3f('uMoon', SK.moon);
-        sp.set3f('uMoonGlow', SK.moonGlow);
-        sp.set3f('uFog', L.fog);
-        sp.set3f('uAuroraCol', colMix(th.pal.accent, th.pal.glow, 0.35));
-        sp.set1f('uStars', SK.stars);
-        sp.set1f('uClouds', SK.clouds);
-        sp.set1f('uEclipse', SK.eclipse);
-        sp.set1f('uAurora', SK.aurora);
-        sp.set1f('uLightning', ltn);
-        sp.set1f('uGain', SK.gain);
+      if (bgTex) {
+        const bp = this.prog.backdrop.use();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, bgTex);
+        bp.set1i('uBg', 0);
+        bp.set2f('uShift', -followX * 0.0075, 0);
+        bp.set1f('uZoom', bgZoom);
+        bp.set1f('uAspect', W / H);
+        bp.set1f('uTime', time);
+        bp.set1f('uGain', 1.0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      // --- opaque ---
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LEQUAL);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.CULL_FACE);
-      {
-        const lp = this.prog.lit.use();
-        lp.setMat4('uVP', cam.vp);
-        lp.setMat4('uLightVP', this.lightVP);
-        lp.set3f('uCamPos', cam.pos);
-        lp.set3f('uSunDir', SUN_DIR);
-        lp.set3f('uSunCol', colMul(L.sun, L.sunI));
-        lp.set3f('uRimDir', RIM_DIR);
-        lp.set3f('uRimCol', colMul(L.rim, L.rimI));
-        lp.set3f('uSkyAmb', colMul(L.skyAmb, 1.35));
-        lp.set3f('uGndAmb', colMul(L.gndAmb, 1.25));
-        lp.set3f('uFogCol', L.fog);
-        lp.set3f('uFogSun', colMix(L.fog, SK.glow, 0.55));
-        lp.set3f('uMoonDir', this.moonDir);
-        lp.set3f('uMoonCol', colMul(colMix(SK.moon, SK.moonGlow, 0.55), 1.5));
-        lp.set3f('uEnvTop', SK.top);
-        lp.set3f('uEnvHorizon', colMix(SK.horizon, SK.glow, 0.28));
-        lp.set1f('uTime', time);
-        lp.set1f('uFogDensity', L.fogDensity);
-        lp.set1f('uFogHeight', L.fogHeight);
-        lp.set1f('uShadowTexel', 1 / this.shadow.size);
-        lp.set1f('uShadowStrength', L.shadow);
-        lp.set1f('uReflect', 1.0);
-        lp.set3f('uGBase', th.ground.base);
-        lp.set3f('uGAlt', th.ground.alt);
-        lp.set3f('uGAccent', th.ground.accent);
-        lp.set3f('uGGrout', th.ground.grout);
-        lp.set1f('uGroundType', th.ground.type);
-        lp.set3fv('uPointPos[0]', this.lightPos);
-        lp.set4fv('uPointCol[0]', this.lightCol);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.shadow.tex);
-        lp.set1i('uShadow', 0);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, this.noiseTex);
-        lp.set1i('uNoise', 1);
-        const drawSlot = (slot) => {
-          if (!slot.count) return;
-          gl.bindVertexArray(slot.vao);
-          gl.drawArrays(gl.TRIANGLES, 0, slot.count);
-        };
-        drawSlot(this.sb.far);
-        drawSlot(this.sb.ground);
-        drawSlot(this.sb.near);
-        drawSlot(this.sb.water);
-        for (let i = 0; i < 2; i++) drawSlot(this.db.chars[i]);
-      }
-      // --- ghosts / afterimages (additive) ---
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-      gl.depthMask(false);
-      if (this.db.ghost.count) {
+
+      // ---- afterimage silhouettes (additive, drawn BEHIND the fighters so they
+      // only read as coloured smear outlines instead of washing over the bodies) ----
+      if (this.db.ghost.count && !dbg.ghosts) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE);
         const gp = this.prog.ghost.use();
@@ -5981,11 +8124,52 @@ void main(){
         gl.drawArrays(gl.TRIANGLES, 0, this.db.ghost.count);
         gl.disable(gl.BLEND);
       }
-      // --- quad batches: blob shadows, additive decals/sprites, FX mesh, alpha weather ---
+
+      // ---- toon characters ----
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.CULL_FACE);
+      {
+        const tp = this.prog.lit.use();
+        tp.setMat4('uVP', cam.vp);
+        tp.set3f('uCamPos', cam.pos);
+        tp.set3f('uSunDir', SUN_DIR);
+        tp.set3f('uRimDir', RIM_DIR);
+        tp.set3f('uShadowCol', this.toon ? this.toon.shadow : [0.2, 0.2, 0.5]);
+        tp.set3f('uMidCol', this.toon ? this.toon.mid : [0.7, 0.6, 0.8]);
+        tp.set3f('uLitCol', this.toon ? this.toon.lit : [1.3, 1.2, 1.0]);
+        tp.set3f('uRimCol', this.toon ? this.toon.rim : [1.0, 0.6, 0.2]);
+        tp.set3f('uAmbCol', this.toon ? this.toon.amb : [0.3, 0.3, 0.6]);
+        tp.set3fv('uPointPos[0]', this.lightPos);
+        tp.set4fv('uPointCol[0]', this.lightCol);
+        for (let i = 0; i < 2; i++) {
+          const slot = this.db.chars[i];
+          if (!slot.count) continue;
+          gl.bindVertexArray(slot.vao);
+          gl.drawArrays(gl.TRIANGLES, 0, slot.count);
+        }
+      }
+
+      // ---- painted anime faces (textured overlay, depth-tested) ----
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
       gl.depthMask(false);
-      const dbgDraw = this.debug || {};
+      if (!dbg.faces && this.faceBuf.n && this.faceTex) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        const fp = this.prog.face.use();
+        fp.setMat4('uVP', cam.vp);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.faceTex);
+        fp.set1i('uAtlas', 0);
+        gl.bindVertexArray(this.db.face.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, this.db.face.count);
+        gl.disable(gl.BLEND);
+      }
+
+      // ---- quad batches: contact shadows, ink, additive anime FX, weather ----
       {
         const qp = this.prog.quad.use();
         qp.setMat4('uVP', cam.vp);
@@ -5994,92 +8178,67 @@ void main(){
         qp.set1i('uNoise', 0);
         qp.set1f('uTime', time);
         qp.set1f('uScale', 1.0);
-        const drawQ = (slot, additive) => {
+        const drawQ = (slot, additive, scale) => {
           if (!slot.count) return;
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.ONE, additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-          qp.set1f('uScale', additive ? 0.78 : 1.0);
+          qp.set1f('uScale', scale == null ? 1.0 : scale);
           gl.bindVertexArray(slot.vao);
           gl.drawArrays(gl.TRIANGLES, 0, slot.count);
         };
-        drawQ(this.db.qShadow, false);
-        drawQ(this.db.qAdd, true);
-        // NOTE: the additive ribbon/beam mesh batch was retired after it proved unstable
-        // on some ANGLE backends; all VFX are now drawn as procedural additive quads.
-        if (false && this.db.fx.count && !dbgDraw.noFx) {
-          gl.enable(gl.BLEND);
-          gl.blendFunc(gl.ONE, gl.ONE);
-          const fp = this.prog.fx.use();
-          fp.setMat4('uVP', cam.vp);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, this.noiseTex);
-          fp.set1i('uNoise', 0);
-          fp.set1f('uTime', time);
-          gl.bindVertexArray(this.db.fx.vao);
-          gl.drawArrays(gl.TRIANGLES, 0, this.db.fx.count);
-        }
-        drawQ(this.db.qAlpha, false);
+        drawQ(this.db.qShadow, false, 1.0);
+        drawQ(this.db.qInk, false, 1.0);
+        drawQ(this.db.qAdd, true, 0.95);
+        drawQ(this.db.qAlpha, false, 1.0);
         gl.disable(gl.BLEND);
       }
       gl.depthMask(true);
       gl.disable(gl.DEPTH_TEST);
 
-      const dbgPost = this.debug || {};
-      // ================= SSAO ==================================================
-      gl.disable(gl.BLEND);
-      if (!dbgPost.ao) {
-        const ao = this.prog.ao;
-        ao.set1i('uDepth', 0);
-        ao.set1i('uNormal', 1);
-        ao.set1i('uNoise', 2);
-        ao.setMat4('uInvVP', cam.invVP);
-        ao.set3f('uCamPos', cam.pos);
-        ao.set2f('uRes', hw, hh);
-        ao.set1f('uFocal', cam.proj[5]);
-        ao.set1f('uRadius', 0.82);
-        ao.set1f('uStrength', 0.62);
-        ao.set1f('uTime', time);
-        this._drawFull(rt.aoA, hw, hh, ao, [this.scene.depthTex, this.scene.color1, this.noiseTex]);
+      // ================= bold ink outline -> separate target ====================
+      let inkOn = false;
+      if (!dbg.outline && this.tune.outline > 0.01) {
+        inkOn = true;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, rt.ink.fbo);
+        gl.viewport(0, 0, W, H);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        const op = this.prog.outline.use();
+        op.set1i('uDepth', 0);
+        op.set1i('uNormal', 1);
+        op.set2f('uTexel', 1 / W, 1 / H);
+        op.set2f('uRes', W, H);
+        op.set1f('uNear', cam.near);
+        op.set1f('uFar', cam.far);
+        op.set1f('uThick', this.tune.outline * 2.0 * (H / 708));
+        op.set1f('uStrength', 0.94);
+        op.set1f('uInnerStrength', this.tune.ink);
+        op.set3f('uInk', this.toon ? this.toon.ink : [0.02, 0.01, 0.04]);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.scene.depthTex);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.scene.color1);
+        gl.bindVertexArray(this.fsVAO);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      if (!dbgPost.ao) {
-        const ab = this.prog.aoBlur.use();
-        ab.set1i('uTex', 0);
-        ab.set1i('uDepth', 1);
-        ab.set2f('uRes', hw, hh);
-        ab.set1f('uNear', cam.near);
-        ab.set1f('uFar', cam.far);
-        this._drawFull(rt.aoB, hw, hh, ab, [rt.aoA.tex, this.scene.depthTex]);
-      }
-      // ================= DOF half-res blur =====================================
-      if (!dbgPost.dof) {
-        this.prog.down.set1i('uTex', 0);
-        this.prog.down.set2f('uTexel', 1 / W, 1 / H);
-        this._drawFull(rt.dofA, hw, hh, this.prog.down, [this.scene.color0]);
-        const bl = this.prog.blur;
-        bl.set1i('uTex', 0);
-        bl.set2f('uTexel', 1 / hw, 1 / hh);
-        bl.set2f('uDir', 1.55, 0);
-        this._drawFull(rt.dofB, hw, hh, bl, [rt.dofA.tex]);
-        bl.set2f('uDir', 0, 1.55);
-        this._drawFull(rt.dofA, hw, hh, bl, [rt.dofB.tex]);
-      }
-      // ================= bloom =================================================
-      if (!dbgPost.bloom) {
+
+      // ================= subtle bloom on bright anime peaks =====================
+      if (!dbg.bloom && this.tune.bloom > 0.001) {
         const bright = this.prog.bright;
         bright.set1i('uTex', 0);
         bright.set2f('uTexel', 1 / W, 1 / H);
-        bright.set1f('uThreshold', 1.5);
+        bright.set1f('uThreshold', 1.02);
         this._drawFull(rt.bloomA[0], hw, hh, bright, [this.scene.color0]);
         const bl = this.prog.blur;
         const down = this.prog.down;
         bl.set1i('uTex', 0);
-        // level 0 (half)
         bl.set2f('uTexel', 1 / hw, 1 / hh);
         bl.set2f('uDir', 1.35, 0);
         this._drawFull(rt.bloomT[0], hw, hh, bl, [rt.bloomA[0].tex]);
         bl.set2f('uDir', 0, 1.35);
         this._drawFull(rt.bloomA[0], hw, hh, bl, [rt.bloomT[0].tex]);
-        // downsample + blur level 1 (quarter)
         down.set1i('uTex', 0);
         down.set2f('uTexel', 1 / hw, 1 / hh);
         this._drawFull(rt.bloomA[1], qw, qh, down, [rt.bloomA[0].tex]);
@@ -6088,7 +8247,6 @@ void main(){
         this._drawFull(rt.bloomT[1], qw, qh, bl, [rt.bloomA[1].tex]);
         bl.set2f('uDir', 0, 1.3);
         this._drawFull(rt.bloomA[1], qw, qh, bl, [rt.bloomT[1].tex]);
-        // level 2 (eighth)
         down.set2f('uTexel', 1 / qw, 1 / qh);
         this._drawFull(rt.bloomA[2], ew, eh, down, [rt.bloomA[1].tex]);
         bl.set2f('uTexel', 1 / ew, 1 / eh);
@@ -6097,57 +8255,50 @@ void main(){
         bl.set2f('uDir', 0, 1.25);
         this._drawFull(rt.bloomA[2], ew, eh, bl, [rt.bloomT[2].tex]);
       }
-      // ================= volumetric light shafts ================================
-      if (!dbgPost.rays) {
-        const gr = this.prog.godray;
-        gr.set1i('uScene', 0);
-        gr.set1i('uDepth', 1);
-        gr.set2f('uMoon', moonUV[0], moonUV[1]);
-        gr.set1f('uStrength', 1.0);
-        this._drawFull(rt.rays, hw, hh, gr, [this.scene.color0, this.scene.depthTex]);
-      }
-      // ================= composite =============================================
+
+      // ================= anime composite =======================================
       {
-        const dbg = this.debug || {};
         const safe = this.scene.color0;
-        const cp = this.prog.composite;
+        const cp = this.prog.anime.use();
         cp.set1i('uScene', 0);
-        cp.set1i('uDepth', 1);
-        cp.set1i('uAO', 2);
-        cp.set1i('uBloom0', 3);
-        cp.set1i('uBloom1', 4);
-        cp.set1i('uBloom2', 5);
-        cp.set1i('uDof', 6);
-        cp.set1i('uRays', 7);
+        cp.set1i('uBloom0', 1);
+        cp.set1i('uBloom1', 2);
+        cp.set1i('uBloom2', 3);
+        cp.set1i('uFg', 4);
+        cp.set1i('uInk', 5);
+        cp.set1f('uInkOn', inkOn ? 1.0 : 0.0);
+        cp.set1f('uCutInBlend', dbg.showInk ? 2.0 : 0.0);
+        this._inkOn = inkOn;
         cp.set2f('uRes', W, H);
         cp.set1f('uTime', time);
-        cp.set1f('uExposure', L.exposure * this.tune.exposure);
+        cp.set1f('uExposure', this.tune.exposure);
         cp.set1f('uBloomStrength', dbg.bloom ? 0 : this.tune.bloom);
-        cp.set1f('uRayStrength', dbg.rays ? 0 : SK.rays * this.tune.rays);
-        cp.set1f('uAOStrength', dbg.ao ? 0 : this.tune.ao);
-        cp.set1f('uFocus', cam.focus);
-        cp.set1f('uNear', cam.near);
-        cp.set1f('uFar', cam.far);
-        cp.set1f('uAspect', W / H);
-        cp.set1f('uCA', this.ca);
-        let motion = 0;
-        if (d.slow > 0) motion = Math.max(motion, 0.014);
-        if (this.finisher) motion = Math.max(motion, 0.022);
-        for (const f of d.units) if (f.act === 'dash' || (f.act === 'attack' && attacks[f.attack]?.ult)) motion = Math.max(motion, 0.018);
-        if (d.phase === 'awaken') motion = Math.max(motion, 0.013);
-        cp.set1f('uMotion', motion);
-        cp.set1f('uFlash', this.flash);
-        cp.set3f('uFlashColor', [1.0, 0.88, 0.68]);
-        cp.set1f('uFlare', dbg.flare ? 0 : SK.flare);
-        cp.set3f('uFlareColor', SK.moonGlow);
-        cp.set1f('uGrain', this.tune.grain);
+        cp.set1f('uSat', this.tune.sat);
+        cp.set1f('uContrast', this.tune.contrast);
         cp.set1f('uVignette', 1);
-        cp.set1f('uSat', 1.09);
-        cp.set1f('uContrast', 1.045);
-        cp.set2f('uMoonScreen', moonUV[0], moonUV[1]);
+        cp.set1f('uGrain', this.tune.grain);
+        cp.set1f('uCA', (this.ca || 0) * 0.55);
+        cp.set1f('uAspect', W / H);
+        cp.set1f('uFlash', this.flash || 0);
+        cp.set3f('uFlashColor', [1.0, 0.95, 0.82]);
+        cp.set1f('uImpact', this.impact || 0);
+        cp.set3f('uImpactColor', this.impactColor || [1.0, 0.72, 0.32]);
+        let cinema = dbg.cinema ? 0 : (this.cinema || 0);
+        if (cinema > 0.001) {
+          let col = th.pal.accent || [1, 0.7, 0.2];
+          if (this.cinemaColor) col = this.cinemaColor;
+          cp.set1f('uCinema', cinema);
+          cp.set3f('uCinemaCol', col);
+        } else {
+          cp.set1f('uCinema', 0);
+          cp.set3f('uCinemaCol', [1, 0.7, 0.2]);
+        }
+        cp.set1f('uFgZoom', fgZoom);
+        cp.set2f('uFgShift', -followX * 0.019, 0);
+        cp.set1f('uFgAlpha', fgTex ? 1.0 : 0.0);
         cp.set3f('uShadowTint', this.grade.shadow);
         cp.set3f('uHighTint', this.grade.high);
-        if (this.finisher && !dbg.cut) {
+        if (this.finisher && !dbg.cinema) {
           const t = clamp(this.finisher.t / this.finisher.dur, 0, 1);
           cp.set3f('uCut', t, this.finisher.dir * 0.75, this.finisher.strength);
           cp.set3f('uCutColor', this.finisher.color);
@@ -6156,15 +8307,15 @@ void main(){
           cp.set3f('uCutColor', [0, 0, 0]);
         }
         this._drawFull(rt.ldr, W, H, cp, [
-          this.scene.color0, this.scene.depthTex,
-          dbg.ao ? safe : rt.aoB.tex,
-          dbg.bloom ? safe : rt.bloomA[0].tex,
-          dbg.bloom ? safe : rt.bloomA[1].tex,
-          dbg.bloom ? safe : rt.bloomA[2].tex,
-          dbg.dof ? safe : rt.dofA.tex,
-          dbg.rays ? safe : rt.rays.tex,
+          this.scene.color0,
+          dbg.bloom || this.tune.bloom < 0.001 ? safe : rt.bloomA[0].tex,
+          dbg.bloom || this.tune.bloom < 0.001 ? safe : rt.bloomA[1].tex,
+          dbg.bloom || this.tune.bloom < 0.001 ? safe : rt.bloomA[2].tex,
+          fgTex || safe,
+          inkOn ? rt.ink.tex : safe,
         ]);
       }
+
       // ================= FXAA to canvas ========================================
       {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -6181,6 +8332,7 @@ void main(){
         gl.bindVertexArray(null);
       }
     }
+
   }
 
   window.Stage3D = Stage3D;

@@ -371,9 +371,11 @@ class Stage {
     this.labels = [];
     this.rings = [];
     this.bolts = [];
+    this.stars = [];
+    this.lines = [];
     this.finisher = null;
     $('#messages').replaceChildren();
-    this.shake = this.flash = this.nextGhost = 0;
+    this.shake = this.flash = this.nextGhost = this.zoom = 0;
   }
   label(f, msg, color, life = 0.64, large = false) {
     const el = document.createElement('span');
@@ -427,6 +429,12 @@ class Stage {
   echo(f) {
     this.trails.push({ x: f.x, y: f.y, art: this.art[f.id][pose(f)], dir: f.face, t: 0.148 });
   }
+  impactStar(x, y, color, size = 40) {
+    this.stars.push({ x, y, color, size, t: 0, life: 0.2, rot: rnd(0, Math.PI) });
+  }
+  speedLines(x, y, count = 14, color = '#ffffff', life = 0.24) {
+    this.lines.push({ x, y, count, color, t: 0, life, seed: rnd(0, 100) });
+  }
   event(name, target, source, data) {
     if (name === 'reset') return this.clear();
     const gold = ['#fff7cd', '#ffab39', '#ffdc74', '#ffc045'];
@@ -440,8 +448,27 @@ class Stage {
         const big = crit || data.key === 'chargeMax' || data.key === 'cleave' || data.guardBreak;
         const sx = f.x - 15 * source.face;
         const sy = fy - 68 * this.sy;
-        this.shake = data.ult ? 10 : data.key === 'counter' ? 9 : data.grab ? 6 : data.damage > 10 ? 4.5 : 2.6;
-        this.flash = data.ult ? 0.26 : crit ? 0.22 : data.grab ? 0.15 : 0.1;
+        // 打击感：越重的招式 → 越大的镜头冲击、闪白、顿帧缩放与放射线
+        const weight = data.ult
+          ? 1.6
+          : data.execute
+            ? 1.5
+            : data.key === 'counter'
+              ? 1.25
+              : data.grab
+                ? 0.95
+                : data.damage > 13
+                  ? 1.0
+                  : data.damage > 8
+                    ? 0.68
+                    : data.damage > 5
+                      ? 0.5
+                      : 0.4;
+        this.shake = Math.max(this.shake, 4 + weight * 9);
+        this.flash = Math.max(this.flash, 0.1 + weight * 0.17);
+        this.zoom = Math.max(this.zoom, 0.014 + weight * 0.036);
+        this.impactStar(sx, sy, source.id ? '#ffb072' : '#b8fbff', 24 + weight * 30);
+        if (weight >= 0.5) this.speedLines(sx, sy, 10 + Math.round(weight * 8), source.id ? '#ffd3a2' : '#c8f8ff', 0.18 + weight * 0.07);
         if (crit) this.finisher = { x: f.x, y: fy - 66 * this.sy, dir: source.face, id: source.id, t: 0 };
         this.burst(
           sx,
@@ -479,10 +506,15 @@ class Stage {
         this.ring(gx, gy, name === 'guard' ? '#ffd27a' : '#9ffcff', name === 'guard' ? 54 : 130, name === 'guard' ? 0.24 : 0.4, name === 'guard' ? 3 : 6);
         if (name === 'guard' && f.id) this.label(f, '反击', '#ffdd95', 0.38);
         if (name === 'parry') {
-          this.shake = 6;
-          this.flash = 0.34;
+          this.shake = Math.max(this.shake, 12);
+          this.flash = Math.max(this.flash, 0.36);
+          this.zoom = Math.max(this.zoom, 0.05);
+          this.impactStar(gx, gy, '#9ffcff', 62);
+          this.speedLines(gx, gy, 16, '#d2fbff', 0.28);
           this.label(f, '完美弹反', '#96ffff', 0.75);
           this.bolt(f.x - 40 * f.face, FLOOR - f.y - 60, f.x + 70 * f.face, FLOOR - f.y - 120, '#b8fbff');
+        } else {
+          this.zoom = Math.max(this.zoom, 0.018);
         }
         break;
       }
@@ -491,8 +523,11 @@ class Stage {
         this.burst(f.x, gy, 40, ['#fff3c0', '#ffb14a', '#ff5a36'], 1.35);
         this.burst(f.x, gy, 16, ['#ffe9b0', '#c88a52'], 1.6, 'shard');
         this.ring(f.x, gy, '#ffcf6a', 110, 0.34, 5);
-        this.shake = 7;
-        this.flash = 0.2;
+        this.shake = Math.max(this.shake, 12);
+        this.flash = Math.max(this.flash, 0.24);
+        this.zoom = Math.max(this.zoom, 0.042);
+        this.impactStar(f.x, gy, '#ffcf6a', 56);
+        this.speedLines(f.x, gy, 12, '#ffe4ae', 0.24);
         this.label(f, '破防', '#ffd27a', 0.74, true);
         this.label(f, '−' + data.damage, '#ffe4ae', 0.5);
         break;
@@ -504,8 +539,11 @@ class Stage {
         this.burst(mx, my, 14, ['#ffffff', '#ffd27a'], 1.8, 'shard');
         this.ring(mx, my, '#fff3c9', 120, 0.32, 6);
         this.bolt(f.x, my, source.x, my - 20, '#ffe9a8');
-        this.shake = 5;
-        this.flash = 0.18;
+        this.shake = Math.max(this.shake, 11);
+        this.flash = Math.max(this.flash, 0.22);
+        this.zoom = Math.max(this.zoom, 0.04);
+        this.impactStar(mx, my, '#ffe9a8', 54);
+        this.speedLines(mx, my, 12, '#fff3c9', 0.23);
         this.label(f, '拼刀', '#fff7cd', 0.64, true);
         break;
       }
@@ -515,7 +553,10 @@ class Stage {
         this.burst(f.x, sy, 18, ['#ffe4bd', '#c98b6b'], 1.2, 'shard');
         this.ring(f.x, sy, '#ffd9a0', 122, 0.3, 5);
         this.ring(f.x, sy, '#ffffff', 70, 0.22, 3);
-        this.shake = 5;
+        this.shake = Math.max(this.shake, 10);
+        this.zoom = Math.max(this.zoom, 0.03);
+        this.impactStar(f.x, sy - 6, '#ffd9a0', 44);
+        this.speedLines(f.x, sy - 6, 10, '#ffe4bd', 0.2);
         break;
       }
       case 'jump':
@@ -566,10 +607,12 @@ class Stage {
       }
       case 'awaken':
         this.clear();
-        this.shake = data?.final ? 9 : 6;
-        this.flash = data?.final ? 0.3 : 0.17;
+        this.shake = data?.final ? 16 : 10;
+        this.flash = data?.final ? 0.36 : 0.2;
+        this.zoom = data?.final ? 0.07 : 0.045;
         this.burst(f.x, FLOOR - 50, data?.final ? 96 : 68, [this.level.hue, '#fff6b3'], 1.42);
         this.ring(f.x, FLOOR - 70, this.level.hue, data?.final ? 240 : 180, 0.6, data?.final ? 9 : 6);
+        this.speedLines(f.x, FLOOR - 80, data?.final ? 22 : 14, '#fff0b0', data?.final ? 0.42 : 0.3);
         if (data?.final) this.bolt(f.x - 200, FLOOR - 200, f.x + 200, 40, '#fff0b0');
         break;
       case 'cast':
@@ -583,6 +626,8 @@ class Stage {
       case 'super':
         for (const l of this.labels) if (l.f === f && l.el.textContent === '奥义就绪') l.life = 0;
         this.ring(f.x, fy - 64 * this.sy, f.id ? this.level.hue : '#8ff6ff', 120, 0.45, 5);
+        this.zoom = Math.max(this.zoom, f.id ? 0.03 : 0.055);
+        this.speedLines(f.x, fy - 64 * this.sy, f.id ? 12 : 20, f.id ? '#ffe4ae' : '#c8f8ff', f.id ? 0.26 : 0.38);
         this.label(
           f,
           f.id ? this.level.skill : '月影一闪',
@@ -599,8 +644,11 @@ class Stage {
         this.ring(f.x, py, '#ffffff', 86, 0.26, 3);
         this.bolt(source.x, FLOOR - source.y - 60, f.x, FLOOR - f.y - 70, '#c8f4ff');
         this.ring(f.x, FLOOR - 6, '#aefbff', 90, 0.3, 4);
-        this.shake = 7;
-        this.flash = 0.24;
+        this.shake = Math.max(this.shake, 13);
+        this.flash = Math.max(this.flash, 0.3);
+        this.zoom = Math.max(this.zoom, 0.05);
+        this.impactStar(f.x, py, '#aefbff', 62);
+        this.speedLines(f.x, py, 16, '#c8f4ff', 0.3);
         this.label(f, '识破', '#aefbff', 0.86, true);
         break;
       }
@@ -610,8 +658,11 @@ class Stage {
         this.burst(f.x, sy, 20, ['#ffe9b0', '#ffd27a'], 1.7, 'shard');
         this.ring(f.x, sy, '#ffd27a', 150, 0.42, 7);
         this.ring(f.x, sy, '#ffffff', 100, 0.3, 3);
-        this.shake = 8;
-        this.flash = 0.26;
+        this.shake = Math.max(this.shake, 15);
+        this.flash = Math.max(this.flash, 0.3);
+        this.zoom = Math.max(this.zoom, 0.058);
+        this.impactStar(f.x, sy, '#ffd27a', 72);
+        this.speedLines(f.x, sy, 18, '#ffe9a8', 0.34);
         this.label(f, '破势', '#ffe9a8', 1.0, true);
         break;
       }
@@ -640,8 +691,13 @@ class Stage {
     this.clock += dt;
     if (this.finisher && (this.finisher.t += dt) > 0.48) this.finisher = null;
     const time = this.clock;
-    this.shake = Math.max(0, this.shake - dt * 28);
-    this.flash = Math.max(0, this.flash - dt * 2);
+    this.shake = Math.max(0, this.shake - dt * 32);
+    this.flash = Math.max(0, this.flash - dt * 2.2);
+    this.zoom = Math.max(0, this.zoom - dt * 0.62);
+    for (const s of this.stars) s.t += dt;
+    for (const l of this.lines) l.t += dt;
+    this.stars = this.stars.filter((s) => s.t < s.life);
+    this.lines = this.lines.filter((l) => l.t < l.life);
     this.nextGhost -= dt;
     if (this.nextGhost <= 0 && d.freeze <= 0) {
       for (const f of d.units) {
@@ -924,6 +980,53 @@ class Stage {
     }
     c.restore();
   }
+  drawImpact(c) {
+    for (const l of this.lines) {
+      const v = l.t / l.life;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.translate(l.x, l.y);
+      c.globalAlpha = Math.max(0, 1 - v) * 0.85;
+      c.strokeStyle = l.color;
+      for (let i = 0; i < l.count; i++) {
+        const a = (i / l.count) * Math.PI * 2 + l.seed + Math.sin(i * 3.7) * 0.2;
+        const r0 = 52 + (i % 3) * 26 + v * 34;
+        const r1 = r0 + 72 + ((i * 37) % 5) * 32 + v * 130;
+        c.lineWidth = 1.2 + ((i * 13) % 3) * 1.2;
+        c.beginPath();
+        c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.78);
+        c.lineTo(Math.cos(a) * r1, Math.sin(a) * r1 * 0.78);
+        c.stroke();
+      }
+      c.restore();
+    }
+    for (const s of this.stars) {
+      const v = s.t / s.life;
+      const size = s.size * (0.4 + 0.6 * (1 - (1 - v) ** 2));
+      c.save();
+      c.translate(s.x, s.y);
+      c.rotate(s.rot + v * 0.5);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = Math.max(0, 1 - v * v);
+      for (const k of [1, 0]) {
+        c.fillStyle = k ? s.color : '#ffffff';
+        const r = k ? size * 1.55 : size;
+        const w = k ? size * 0.2 : size * 0.13;
+        c.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + (k ? Math.PI / 8 : 0);
+          const rr = i % 2 ? w : r;
+          const px = Math.cos(a) * rr;
+          const py = Math.sin(a) * rr * 0.82;
+          if (i) c.lineTo(px, py);
+          else c.moveTo(px, py);
+        }
+        c.closePath();
+        c.fill();
+      }
+      c.restore();
+    }
+  }
   draw(d) {
     const c = this.ctx;
     this.awake = d.awake;
@@ -940,9 +1043,17 @@ class Stage {
     }
     c.clearRect(0, 0, W, H);
     const shake = !lowMotion && this.shake > 0;
-    $('#world').style.transform = shake
-      ? 'scale(1.027) translate(' + rnd(-this.shake, this.shake) + 'px,' + rnd(-this.shake, this.shake) + 'px)'
-      : '';
+    const zoom = lowMotion ? 0 : this.zoom;
+    $('#world').style.transform =
+      shake || zoom
+        ? 'scale(' +
+          (1.02 + (shake ? 0.007 : 0) + zoom).toFixed(4) +
+          ') translate(' +
+          (shake ? rnd(-this.shake, this.shake) : 0) +
+          'px,' +
+          (shake ? rnd(-this.shake, this.shake) : 0) +
+          'px)'
+        : '';
     $('#flash').style.opacity = lowMotion ? 0 : this.flash;
     this.ambience(false);
     this.specialBackdrop(d);
@@ -965,6 +1076,7 @@ class Stage {
       this.actor(p);
     }
     for (const h of d.hazards) if (h.age >= h.wait) this.scenery.hazard(this, h);
+    this.drawImpact(c);
     this.specialCut();
     for (const r of this.rings) {
       const v = r.t / r.life;
