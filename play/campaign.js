@@ -400,7 +400,7 @@ function hitStopFor(name, data) {
     case 'guardbreak':
       return 0.16;
     case 'clash':
-      return 0.13;
+      return 0.22;
     case 'slam':
       return 0.13;
     case 'eruption':
@@ -410,7 +410,7 @@ function hitStopFor(name, data) {
     case 'guard':
       return 0.06;
     case 'evade':
-      return 0.055;
+      return 0.1;
     case 'blink':
       return 0.06;
     case 'awaken':

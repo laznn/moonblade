@@ -495,6 +495,7 @@ class Stage {
         );
         if (data.grab) this.label(f, '擒拿', '#ffb27a', 0.62, true);
         if (data.execute) this.label(f, '处决', '#fff0b8', 0.9, true);
+        if (data.key === 'counter') this.label(f, '反击', '#fff0b8', 0.9, true);
         break;
       }
       case 'guard':
@@ -535,16 +536,19 @@ class Stage {
       case 'clash': {
         const mx = (f.x + source.x) / 2,
           my = FLOOR - (f.y + source.y) / 2 - 66 * this.sy;
-        this.burst(mx, my, 46, ['#ffffff', '#ffe9a8', '#ffb347'], 1.5);
-        this.burst(mx, my, 14, ['#ffffff', '#ffd27a'], 1.8, 'shard');
-        this.ring(mx, my, '#fff3c9', 120, 0.32, 6);
+        this.burst(mx, my, 66, ['#ffffff', '#ffe9a8', '#ffb347'], 1.6);
+        this.burst(mx, my, 20, ['#ffffff', '#ffd27a'], 1.9, 'shard');
+        this.ring(mx, my, '#fff3c9', 176, 0.42, 8);
+        this.ring(mx, my, '#ffffff', 112, 0.3, 4);
         this.bolt(f.x, my, source.x, my - 20, '#ffe9a8');
-        this.shake = Math.max(this.shake, 11);
-        this.flash = Math.max(this.flash, 0.22);
-        this.zoom = Math.max(this.zoom, 0.04);
-        this.impactStar(mx, my, '#ffe9a8', 54);
-        this.speedLines(mx, my, 12, '#fff3c9', 0.23);
-        this.label(f, '拼刀', '#fff7cd', 0.64, true);
+        // 拼刀是一个「互相试探」的节拍：镜头冲击更重、滞留更久
+        this.shake = Math.max(this.shake, 16);
+        this.flash = Math.max(this.flash, 0.28);
+        this.zoom = Math.max(this.zoom, 0.06);
+        this.impactStar(mx, my, '#ffe9a8', 78);
+        this.speedLines(mx, my, 22, '#fff3c9', 0.36);
+        this.label(f, '拼刀', '#fff7cd', 0.9, true);
+        this.label(f, '追击 · J', '#ffe9a8', 1.0);
         break;
       }
       case 'slam': {
@@ -668,9 +672,17 @@ class Stage {
       }
       case 'evade': {
         const py = FLOOR - f.y - 60 * this.sy;
-        this.ring(f.x, py, '#c8f4ff', 86, 0.3, 4);
-        this.burst(f.x, py, 22, ['#ffffff', '#aefbff', '#6fdcff'], 1.2);
-        this.label(f, '完美闪避', '#c8f4ff', 0.72);
+        this.ring(f.x, py, '#c8f4ff', 126, 0.38, 6);
+        this.ring(f.x, py, '#ffffff', 78, 0.26, 3);
+        this.burst(f.x, py, 38, ['#ffffff', '#aefbff', '#6fdcff'], 1.35);
+        this.burst(f.x, py, 12, ['#ffffff', '#c8f4ff'], 1.7, 'shard');
+        this.impactStar(f.x, py, '#aefbff', 56);
+        this.speedLines(f.x, py, 14, '#c8f4ff', 0.3);
+        this.shake = Math.max(this.shake, 11);
+        this.flash = Math.max(this.flash, 0.24);
+        this.zoom = Math.max(this.zoom, 0.05);
+        this.label(f, '完美闪避', '#c8f4ff', 0.9);
+        this.label(f, '追击 · J', '#ffe9a8', 1.0);
         break;
       }
       case 'tired':

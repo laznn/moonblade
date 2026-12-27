@@ -1,10 +1,8 @@
-// 「刃月 · 月下对决」 — 8-bit / NES-style chiptune soundtrack. 100% synthesized: 2 pulse voices
-// (12.5/25/50% duty), triangle bass, noise drum kit, arpeggios, look-ahead WebAudio step sequencer.
+// 「刃月 · 月下对决」 — 8-bit / NES-style chiptune soundtrack, 100% synthesized: 2 pulse voices (12.5/25/50%),
+// triangle bass, noise drum kit, arpeggios + look-ahead WebAudio step sequencer. No samples, no network.
 // API: new Soundtrack(); .muted; unlock(); toggle(); music(0|1|2); theme('menu'|'training'|'win'|'lose'|null|'none');
-//      sfx(name, unit, data).  All themes/melodies below are original compositions for this game.
-// Track data: melodic bars = note[:steps] (16 steps/bar, r = rest); kit = 16 chars/bar (k s h o c t b,
-//      x = kick+hat, w = crash+kick+hat, q = crash+kick, . = rest). R[] = bars reused across tracks.
-// Debug fields: mode, tier, themeName, trackId, pos, loops, steps, scheduled, allScheduled, finishedAt, debug.
+//      sfx(name, unit, data). All themes/melodies are original. Debug: mode, tier, themeName, trackId, pos,
+//      loops, steps, scheduled, allScheduled, finishedAt, debug. Tracks: note[:steps] 16/bar; kit 16 chars; R[] reused bars.
 // R[] = repeated bars shared by the tracks below.
 const R = ["x.h.s.h.x.hks.h.","x.h.s.h.x.h.s.h.","Bb3 F4 Bb4 D5 F4 Bb4 D5 F4 Bb3 F4 Bb4 D5 F4 Bb4 D5 F4","D4:2 A4:2 D5:2 F#5:2 A4:2 D5:2 F#5:2 A4:2","Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4 Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 D3:2","G2:2 r G3:2 r D3:2 G2:2 r G3:2 D3:2 B2","G3:2 D4:2 G4:2 B4:2 D4:2 G4:2 B4:2 D4:2","w.hhs.h.x.hhs.h.","x.h.s.h.k.t.ttss","x.hhs.h.x.hhs.h.","x.hhs.h.x.hks.hh","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2:2 E3:2","C4 G4 C5 Eb5 G4 C5 Eb5 G4 C4 G4 C5 Eb5 G4 C5 Eb5 G4","D2:2 D2:2 D3:2 A2:2 D2:2 D2:2 D3:2 C3:2","D4 A4 D5 F#5 A4 D5 F#5 A4 D4 A4 D5 F#5 A4 D5 F#5 A4","D4 A4 D5 F5 A4 D5 F5 A4 D4 A4 D5 F5 A4 D5 F5 A4","E2:2 E3:2 E2:2 B2:2 E2:2 E3:2 B2:2 D3:2","k.h.b.h.k.h.b.h.","w.h.s.h.x.hks.h.","A2:2 E2:2 A2:2 C#3:2 E2:2 A2:2 G2:2 C#3:2","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 G4","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3 C3 Eb3 C3","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2 D3 F2 D3","C4:2 G4:2 C5:2 E5:2 G4:2 C5:2 E5:2 G4:2","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 F#3:2","Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4 Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 D3:2 B2:2","k.hhb.h.k.hhb.h.","Bb2:2 Bb2:2 Bb3:2 F2:2 Bb2:2 Bb2:2 F2:2 D3:2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2 G2 Bb2 G2","C4 G4 C5 E5 G4 C5 E5 G4 C4 G4 C5 E5 G4 C5 E5 G4","D3:2 r A2:2 r F#3:2 D3:2 r A2:2 F#3:2 A2","E2:2 r E3:2 r B2:2 E2:2 r E3:2 B2:2 G2","E3:2 B3:2 E4:2 G4:2 B3:2 E4:2 G4:2 B3:2","E4:2 B4:2 E5:2 G5:2 B4:2 E5:2 G5:2 B4:2","Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2 G2 Bb2 G2","G3 D4 G4 B4 D4 F4 B4 D4 G3 D4 G4 B4 D4 F4 B4 D4","x.h.s.h.k.tttsss","A2:2 E2:2 A2:2 E2:2 A2:2 C#3:2 E2:2 G2:2","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 E4","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3:2 C3:2","B2:2 B3:2 B2:2 F#2:2 B2:2 B3:2 F#2:2 D3:2","B4 F#4 B4 D5 F#4 B4 D5 F#4 B4 F#4 B4 D5 F#4 B4 D5 F#4","B5:4 A5:2 G5:2 F#5:2 E5:2 D5:4","Bb4:2 D5:2 F5:2 G5:2 A5:2 G5:2 F5:2 D5:2","Bb5:4 G5:2 Eb5:2 G5:2 Bb5:2 C6:2 Bb5:2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2:2 G2:2","C3:2 r G3:2 r E3:2 C3:2 r G2:2 E3:2 G2","C5:2 C5 Eb5:2 G5:3 F5:2 Eb5:2 D5:2 C5:2","D5:2 D5 F5:2 E5 D5:2 D5:2 A4:2 C#5:2 D5:2","D6:4 B5:2 G5:2 F5:2 D5:2 B4:2 G4:2","E4 B4 E5 G5 B4 E5 G5 B4 E4 B4 E5 G5 B4 E5 G5 B4","G2:2 G2:2 G3:2 D3:2 G2:2 G2:2 D3:2 Bb2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 F3 B2 D3 B2","G3 D4 G4 Bb4 D4 G4 Bb4 D4 G3 D4 G4 Bb4 D4 G4 Bb4 D4","G4 D5 G5 B5 D5 G5 B5 D5 G4 D5 G5 B5 D5 G5 B5 D5","G4:2 D5:2 G5:2 B5:2 F#4:2 A4:2 D5:2 F#5:2","k.h.b.h.k.hhb.h.","k.h.b.h.k.hkb.h.","x.h.s.h.x.h.s.hk","x.h.s.h.x.hks.hk"];
 
@@ -457,23 +455,42 @@ this._p(f, t + 0.02 + i * 0.038, 0.14, 0.16, 0.25, f * 0.62),
 break;
 }
 case 'parry': {
-this._duck(0.42, 0.14);
-this._n(t, 0.14, 0.42, 'highpass', 5200, 1700);
-this._n(t, 0.32, 0.22, 'bandpass', 3400, 5200, 1.4);
-[1319, 1976, 2637, 3520].forEach((f, i) => {
-this._p(f, t + i * 0.03, 0.44 - i * 0.05, 0.22 - i * 0.03, 0.125, 0, 'note');
-this._p(f / 2, t + i * 0.03, 0.28, 0.09, 0.25);
-});
-this._t(1760, t, 0.09, 0.16, 1320);
-this._p(2637, t + 0.06, 0.55, 0.075, 0.125, 0, 'note');
+this._duck(0.42, 0.16);
+this._n(t, 0.03, 0.95, 'highpass', 6800);
+this._n(t, 0.07, 0.65, 'bandpass', 7600, 4200, 1.8);
+const ping = [
+[1245, 0.3, 0.13, 0.25],
+[1661, 0.26, 0.11, 0.125],
+[2489, 0.43, 0.28, 0.125, 'note'],
+[3136, 0.39, 0.25, 0.125, 'note'],
+[3729, 0.35, 0.23, 0.125, 'note'],
+[4699, 0.3, 0.19, 0.125],
+[5588, 0.26, 0.16, 0.125],
+[6645, 0.22, 0.13, 0.25],
+];
+ping.forEach(([f, dur, v, duty, env]) => this._p(f, t, dur, v, duty, 0, env));
+this._p(3520, t + 0.03, 0.38, 0.1, 0.125, 0, 'note');
 break;
 }
-case 'guard':
-this._n(t, 0.09, 0.3, 'bandpass', 1100, 520, 0.9);
-this._p(392, t, 0.09, 0.2, 0.5, 196);
-this._t(140, t, 0.12, 0.26, 80);
-if (d.armor) this._p(247, t + 0.03, 0.12, 0.14, 0.5);
+case 'guard': {
+this._duck(0.75, 0.07);
+this._n(t, 0.16, 0.58, 'bandpass', 900, 560, 1.5);
+this._n(t, 0.02, 0.045, 'bandpass', 1600, 1100, 1.6);
+const clank = [
+[523, 0.22, 0.26, 0.5],
+[659, 0.2, 0.23, 0.5],
+[784, 0.18, 0.2, 0.5],
+[932, 0.16, 0.17, 0.5],
+[1109, 0.14, 0.14, 0.5],
+];
+clank.forEach(([f, dur, v, duty]) => {
+this._t(f, t, dur, v, 0, 'perc');
+this._p(f, t, dur * 0.8, v * 0.2, duty);
+});
+this._t(165, t, 0.12, 0.32, 90);
+if (d.armor) this._p(392, t + 0.02, 0.14, 0.13, 0.5);
 break;
+}
 case 'guardbreak': {
 this._duck(0.42, 0.16);
 this._k(t, 0.8);
@@ -484,13 +501,23 @@ this._t(200, t, 0.34, 0.42, 46);
 break;
 }
 case 'clash': {
-this._duck(0.55, 0.1);
-this._k(t, 0.36);
-this._n(t, 0.12, 0.36, 'highpass', 4800, 2000);
-[1175, 1760, 2349, 3136].forEach((f, i) =>
-this._p(f, t + i * 0.022, 0.26 - i * 0.03, 0.2 - i * 0.025, 0.125, 0, 'note'),
-);
-this._t(330, t, 0.08, 0.26, 180);
+this._duck(0.38, 0.24);
+this._k(t, 0.82);
+this._t(126, t, 0.46, 0.64, 38);
+this._n(t, 0.2, 0.46, 'lowpass', 1300, 200, 0.7);
+this._n(t, 0.18, 0.44, 'bandpass', 2300, 850, 0.8);
+this._n(t, 0.06, 0.22, 'highpass', 4600);
+const ring = [
+[988, 0.46, 0.11, 0.25],
+[1319, 0.58, 0.2, 0.25, 'note'],
+[1661, 0.56, 0.19, 0.25, 'note'],
+[1976, 0.54, 0.17, 0.125, 'note'],
+[2349, 0.5, 0.145, 0.125, 'note'],
+[2794, 0.44, 0.12, 0.125],
+[3136, 0.38, 0.07, 0.125],
+];
+ring.forEach(([f, dur, v, duty, env]) => this._p(f, t, dur, v, duty, 0, env));
+this._p(1480, t + 0.035, 0.5, 0.08, 0.125, 0, 'note');
 break;
 }
 case 'perceive': {
@@ -513,10 +540,16 @@ this._n(t, 0.4, 0.35, 'lowpass', 3200, 220, 0.8);
 [440, 349, 294, 220, 165].forEach((f, i) => this._p(f, t + i * 0.055, 0.2, 0.2 - i * 0.02, 0.5, f * 0.7));
 break;
 }
-case 'evade':
-this._n(t, 0.14, 0.22, 'bandpass', 800, 3800, 1.2);
-this._p(740, t, 0.1, 0.12, 0.25, 1480);
+case 'evade': {
+this._duck(0.55, 0.14);
+this._t(158, t, 0.46, 1.28, 40);
+this._t(78, t + 0.02, 0.4, 0.72, 34);
+this._n(t, 0.3, 0.6, 'lowpass', 500, 110, 0.7);
+this._n(t, 0.09, 0.055, 'bandpass', 650, 320, 1.0);
+this._p(1976, t + 0.08, 0.16, 0.13, 0.125, 0, 'note');
+this._p(2637, t + 0.12, 0.2, 0.1, 0.125, 0, 'note');
 break;
+}
 case 'tired':
 this._t(190, t, 0.18, 0.16, 90);
 this._n(t, 0.16, 0.08, 'bandpass', 700, 300, 0.8);
@@ -570,8 +603,10 @@ this._t(150, t, 0.1, 0.24, 68);
 break;
 case 'dash': {
 const back = !!d.back;
-this._n(t, 0.16, 0.28, 'bandpass', back ? 2600 : 1400, back ? 600 : 280, 1.1);
-this._p(back ? 880 : 660, t, 0.1, 0.11, 0.25, back ? 300 : 1320);
+this._t(back ? 136 : 148, t, 0.42, 1.0, back ? 44 : 48);
+this._t(back ? 72 : 78, t + 0.02, 0.38, 0.58, 38);
+this._n(t, 0.28, 0.46, 'lowpass', 520, 130, 0.7);
+this._n(t, 0.09, 0.05, 'bandpass', 650, 330, 1.0);
 break;
 }
 
@@ -653,12 +688,12 @@ this._n(t + 0.3, 0.4, 0.14, 'bandpass', 6000, 1200, 1.3);
 break;
 }
 case 'finish':
-this._duck(0.32, 0.3);
-this._k(t, 0.95);
-this._n(t, 0.5, 0.36, 'highpass', 4200, 500);
-this._n(t, 0.4, 0.3, 'lowpass', 2400, 160, 0.8);
-this._t(160, t, 0.6, 0.5, 36);
-[440, 330, 220, 147].forEach((f, i) => this._p(f, t + i * 0.07, 0.26, 0.2, 0.5, f * 0.72));
+this._duck(0.26, 0.3);
+this._k(t, 0.86);
+this._n(t, 0.5, 0.32, 'highpass', 4200, 500);
+this._n(t, 0.4, 0.27, 'lowpass', 2400, 160, 0.8);
+this._t(160, t, 0.6, 0.44, 36);
+[440, 330, 220, 147].forEach((f, i) => this._p(f, t + i * 0.07, 0.26, 0.18, 0.5, f * 0.72));
 break;
 case 'over':
 this._duck(0.5, 0.22);

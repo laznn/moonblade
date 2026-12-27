@@ -428,6 +428,11 @@ class Duel {
   }
   attack(f, key) {
     const a = attacks[key];
+    // 反击斩 / 处决：自动转身面向对手（完美闪避穿到身后也能「乘胜追击」）
+    if (key === 'counter' || key === 'execute') {
+      const foe = this.units[1 - f.id];
+      if (foe && Math.abs(foe.x - f.x) > 4) f.face = Math.sign(foe.x - f.x);
+    }
     this.set(f, 'attack', a.end);
     f.attack = key;
     if (a.ult) {
@@ -633,8 +638,14 @@ class Duel {
         p.staminaDelay = 0;
         this.stats.dodges++;
         this.gain(p, 14);
-        this.slow = Math.max(this.slow, 0.16);
-        this.freeze = Math.max(this.freeze, 0.045);
+        // 这一刀已落空：标记命中，避免它继续结算/与追击的反击斩拼刀
+        e.hit = true;
+        // 完美闪避：慢镜定住这一瞬，并给一个「乘胜追击」窗口（闪避中/结束后按 J = 反击斩）
+        p.counterWindow = Math.max(p.counterWindow, 1.0);
+        this.plan.delay = Math.max(this.plan.delay, 0.5);
+        this.plan.back = 0;
+        this.slow = Math.max(this.slow, 0.34);
+        this.freeze = Math.max(this.freeze, 0.085);
         this.send('evade', p, e);
       }
       // 拼刀：双方刀锋在 45ms 内几乎同时落下时互相震开，谁都不掉血。
@@ -686,16 +697,20 @@ class Duel {
     const slashPressed = b.slash || held.has('slash');
     if (f.act === 'hurt' || f.act === 'stun' || f.act === 'perceive') return;
     if (f.act === 'dash') {
-      // 闪避中按斩击 → 突进斩
+      // 闪避中按斩击：完美闪避后的追击窗口 → 反击斩；否则是突进斩
       if (slashPressed) {
         delete b.slash;
-        this.attack(f, 'lunge');
+        if (f.counterWindow > 0) {
+          f.counterWindow = 0;
+          this.attack(f, 'counter');
+        } else this.attack(f, 'lunge');
       }
       return;
     }
     if (f.act === 'recoil') {
-      // A deflected blade can be recovered early with a guard or dodge.
-      if (f.age < 0.145 || !(held.has('block') || b.block || b.dash || (b.ult && f.energy >= 100))) return;
+      // 被弹开/拼刀后：格挡、闪避、奥义可提前恢复；处于追击窗口时按 J 可尽早反击追击。
+      const pursue = f.counterWindow > 0 && slashPressed && f.age >= 0.1;
+      if (!pursue && (f.age < 0.145 || !(held.has('block') || b.block || b.dash || (b.ult && f.energy >= 100)))) return;
     }
     if (f.act === 'charge') {
       if (b.dash && !f.dashCD) {
@@ -1041,15 +1056,21 @@ class Duel {
   }
   clash(a, b) {
     const dir = Math.sign(b.x - a.x) || a.face;
-    this.set(a, 'recoil', 0.42);
-    this.set(b, 'recoil', 0.42);
-    a.vx = -dir * 190;
-    b.vx = dir * 190;
+    // 拼刀：双方被震开 → 拉长成一个「互相试探」的节拍 → 进入追击窗口（按 J = 反击斩），先出刀者占优
+    this.set(a, 'recoil', 0.62);
+    this.set(b, 'recoil', 0.62);
+    a.vx = -dir * 200;
+    b.vx = dir * 200;
     a.chain = b.chain = 0;
     a.charge = b.charge = 0;
+    if (!a.id) a.counterWindow = Math.max(a.counterWindow, 1.1);
+    if (!b.id) b.counterWindow = Math.max(b.counterWindow, 1.1);
+    this.plan.follow = Math.random() < 0.55;
+    this.plan.delay = Math.max(this.plan.delay, 0.55);
+    this.plan.back = 0;
     this.stats.clashes++;
-    this.freeze = 0.09;
-    this.slow = Math.max(this.slow, 0.14);
+    this.freeze = 0.16;
+    this.slow = Math.max(this.slow, 0.36);
     this.send('clash', a, b);
   }
   impact(f, t, a) {
