@@ -1,0 +1,226 @@
+#route {
+  color: #ffdd95;
+  background: #1d0e1ce8;
+  pointer-events: auto;
+  border: 1px solid #ac785b;
+  margin-left: auto;
+  margin-right: 1.2em;
+  font-size: 18em;
+  padding: 0.23em 0.55em 0.29em;
+  line-height: 1;
+  white-space: nowrap;
+}
+#route:hover,
+#route:focus-visible {
+  color: white;
+  border-color: #ffd06c;
+  background: #61303b;
+}
+#place {
+  color: #fff1ce;
+  padding-right: 0.45em;
+  margin-right: 0.2em;
+  border-right: 1px solid #9f694d;
+}
+#face {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.campaign .wins {
+  visibility: hidden;
+}
+.campaign .rival .badge {
+  background-color: var(--tone);
+}
+.campaign .rival .power {
+  width: 70%;
+}
+.boss .rival .track::after {
+  box-shadow: inset 0 0 3em #0005;
+  background: linear-gradient(90deg, transparent 49.6%, #260820 49.6% 50.4%, transparent 50.4%);
+}
+.boss .rival .track em {
+  background: linear-gradient(
+    #ffecc0 14%,
+    var(--tone) 14% 55%,
+    color-mix(in srgb, var(--tone) 70%, #730538) 55% 85%,
+    #a33853 85%
+  );
+}
+.boss .rival .badge {
+  box-shadow: 0 0 6px #ffcd57;
+  color: #2a1020;
+}
+#boss-stage {
+  font-size: 18em;
+  white-space: nowrap;
+  color: #ffe4ae;
+  text-shadow: 1px 1px #3d1325;
+}
+#map {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #110617cd;
+  backdrop-filter: blur(5px);
+  font-size: min(var(--u), var(--v));
+}
+#map .sheet {
+  padding: 25em 36em 26em;
+  background: linear-gradient(135deg, #341524fa, #170f20fa 66%, #271121fa);
+}
+#map h1 {
+  font-size: 53em;
+  letter-spacing: 0.09em;
+  margin: 0.08em 0 0.28em;
+}
+#chapters {
+  display: grid;
+  grid-template-columns: repeat(3, 279em);
+  gap: 15em;
+}
+.chapter {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.82;
+  isolation: isolate;
+  border: 2em solid #815b59;
+  text-shadow: 1px 2px 0 #0c0414;
+  box-shadow: 0 4em #0f0712;
+  overflow: hidden;
+  background: #170b17;
+}
+.chapter canvas,
+.chapter::before {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.chapter::before {
+  content: '';
+  background: linear-gradient(#16071cba, transparent 38%, #0c0715ed 96%);
+  z-index: -1;
+}
+.chapter:disabled canvas {
+  filter: grayscale(0.52) brightness(0.63);
+}
+.chapter:disabled {
+  color: #f3dfd7;
+  border-color: #583846;
+}
+.chapter.current,
+.chapter:enabled:hover,
+.chapter:focus-visible {
+  border-color: #ffcd76;
+}
+.chapter:enabled:hover,
+.chapter:focus-visible {
+  filter: brightness(1.25);
+}
+.chapter span {
+  position: absolute;
+  white-space: nowrap;
+}
+.chapter .number {
+  top: 0.55em;
+  left: 0.62em;
+  color: #ffe294;
+  font-size: 21em;
+}
+.chapter .mark {
+  right: 0.5em;
+  top: 0.45em;
+  background: #180a17b8;
+  color: #96ffed;
+  padding: 0.15em 0.34em 0.22em;
+  font-size: 17em;
+}
+.chapter:disabled .mark {
+  color: #f1d5c1;
+}
+.chapter .location {
+  left: 0.55em;
+  bottom: 0.58em;
+  font-size: 26em;
+}
+.chapter .opponent {
+  right: 0.8em;
+  bottom: 0.85em;
+  font-size: 18em;
+  color: #ffda94;
+}
+#map .options {
+  margin-top: 22em;
+}
+#map .options button {
+  font-size: 20em;
+}
+#signal {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  text-align: center;
+  color: #fff7db;
+  font-size: calc(var(--u) * 23);
+  background: #190c1ee8;
+  border-inline: 0.19em solid var(--tone);
+  padding: 0.24em 0.7em 0.34em;
+  white-space: nowrap;
+  text-shadow: 0 2px #391f37;
+  pointer-events: none;
+}
+@media (max-aspect-ratio: 11/10) {
+  #map {
+    font-size: min(0.148vw, 0.113dvh);
+  }
+  #map .sheet {
+    padding: 27em;
+  }
+  #map h1 {
+    font-size: 55em;
+  }
+  #chapters {
+    grid-template-columns: repeat(2, 286em);
+    gap: 16em;
+  }
+  #map .options button {
+    font-size: 24em;
+  }
+  #route {
+    font-size: 25em;
+    margin-right: 0.4em;
+  }
+  #place {
+    display: none;
+  }
+  #boss-stage {
+    font-size: 21em;
+  }
+  #overlay .sheet {
+    padding-inline: 18em;
+    min-width: unset;
+    width: 520em;
+  }
+  .options {
+    gap: 10em;
+  }
+  .options button {
+    padding-inline: 0.5em;
+  }
+  #signal {
+    font-size: calc(var(--u) * 43);
+  }
+}
+@media (max-width: 680px) {
+  #route {
+    font-size: 27em;
+  }
+  #place {
+    display: none;
+  }
+}
