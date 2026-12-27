@@ -77,6 +77,20 @@ const attacks = {
     push: 190,
     stun: 0.3,
     pose: 4,
+    thrust: true,
+    warn: '突',
+  },
+  execute: {
+    wind: 0.12,
+    live: 0.14,
+    end: 0.64,
+    reach: 168,
+    step: 36,
+    damage: 32,
+    push: 220,
+    stun: 0.7,
+    pose: 4,
+    execute: true,
   },
   counter: {
     wind: 0.1,
@@ -151,6 +165,8 @@ const attacks = {
     push: 155,
     stun: 0.245,
     pose: 4,
+    thrust: true,
+    warn: '突',
   },
   riposte: {
     wind: 0.342,
@@ -214,6 +230,8 @@ const attacks = {
     push: 170,
     stun: 0.34,
     pose: 4,
+    thrust: true,
+    warn: '突',
   },
   inferno: {
     wind: 0.856,
@@ -289,6 +307,12 @@ const newFighter = (id) => ({
   parryCD: 0,
   guardWindow: 0,
   counterWindow: 0,
+  stamina: 100,
+  staminaDelay: 0,
+  dodgeGrace: 0,
+  posture: 0,
+  postureDelay: 0,
+  staggered: 0,
   move: 0,
   chain: 0,
   chainClock: 0,
@@ -317,16 +341,36 @@ const freshPlan = () => ({
   grabCd: 0,
 });
 class Duel {
-  constructor(signal, level = -1) {
+  constructor(signal, level = -1, difficulty = 'normal') {
     this.send = signal;
+    this.diffKey = DIFFICULTIES[difficulty] ? difficulty : 'normal';
+    this.diff = DIFFICULTIES[this.diffKey];
+    this.practice = false;
     this.reset(level);
+  }
+  setDifficulty(key) {
+    this.diffKey = DIFFICULTIES[key] ? key : 'normal';
+    this.diff = DIFFICULTIES[this.diffKey];
   }
   reset(level = this.level) {
     this.level = level;
     this.encounter = level < 0 ? null : route[level];
     this.wins = [0, 0];
     this.round = 1;
-    this.stats = { combo: 0, best: 0, comboTime: 0, parries: 0, ults: 0, counters: 0, clashes: 0, guardbreaks: 0 };
+    this.stats = {
+      combo: 0,
+      best: 0,
+      comboTime: 0,
+      parries: 0,
+      ults: 0,
+      counters: 0,
+      clashes: 0,
+      guardbreaks: 0,
+      perceives: 0,
+      dodges: 0,
+      staggers: 0,
+      executions: 0,
+    };
     this.slow = 0;
     this.enrage = false;
     this.spawn('ready');
@@ -338,7 +382,7 @@ class Duel {
     this.seconds = 99;
     this.units = [newFighter(0), newFighter(1)];
     const e = this.units[1];
-    if (this.encounter) e.maxHp = e.hp = e.ghost = this.encounter.hp;
+    if (this.encounter) e.maxHp = e.hp = e.ghost = Math.round(this.encounter.hp * this.diff.hp);
     this.hazards = [];
     this.awake = false;
     this.plan = freshPlan();
@@ -369,8 +413,18 @@ class Duel {
     if (act !== 'block') f.guardWindow = 0;
   }
   gain(f, n) {
+    if (!f.id) n *= this.diff.energyGain;
     if (f.energy < 100 && f.energy + n >= 100) this.send('charged', f);
     f.energy = Math.min(100, f.energy + n);
+  }
+  cost(f, n) {
+    // 白夜的精力：闪避 / 蓄力 / 格挡都要消耗，耗尽会被破防。
+    if (f.id) return true;
+    const c = n * this.diff.stamina;
+    if (f.stamina < c) return false;
+    f.stamina -= c;
+    f.staminaDelay = 0.42;
+    return true;
   }
   attack(f, key) {
     const a = attacks[key];
@@ -391,13 +445,89 @@ class Duel {
       f.chainClock = a.end + 0.28;
     }
   }
-  reach(f, a, foe) {
-    if (foe.invul > 0) return false;
+  inReach(f, a, foe) {
     const dx = (foe.x - f.x) * f.face;
     const dy = foe.y - f.y;
     const up = a.up ?? (a.ult ? 119 : 81);
     const down = a.down ?? -78;
     return dx >= -20 && dx <= a.reach && dy <= up && dy >= down;
+  }
+  reach(f, a, foe) {
+    return foe.invul <= 0 && this.inReach(f, a, foe);
+  }
+  atkPower(f) {
+    // 难度只放大敌人的伤害；白夜的招式伤害恒定。
+    return f && f.id ? (this.encounter ? this.encounter.power : 1) * this.diff.power : 1;
+  }
+  // 敌人架势：被打、被弹反、被识破、被破防都会累积；满 100 即「破势」。
+  gainPosture(e, n) {
+    if (!e.id || e.hp <= 0) return;
+    if (e.staggered > 0) return;
+    e.posture = Math.min(100, e.posture + n);
+    e.postureDelay = 1.6;
+    if (e.posture >= 100) this.staggerBreak(e);
+  }
+  staggerBreak(e) {
+    e.posture = 0;
+    e.postureDelay = 0;
+    e.staggered = 1.8;
+    e.feint = false;
+    e.chain = 0;
+    e.vx = 0;
+    e.charge = 0;
+    this.set(e, 'stun', 1.8);
+    this.plan.follow = false;
+    this.plan.queue = [];
+    this.plan.back = 0;
+    this.plan.delay = Math.max(this.plan.delay, 2.4);
+    this.plan.special = Math.max(this.plan.special, 1.0);
+    this.stats.staggers++;
+    this.slow = Math.max(this.slow, 0.24);
+    this.freeze = 0.1;
+    this.send('stagger', e, this.units[0]);
+  }
+  // 前 L 对「突」类攻击：识破（踩刀身）——看准时机迎面闪避。
+  tryPerceive(f, foe) {
+    if (!foe || foe.id !== 1) return false;
+    const a = foe.attack ? attacks[foe.attack] : null;
+    if (!a || !a.thrust || foe.act !== 'attack') return false;
+    if (foe.age < a.wind - 0.15 || foe.age > a.wind + a.live * 0.6) return false;
+    if (Math.abs(foe.x - f.x) > a.reach + a.step * 0.6 + 36) return false;
+    if (!this.cost(f, 14)) {
+      this.send('tired', f);
+      return false;
+    }
+    this.perceive(f, foe);
+    return true;
+  }
+  perceive(f, e) {
+    const toward = Math.sign(e.x - f.x) || f.face;
+    f.x = clamp(e.x - toward * 78, 46, 722);
+    f.face = toward;
+    f.vy = 0;
+    f.y = 0;
+    f.invul = 0.5;
+    f.dashCD = 0.5;
+    f.chain = 0;
+    f.charge = 0;
+    f.counterWindow = 0.8;
+    this.set(f, 'perceive', 0.28);
+    this.set(e, 'stun', 1.5);
+    e.feint = false;
+    e.chain = 0;
+    e.vx = 0;
+    this.plan.follow = false;
+    this.plan.queue = [];
+    this.plan.back = 0;
+    this.plan.delay = Math.max(this.plan.delay, 1.9);
+    this.plan.special = Math.max(this.plan.special, 0.9);
+    this.gainPosture(e, 54 * this.diff.postureEnemy);
+    this.gain(f, 25);
+    f.stamina = Math.min(100, f.stamina + 18);
+    this.stats.perceives++;
+    this.slow = Math.max(this.slow, 0.28);
+    this.freeze = 0.1;
+    this.send('perceive', f, e);
   }
   tick(dt, held) {
     if (this.phase === 'ready' || this.phase === 'over') return;
@@ -422,9 +552,19 @@ class Duel {
         'guardWindow',
         'counterWindow',
         'blinkCD',
+        'staminaDelay',
+        'dodgeGrace',
+        'postureDelay',
+        'staggered',
       ])
         f[name] = Math.max(0, f[name] - dt);
       if (f.act === 'charge') f.charge = Math.min(1, f.charge + dt / 0.72);
+      if (!f.id) {
+        // 精力恢复；敌人则缓慢回落架势
+        if (f.staminaDelay <= 0) f.stamina = Math.min(100, f.stamina + 32 * dt);
+      } else if (f.postureDelay <= 0) {
+        f.posture = Math.max(0, f.posture - 13 * dt);
+      }
       f.age += dt;
     }
     if (this.phase === 'finish') {
@@ -450,7 +590,7 @@ class Duel {
       }
       return;
     }
-    this.seconds = Math.max(0, this.seconds - dt);
+    this.seconds = this.practice ? 99 : Math.max(0, this.seconds - dt);
     this.stats.comboTime -= dt;
     if (this.stats.comboTime <= 0) this.stats.combo = 0;
     for (const f of this.units) {
@@ -471,13 +611,32 @@ class Duel {
         f.face = Math.sign(foe.x - f.x);
     }
     this.control(p, held);
-    this.bot(e, p, dt);
+    if (!this.practice) this.bot(e, p, dt);
     for (const f of this.units) this.move(f, dt);
     this.separate(p, e);
     if (this.hazards.length) tickTrials(this, dt);
     if (p.hp > 0 && e.hp > 0) {
       const pA = p.attack ? attacks[p.attack] : null;
       const eA = e.attack ? attacks[e.attack] : null;
+      // 完美闪避：闪避的无敌帧让敌人这一刀落空（后 L / 侧 L 穿过攻击）。
+      if (
+        p.dodgeGrace > 0 &&
+        p.invul > 0 &&
+        eA &&
+        e.act === 'attack' &&
+        e.age >= eA.wind &&
+        e.age <= eA.wind + eA.live &&
+        this.inReach(e, eA, p)
+      ) {
+        p.dodgeGrace = 0;
+        p.stamina = Math.min(100, p.stamina + 16);
+        p.staminaDelay = 0;
+        this.stats.dodges++;
+        this.gain(p, 14);
+        this.slow = Math.max(this.slow, 0.16);
+        this.freeze = Math.max(this.freeze, 0.045);
+        this.send('evade', p, e);
+      }
       // 拼刀：双方刀锋在 45ms 内几乎同时落下时互相震开，谁都不掉血。
       const closing = (f, a, foe) =>
         !!a &&
@@ -485,7 +644,7 @@ class Duel {
         f.act === 'attack' &&
         f.age >= a.wind - 0.045 &&
         f.age <= a.wind + a.live &&
-        this.reach(f, a, foe);
+        this.inReach(f, a, foe);
       const pHit = closing(p, pA, e);
       const eHit = closing(e, eA, p);
       if (pHit && eHit) this.clash(p, e);
@@ -500,7 +659,20 @@ class Duel {
         }
       }
     }
-    if (p.hp <= 0 || e.hp <= 0 || this.seconds <= 0) this.conclude();
+    if (this.practice) {
+      // 训练模式：白夜不会死，木桩会自动回满
+      if (p.hp <= 25) {
+        p.hp = p.ghost = 100;
+        this.send('revive', p);
+      }
+      if (e.hp <= 25) {
+        e.hp = e.ghost = e.maxHp;
+        e.posture = 0;
+        e.postureDelay = 0;
+        e.staggered = 0;
+        this.send('dummyReset', e);
+      }
+    } else if (p.hp <= 0 || e.hp <= 0 || this.seconds <= 0) this.conclude();
     else if (this.encounter?.boss && !this.awake && e.hp <= e.maxHp / 2) awakenBoss(this);
     else if (this.encounter?.enrage2 && this.awake && !this.enrage && e.hp <= e.maxHp * 0.28) enrageBoss(this);
     for (const key in this.buffer) if ((this.buffer[key] -= dt) <= 0) delete this.buffer[key];
@@ -512,7 +684,7 @@ class Duel {
     const a = active ? attacks[f.attack] : null;
     const cancel = active && a && !a.ult && f.hit && f.age > a.wind + 0.107;
     const slashPressed = b.slash || held.has('slash');
-    if (f.act === 'hurt' || f.act === 'stun') return;
+    if (f.act === 'hurt' || f.act === 'stun' || f.act === 'perceive') return;
     if (f.act === 'dash') {
       // 闪避中按斩击 → 突进斩
       if (slashPressed) {
@@ -557,11 +729,21 @@ class Duel {
     }
     if (b.dash && !f.dashCD) {
       delete b.dash;
+      const foe = this.units[1 - f.id];
+      const toward = Math.sign(foe.x - f.x) || f.face;
+      // 前 L 迎向「突」：识破（踩刀身）
+      if (dir && dir === toward && this.tryPerceive(f, foe)) return;
+      if (!this.cost(f, 24)) {
+        this.send('tired', f);
+        return;
+      }
+      const wantDir = dir || f.face;
       this.set(f, 'dash', 0.239);
-      f.step = dir || f.face;
+      f.step = wantDir;
       f.invul = 0.195;
       f.dashCD = 0.81;
-      this.send('dash', f);
+      f.dodgeGrace = 0.2;
+      this.send('dash', f, null, { dir: wantDir, back: wantDir === -f.face });
       return;
     }
     if (active && !(f.chain && slashPressed) && !held.has('block') && !b.block) return;
@@ -601,6 +783,12 @@ class Duel {
     }
     if (slashPressed) {
       delete b.slash;
+      const foe = this.units[1 - f.id];
+      // 破势后按 J：处决
+      if (!f.y && foe.staggered > 0 && Math.abs(foe.x - f.x) <= 150) {
+        this.attack(f, 'execute');
+        return;
+      }
       if (f.y > 0) {
         this.attack(f, 'dive');
         return;
@@ -609,6 +797,10 @@ class Duel {
       return;
     }
     if (held.has('charge')) {
+      if (!this.cost(f, 10)) {
+        this.send('tired', f);
+        return;
+      }
       f.charge = 0;
       this.set(f, 'charge');
       this.send('chargeStart', f);
@@ -633,6 +825,7 @@ class Duel {
     const level = this.encounter;
     const prof = level?.ai || classicAI;
     const tier = this.enrage ? 2 : this.awake ? 1 : 0;
+    const aiMul = this.diff.ai;
     ai.delay -= dt;
     ai.back -= dt;
     ai.urge += dt;
@@ -678,7 +871,7 @@ class Duel {
       const threat =
         pA && p.act === 'attack' && p.age < pA.wind + pA.live + 0.06 && dist < pA.reach + pA.step + 46;
       if (threat) {
-        const boost = 1 + tier * 0.18;
+        const boost = (1 + tier * 0.18) * aiMul;
         const roll = Math.random();
         const parry = prof.parry || 0;
         const dodge = prof.dodge || 0;
@@ -713,7 +906,7 @@ class Duel {
       }
     }
     // 5) 对空：玩家跳起时用上挑迎击
-    if (p.y > 45 && dist < 140 && ai.delay <= 0.12 && (prof.antiAir || 0) > 0 && Math.random() < prof.antiAir) {
+    if (p.y > 45 && dist < 140 && ai.delay <= 0.12 && (prof.antiAir || 0) > 0 && Math.random() < prof.antiAir * aiMul) {
       this.attack(e, 'rise');
       ai.delay = attacks.rise.end + 0.3 + Math.random() * 0.2;
       ai.urge = 0;
@@ -727,14 +920,14 @@ class Duel {
     }
     // 7) 玩家龟缩格挡 → 破防斩或擒拿
     if (p.act === 'block' && dist < 140 && ai.delay <= 0.35) {
-      if ((prof.grab || 0) > 0 && ai.grabCd <= 0 && Math.random() < prof.grab) {
+      if ((prof.grab || 0) > 0 && ai.grabCd <= 0 && Math.random() < prof.grab * aiMul) {
         ai.grabCd = 2.4;
         this.attack(e, 'grab');
         ai.delay = attacks.grab.end + 0.28;
         ai.urge = 0;
         return;
       }
-      if ((prof.breaker || 0) > 0 && Math.random() < prof.breaker) {
+      if ((prof.breaker || 0) > 0 && Math.random() < prof.breaker * aiMul) {
         this.attack(e, 'breaker');
         ai.delay = attacks.breaker.end + 0.3;
         ai.urge = 0;
@@ -748,7 +941,7 @@ class Duel {
       return;
     }
     // 9) 瞬步绕背
-    if ((prof.blink || 0) > 0 && ai.blinkCd <= 0 && ai.delay <= 0.2 && dist > 145 && Math.random() < prof.blink) {
+    if ((prof.blink || 0) > 0 && ai.blinkCd <= 0 && ai.delay <= 0.2 && dist > 145 && Math.random() < prof.blink * aiMul) {
       const nx = clamp(p.x + toward * 84, 60, 706);
       e.x = nx;
       e.face = -toward;
@@ -770,7 +963,7 @@ class Duel {
     const range = a.reach + a.step * 0.52 - 12;
     if (dist < range && ai.delay <= 0) {
       if (!full) ai.queue.shift();
-      if (!full && (prof.feint || 0) > 0 && !a.ult && Math.random() < prof.feint * (1 + tier * 0.15)) {
+      if (!full && (prof.feint || 0) > 0 && !a.ult && Math.random() < prof.feint * (1 + tier * 0.15) * aiMul) {
         this.attack(e, key);
         e.feint = true;
         ai.delay = 0.16 + Math.random() * 0.14;
@@ -792,7 +985,7 @@ class Duel {
     // 11) 走位：接近目标 / 保持距离
     if (dist > Math.min(125, range - 9)) {
       if (e.act !== 'run') this.set(e, 'run');
-      e.move = e.face * ((level?.speed || 80) + tier * (tier === 2 ? 34 : 20));
+      e.move = e.face * ((level?.speed || 80) * this.diff.speed + tier * (tier === 2 ? 34 : 20));
     } else if (e.act !== 'idle') this.set(e, 'idle');
   }
   move(f, dt) {
@@ -861,6 +1054,7 @@ class Duel {
   }
   impact(f, t, a) {
     const dir = Math.sign(t.x - f.x) || f.face;
+    const execute = !!a.execute;
     if (t.act === 'block' && t.face === -dir) {
       const perfect = t.guardWindow > 0 && !a.unparryable;
       if (perfect) {
@@ -876,6 +1070,9 @@ class Duel {
         if (!t.id) {
           this.stats.parries++;
           t.counterWindow = 0.9;
+          t.stamina = Math.min(100, t.stamina + 8);
+          t.staminaDelay = 0;
+          this.gainPosture(f, 32 * this.diff.postureEnemy);
         } else {
           // 敌人弹反成功 → 下一手直接反击
           this.plan.follow = true;
@@ -891,7 +1088,7 @@ class Duel {
       if (!a.ult && !a.unblockable) {
         if (a.guardBreak) {
           // 破防：普通格挡挡不住，会被震开并受重创
-          const dmg = Math.max(1, Math.ceil(a.damage * 0.45));
+          const dmg = Math.max(1, Math.ceil(a.damage * 0.45 * this.atkPower(f)));
           t.hp = Math.max(1, t.hp - dmg);
           t.vx = dir * 235;
           t.chain = 0;
@@ -905,11 +1102,32 @@ class Duel {
             this.plan.follow = false;
             this.plan.back = 0;
             this.plan.delay = 0.9;
+            this.gainPosture(t, 40 * this.diff.postureEnemy);
           }
           this.slow = Math.max(this.slow, 0.14);
           this.freeze = 0.08;
           this.send('guardbreak', t, f, { damage: dmg });
           return;
+        }
+        // 普通格挡要消耗精力；精力见底会被直接破防
+        if (!t.id) {
+          const ok = this.cost(t, 8 + a.damage * 0.5);
+          if (!ok) {
+            const dmg = Math.max(1, Math.ceil(a.damage * 0.4 * this.atkPower(f)));
+            t.hp = Math.max(1, t.hp - dmg);
+            t.vx = dir * 235;
+            t.chain = 0;
+            t.charge = 0;
+            t.counterWindow = 0;
+            this.set(t, 'stun', 0.72);
+            t.glow = 0.108;
+            this.gain(t, 6);
+            this.gain(f, 4);
+            this.slow = Math.max(this.slow, 0.14);
+            this.freeze = 0.08;
+            this.send('guardbreak', t, f, { damage: dmg, exhaust: true });
+            return;
+          }
         }
         t.vx = dir * (a.armor ? 275 : 148);
         t.hp = Math.max(1, t.hp - (a.armor ? 6 : 1));
@@ -931,31 +1149,42 @@ class Duel {
       // 不可格挡（擒拿 / 奥义）：格挡无效，直接吃下
     }
     const armor = t.act === 'cast' || (attacks[t.attack]?.armor && t.age < attacks[t.attack].wind);
+    const staggerMul = t.staggered > 0 && !execute ? 1.5 : 1;
+    const power = this.atkPower(f);
     const damage =
-      armor && !a.ult
-        ? Math.ceil(a.damage * 0.36)
-        : Math.round(a.damage * (f.id && this.encounter ? this.encounter.power : 1));
+      armor && !a.ult ? Math.ceil(a.damage * 0.36) : Math.round(a.damage * power * staggerMul);
     t.hp = Math.max(0, t.hp - damage);
+    if (execute && t.id) {
+      t.staggered = 0;
+      t.posture = 0;
+    }
     if (!armor || a.ult) {
       if (t.act === 'cast' && a.ult) this.hazards = [];
-      this.set(t, 'hurt', a.stun);
-      t.vx = dir * a.push;
-      t.chain = 0;
-      t.charge = 0;
-      t.counterWindow = 0;
-      t.feint = false;
-      if (a.ult) {
-        t.vy = 175;
-        t.y = Math.max(t.y, 1);
-      }
-      if (a.launch) {
-        // 上挑击飞：命中后对手腾空，可追击
-        t.vy = 360;
-        t.y = Math.max(t.y, 1);
-      }
-      if (t.id) {
-        this.plan.back = 0;
-        this.plan.follow = false;
+      if (t.staggered > 0 && !execute) {
+        // 破势期间：保持硬直，不会因为吃招而提前恢复
+        t.vx = dir * a.push * 0.4;
+        t.chain = 0;
+        t.charge = 0;
+      } else {
+        this.set(t, 'hurt', a.stun);
+        t.vx = dir * a.push;
+        t.chain = 0;
+        t.charge = 0;
+        t.counterWindow = 0;
+        t.feint = false;
+        if (a.ult) {
+          t.vy = 175;
+          t.y = Math.max(t.y, 1);
+        }
+        if (a.launch) {
+          // 上挑击飞：命中后对手腾空，可追击
+          t.vy = 360;
+          t.y = Math.max(t.y, 1);
+        }
+        if (t.id) {
+          this.plan.back = 0;
+          this.plan.follow = false;
+        }
       }
     }
     t.glow = 0.108;
@@ -967,9 +1196,11 @@ class Duel {
       this.stats.comboTime = 0.89;
       this.stats.best = Math.max(this.stats.best, ++this.stats.combo);
       if (f.attack === 'counter') this.stats.counters++;
+      if (f.attack === 'execute') this.stats.executions++;
     } else this.stats.combo = 0;
-    this.freeze = a.ult ? 0.135 : a.damage > 10 ? 0.072 : 0.047;
-    if (a.ult || f.attack === 'counter') this.slow = Math.max(this.slow, 0.2);
+    if (t.id) this.gainPosture(t, (execute ? 0 : damage * 0.85) * this.diff.postureEnemy);
+    this.freeze = a.ult ? 0.135 : execute ? 0.15 : a.damage > 10 ? 0.072 : 0.047;
+    if (a.ult || f.attack === 'counter' || execute) this.slow = Math.max(this.slow, execute ? 0.3 : 0.2);
     this.send('hit', t, f, {
       damage,
       armor,
@@ -977,6 +1208,7 @@ class Duel {
       key: f.attack,
       grab: !!a.unblockable,
       guardBreak: !!a.guardBreak,
+      execute,
     });
   }
   conclude() {

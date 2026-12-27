@@ -1,19 +1,23 @@
 'use strict';
 
-const game = $('#game'),
-  stage = new Stage(),
-  sound = new Soundtrack();
+const game = $('#game');
+const sound = new Soundtrack();
 const held = new Set(),
   sources = new Map();
 let storage;
 try {
   storage = window.localStorage;
 } catch {}
+const settings = readSettings(storage);
 const journey = readJourney(storage);
+const training = new Training();
+let stage = null;
 let mapOpen = false;
-let duel,
-  paused = false,
-  loaded = false;
+let paused = false;
+let loaded = false;
+let atHome = true;
+let helpOpen = false;
+let duel;
 const actionFor = {
   KeyA: 'left',
   ArrowLeft: 'left',
@@ -36,9 +40,11 @@ function phaseUI() {
   game.dataset.phase = duel.phase;
   $('#begin').hidden = duel.phase !== 'ready';
   $('#route').disabled = !['ready', 'fight', 'intro', 'awaken'].includes(duel.phase);
-  $('#route').ariaLabel = '选择关卡，当前为' + (duel.encounter?.place || '经典对决');
+  $('#route').ariaLabel =
+    '选择关卡，当前为' + (duel.practice ? '训练场' : duel.encounter?.place || '经典对决');
 }
 function onEvent(name, target, source, data) {
+  if (training.active) training.event(name, target, source, data);
   stage.event(name, target, source, data);
   sound.sfx(name, name === 'over' ? duel.winner : target, data);
   switch (name) {
@@ -72,49 +78,70 @@ function onEvent(name, target, source, data) {
   }
 }
 function begin() {
-  if (!loaded || paused || mapOpen) return;
+  if (!loaded || paused || mapOpen || atHome) return;
   sound.unlock();
   if (duel.phase === 'ready') duel.start();
+}
+function statsMarkup() {
+  const s = duel.stats;
+  return (
+    '最高连斩 <span>' +
+    s.best +
+    '</span>　完美弹反 <span>' +
+    s.parries +
+    '</span>　识破 <span>' +
+    s.perceives +
+    '</span>　反击 <span>' +
+    s.counters +
+    '</span>　拼刀 <span>' +
+    s.clashes +
+    '</span>　奥义 <span>' +
+    s.ults +
+    '</span>'
+  );
 }
 function showMenu(end) {
   release();
   $('#overlay').hidden = false;
   $('#arena').inert = $('#deck').inert = $('#touchpad').inert = true;
   const won = duel.winner === 0;
-  $('#subtitle').textContent = end ? '对战结束' : '刃 月 · 月 下 对 决';
+  $('#home').hidden = false;
   $('#headline').textContent = end ? (won ? '胜利' : '落败') : '暂停';
+  if (duel.practice) {
+    $('#subtitle').textContent = '训练模式 · 基础教学';
+    $('#headline').textContent = '暂停';
+    $('#score').textContent = '训练场 · 木桩陪练';
+    $('#tips').innerHTML =
+      '按 Esc 或点「继续训练」回到训练<br>训练中不会死亡，木桩会自动回满<br>基础教学全部完成后，可返回主页或直接去闯关';
+    $('#go').textContent = '继续训练';
+    $('#restart').hidden = true;
+    $('#go').focus({ preventScroll: true });
+    return;
+  }
   $('#score').innerHTML = '白夜<strong>' + duel.wins[0] + '  -  ' + duel.wins[1] + '</strong>赤鬼';
-  const stats = duel.stats;
-  const statsLine =
-    '最高连斩 <span>' +
-    stats.best +
-    '</span>　完美弹反 <span>' +
-    stats.parries +
-    '</span>　反击 <span>' +
-    stats.counters +
-    '</span>　拼刀 <span>' +
-    stats.clashes +
-    '</span>　奥义 <span>' +
-    stats.ults +
-    '</span>';
   $('#tips').innerHTML = end
-    ? statsLine +
-      '<br>' +
-      (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。')
-    : '三局两胜，时间耗尽时血量高者获胜<br>J 五连斩（末段破防）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避（可按 J 接突进斩）· W 二段跳 · 空格奥义<br>金色霸气（破/投）不可硬挡：闪避、弹反或拉开距离';
+    ? statsMarkup() + '<br>' + (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。')
+    : '三局两胜，时间耗尽时血量高者获胜<br>J 五连斩（末段破防）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br>金色「破/投/突」不可硬挡：弹反、识破、闪避或拉开距离';
   $('#go').textContent = end ? '再战一场' : duel.phase === 'ready' ? '开始对战' : '继续对战';
   $('#restart').hidden = end || duel.phase === 'ready';
   if (duel.encounter) {
     const level = duel.encounter;
     const complete = won && duel.level === route.length - 1;
     $('#subtitle').textContent =
-      '第' + (duel.level + 1) + '关 · ' + level.place + (level.boss ? ' · BOSS' : '');
+      '第' +
+      (duel.level + 1) +
+      '关 · ' +
+      level.place +
+      (level.boss ? ' · BOSS' : '') +
+      ' · ' +
+      DIFFICULTIES[duel.diffKey].label +
+      '难度';
     $('#score').textContent = '白夜  VS  ' + level.name;
     $('#restart').textContent = '重试本关';
     if (end) {
       $('#headline').textContent = complete ? '通关' : won ? '胜利' : '落败';
       $('#tips').innerHTML =
-        statsLine +
+        statsMarkup() +
         '<br>' +
         (complete
           ? '八关尽破，天光重现。'
@@ -126,9 +153,12 @@ function showMenu(end) {
       $('#tips').innerHTML =
         '<span>' +
         level.tip +
-        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>破/投</span>不可硬挡';
+        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；破势后按 J 处决';
     }
-  } else $('#restart').textContent = '重新对战';
+  } else {
+    $('#subtitle').textContent = end ? '对战结束' : '刃 月 · 月 下 对 决';
+    $('#restart').textContent = '重新对战';
+  }
   $('#go').focus({ preventScroll: true });
 }
 function menuClose() {
@@ -137,12 +167,56 @@ function menuClose() {
   paused = false;
   release();
 }
-function selectLevel(i, start = false) {
+function refreshStart() {
+  if (!loaded) {
+    const go = $('#start-go');
+    if (go) {
+      go.disabled = true;
+      go.textContent = '载入中…';
+    }
+    return;
+  }
+  document.querySelectorAll('.mode-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === settings.mode));
+  document
+    .querySelectorAll('[data-diff]')
+    .forEach((b) => b.classList.toggle('on', b.dataset.diff === settings.difficulty));
+  document
+    .querySelectorAll('[data-render]')
+    .forEach((b) => b.classList.toggle('on', b.dataset.render === settings.render));
+  const diff = DIFFICULTIES[settings.difficulty];
+  $('#start-diff-hint').textContent =
+    diff.hint +
+    '（敌人生命 ×' +
+    diff.hp.toFixed(2) +
+    ' · 伤害 ×' +
+    diff.power.toFixed(2) +
+    ' · 反应 ×' +
+    diff.ai.toFixed(2) +
+    '）';
+  $('#start-progress').textContent = '已通关 ' + journey.cleared + ' / ' + route.length;
+  $('#start-sound').textContent = '声音：' + (sound.muted ? '关' : '开');
+  $('#start-sound').classList.toggle('on', !sound.muted);
+  const go = $('#start-go');
+  go.disabled = false;
+  go.textContent =
+    settings.mode === 'training' ? '开始训练' : settings.mode === 'classic' ? '开始对决' : '开始闯关';
+  $('#start-render-hint').textContent =
+    settings.render === '3d'
+      ? '3D 画质：GPU 实时渲染——HDR + ACES 色调映射、泛光、景深、SSAO、体积光、月影软阴影、动态模糊、色散、胶片颗粒等；对显卡有一定要求。'
+      : '像素（默认）：经典 2D 像素画面。也可以切到「3D 画质」——切换后会自动重新载入一次。';
+  $('#start-helpbox').hidden = !helpOpen;
+  const helpBtn = $('#start-help');
+  if (helpBtn) helpBtn.textContent = helpOpen ? '关闭说明' : '操作说明';
+}
+function selectLevel(i, start = false, practice = false) {
   if (i < -1 || i >= route.length || i > journey.cleared) return;
+  if (training.active) training.stop();
+  duel.practice = !!practice;
   mapOpen = false;
   $('#map').hidden = true;
   $('#overlay').inert = false;
   menuClose();
+  duel.setDifficulty(practice ? 'normal' : settings.difficulty);
   duel.reset(i);
   saveJourney(journey, i, false);
   stage.enter(duel);
@@ -154,18 +228,19 @@ function rematch() {
   selectLevel(duel.level, true);
 }
 function openMap() {
-  if (!loaded || mapOpen) return;
+  if (!loaded || mapOpen || atHome) return;
   mapOpen = true;
   release();
   $('#map').hidden = false;
   $('#arena').inert = $('#deck').inert = $('#touchpad').inert = $('#overlay').inert = true;
-  $('#progress').textContent = '已通关 ' + journey.cleared + ' / ' + route.length;
+  $('#progress').textContent =
+    '已通关 ' + journey.cleared + ' / ' + route.length + '　难度：' + DIFFICULTIES[settings.difficulty].label;
   const list = $('#chapters');
   list.replaceChildren();
   route.forEach((level, i) => {
     const btn = document.createElement('button');
     btn.disabled = i > journey.cleared;
-    btn.className = 'chapter' + (i === duel.level ? ' current' : '');
+    btn.className = 'chapter' + (i === duel.level && !duel.practice ? ' current' : '');
     const state = btn.disabled ? '未解锁' : journey.cleared > i ? '已通关' : '挑战';
     btn.innerHTML =
       '<canvas width="320" height="180"></canvas><span class="number">0' +
@@ -196,7 +271,7 @@ function togglePause() {
     closeMap();
     return;
   }
-  if (!loaded || duel.phase === 'over') return;
+  if (!loaded || atHome || duel.phase === 'over') return;
   if (paused) {
     menuClose();
     sound.unlock();
@@ -204,6 +279,40 @@ function togglePause() {
   }
   paused = true;
   showMenu(false);
+}
+function goHome() {
+  if (training.active) training.stop();
+  paused = false;
+  mapOpen = false;
+  atHome = true;
+  release();
+  $('#overlay').hidden = true;
+  $('#map').hidden = true;
+  $('#begin').hidden = true;
+  $('#arena').inert = $('#deck').inert = $('#touchpad').inert = true;
+  $('#start').hidden = false;
+  refreshStart();
+  setTimeout(() => {
+    const b = document.querySelector('.mode-card.on') || $('#start-go');
+    if (b) b.focus({ preventScroll: true });
+  }, 0);
+}
+function startChosen() {
+  if (!loaded || !atHome) return;
+  atHome = false;
+  helpOpen = false;
+  $('#start').hidden = true;
+  $('#arena').inert = $('#deck').inert = $('#touchpad').inert = false;
+  sound.unlock();
+  if (settings.mode === 'training') {
+    selectLevel(-1, true, true);
+    training.enter(duel);
+  } else if (settings.mode === 'classic') {
+    selectLevel(-1);
+  } else {
+    selectLevel(Math.min(journey.selected, journey.cleared));
+  }
+  refreshStart();
 }
 function refreshButtons() {
   const label = (btn, inactive, desc, key) => {
@@ -229,7 +338,7 @@ function highlight() {
     button.classList.toggle('pressed', held.has(button.dataset.key));
 }
 function press(source, move) {
-  if (!loaded || paused || mapOpen || duel.phase === 'over' || sources.has(source)) return;
+  if (!loaded || paused || mapOpen || atHome || duel.phase === 'over' || sources.has(source)) return;
   begin();
   sources.set(source, move);
   highlight();
@@ -241,6 +350,10 @@ function release(source) {
   highlight();
 }
 $('#go').addEventListener('click', () => {
+  if (duel.practice) {
+    menuClose();
+    return;
+  }
   if (duel.phase === 'over' && duel.encounter && duel.winner === 0)
     selectLevel((duel.level + 1) % route.length);
   else if (duel.phase === 'over') rematch();
@@ -259,6 +372,8 @@ $('#classic').addEventListener('click', () => selectLevel(-1));
 $('#restart').addEventListener('click', rematch);
 $('#pause').addEventListener('click', togglePause);
 $('#arena').addEventListener('click', begin);
+$('#home').addEventListener('click', goHome);
+$('#homeMap').addEventListener('click', goHome);
 $('#sound').addEventListener('click', () => {
   sound.toggle();
   refreshButtons();
@@ -267,6 +382,52 @@ $('#full').addEventListener('click', toggleFull);
 document.addEventListener('fullscreenchange', refreshButtons);
 if (!document.fullscreenEnabled) $('#full').hidden = true;
 refreshButtons();
+// —— 开始页 ——
+document.querySelectorAll('.mode-card').forEach((b) =>
+  b.addEventListener('click', () => {
+    settings.mode = b.dataset.mode;
+    saveSettings(storage, settings);
+    refreshStart();
+  }),
+);
+document.querySelectorAll('[data-diff]').forEach((b) =>
+  b.addEventListener('click', () => {
+    settings.difficulty = b.dataset.diff;
+    saveSettings(storage, settings);
+    refreshStart();
+  }),
+);
+document.querySelectorAll('[data-render]').forEach((b) =>
+  b.addEventListener('click', () => {
+    if (settings.render === b.dataset.render) return;
+    settings.render = b.dataset.render;
+    saveSettings(storage, settings);
+    const go = $('#start-go');
+    if (go) {
+      go.disabled = true;
+      go.textContent = '切换画面引擎，重新载入…';
+    }
+    setTimeout(() => location.reload(), 90);
+  }),
+);
+$('#start-sound').addEventListener('click', () => {
+  sound.toggle();
+  refreshStart();
+});
+$('#start-go').addEventListener('click', startChosen);
+$('#start-help').addEventListener('click', () => {
+  helpOpen = !helpOpen;
+  refreshStart();
+});
+$('#start-help-close').addEventListener('click', () => {
+  helpOpen = false;
+  refreshStart();
+});
+// —— 训练模式 ——
+$('#coach-skip').addEventListener('click', () => {
+  if (training.active) training.skip(duel);
+});
+$('#coach-end').addEventListener('click', goHome);
 for (const button of document.querySelectorAll('[data-key]')) {
   button.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -287,6 +448,7 @@ for (const button of document.querySelectorAll('button')) {
 }
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || !loaded) return;
+  if (atHome) return;
   const code = e.code;
   if (!e.repeat && code === 'KeyG') {
     e.preventDefault();
@@ -342,7 +504,8 @@ window.addEventListener('keyup', (e) => {
 });
 function onBlur() {
   release();
-  if (loaded && !paused && !mapOpen && ['fight', 'intro', 'awaken'].includes(duel.phase)) togglePause();
+  if (loaded && !paused && !mapOpen && !atHome && ['fight', 'intro', 'awaken'].includes(duel.phase))
+    togglePause();
 }
 window.addEventListener('blur', onBlur);
 document.addEventListener('visibilitychange', () => {
@@ -363,12 +526,13 @@ let previous = 0,
 function frame(now) {
   const dt = Math.min(0.075, (now - previous) / 1000);
   previous = now;
-  if (!paused && !mapOpen && duel.phase !== 'over') {
+  if (!paused && !mapOpen && !atHome && duel.phase !== 'over') {
     accumulator += dt;
     while (accumulator >= 1 / 120) {
       duel.tick(1 / 120, held);
       accumulator -= 1 / 120;
     }
+    if (training.active) training.tick(dt, duel);
     stage.update(dt * (duel.slow > 0 ? 0.4 : 1), duel);
     stage.draw(duel);
     if (duel.phase === 'fight')
@@ -376,18 +540,38 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-stage
-  .load()
-  .then(() => {
-    duel = new Duel(onEvent, journey.selected);
+async function boot() {
+  try {
+    const want3d = settings.render === '3d' && typeof Stage3D === 'function';
+    try {
+      stage = want3d ? new Stage3D() : new Stage();
+      await stage.load();
+    } catch (err3d) {
+      if (!want3d) throw err3d;
+      console.warn('3D 渲染器不可用，已回退像素模式：', err3d);
+      settings.render = 'pixel';
+      saveSettings(storage, settings);
+      stage = new Stage();
+      await stage.load();
+    }
+    duel = new Duel(onEvent, journey.selected, settings.difficulty);
     stage.enter(duel);
     loaded = true;
     phaseUI();
     stage.draw(duel);
     $('#loading').hidden = true;
+    $('#game').classList.toggle('mode3d', typeof Stage3D === 'function' && stage instanceof Stage3D);
+    $('#arena').inert = $('#deck').inert = $('#touchpad').inert = true;
+    refreshStart();
     requestAnimationFrame(frame);
-  })
-  .catch((err) => {
+  } catch (err) {
     console.error(err);
-    $('#loading').textContent = '加载失败，请确认素材文件完整后刷新。';
-  });
+    $('#loading').hidden = true;
+    const go = $('#start-go');
+    if (go) {
+      go.textContent = '加载失败，请刷新重试';
+      go.disabled = true;
+    }
+  }
+}
+boot();

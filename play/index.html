@@ -14,6 +14,8 @@
     <script src="duel.js" defer></script>
     <script src="scenes.js" defer></script>
     <script src="stage.js" defer></script>
+    <script src="training.js" defer></script>
+    <script src="render3d.js" defer></script>
     <script src="game.js" defer></script>
   </head>
   <body>
@@ -46,15 +48,27 @@
                 <div class="track"><i></i><em></em></div>
               </div>
               <div class="below">
-                <div
-                  class="power"
-                  role="meter"
-                  aria-label="白夜剑气"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  aria-valuenow="33"
-                >
-                  <div></div>
+                <div class="stack">
+                  <div
+                    class="power"
+                    role="meter"
+                    aria-label="白夜剑气"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="33"
+                  >
+                    <div></div>
+                  </div>
+                  <div
+                    class="gauge stamina"
+                    role="meter"
+                    aria-label="白夜精力"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="100"
+                  >
+                    <i></i>
+                  </div>
                 </div>
                 <div class="wins" aria-label="白夜胜局"><i></i><i></i></div>
               </div>
@@ -93,15 +107,27 @@
                 <div class="track"><i></i><em></em></div>
               </div>
               <div class="below">
-                <div
-                  class="power"
-                  role="meter"
-                  aria-label="赤鬼剑气"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  aria-valuenow="33"
-                >
-                  <div></div>
+                <div class="stack">
+                  <div
+                    class="power"
+                    role="meter"
+                    aria-label="赤鬼剑气"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="33"
+                  >
+                    <div></div>
+                  </div>
+                  <div
+                    class="gauge posture"
+                    role="meter"
+                    aria-label="赤鬼架势"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="0"
+                  >
+                    <i></i>
+                  </div>
                 </div>
                 <div class="wins" aria-label="赤鬼胜局"><i></i><i></i></div>
               </div>
@@ -117,6 +143,19 @@
         </button>
         <div id="announcement" class="ink" aria-live="assertive" hidden></div>
         <div id="loading">拔刀中<span>...</span></div>
+        <aside id="coach" hidden aria-label="训练教学">
+          <div class="coach-head">
+            <b id="coach-title"></b>
+            <span id="coach-progress"></span>
+          </div>
+          <p id="coach-desc"></p>
+          <p class="coach-goal"><em>目标</em><span id="coach-goal"></span></p>
+          <div class="coach-actions">
+            <button id="coach-skip">跳过本课</button>
+            <button id="coach-end">结束训练</button>
+          </div>
+          <div id="coach-toast" hidden></div>
+        </aside>
       </section>
       <div id="deck">
         <div id="keys" aria-label="战斗操作">
@@ -172,6 +211,7 @@
             <button id="go"></button>
             <button id="restart">重新对战</button>
             <button id="choose">选择关卡</button>
+            <button id="home">返回主页</button>
           </div>
         </div>
       </div>
@@ -183,8 +223,91 @@
           <div class="options">
             <button id="classic">经典对决 · 三局两胜</button>
             <button id="back">返回</button>
+            <button id="homeMap">返回主页</button>
           </div>
         </section>
+      </div>
+      <div id="start">
+        <div class="start-inner">
+          <header class="start-head">
+            <div class="start-eyebrow">月下 · 刀光 · 生死一瞬</div>
+            <h1 class="start-title">刃月</h1>
+            <div class="start-sub">月 下 对 决</div>
+            <p class="start-lead">
+              白发剑客白夜独闯八关，刀锋之上只争一息。<br />
+              读招、弹反、识破、破势、处决——越往后，敌人越狠。
+            </p>
+          </header>
+          <section class="start-section">
+            <div class="start-label">模式</div>
+            <div class="start-modes" role="radiogroup" aria-label="游戏模式">
+              <button class="mode-card" data-mode="campaign">
+                <b>闯关</b><span>八关剧情 · 三段最终 Boss</span><em id="start-progress">已通关 0 / 8</em>
+              </button>
+              <button class="mode-card" data-mode="training">
+                <b>训练模式</b><span>基础教学 · 木桩陪练</span><em>7 节基础课</em>
+              </button>
+              <button class="mode-card" data-mode="classic">
+                <b>经典对决</b><span>赤鬼 · 三局两胜</span><em>自由对战</em>
+              </button>
+            </div>
+          </section>
+          <section class="start-section">
+            <div class="start-label">难度</div>
+            <div class="start-diffs" role="radiogroup" aria-label="难度">
+              <button data-diff="easy">简单</button>
+              <button data-diff="normal">普通</button>
+              <button data-diff="hard">困难</button>
+              <button data-diff="soul">魂</button>
+              <button data-diff="shura">修罗</button>
+            </div>
+            <p id="start-diff-hint" class="start-hint"></p>
+          </section>
+          <section class="start-section">
+            <div class="start-label">画面与声音</div>
+            <div class="start-row">
+              <div class="start-toggle" role="radiogroup" aria-label="画面风格">
+                <button data-render="pixel">像素（默认）</button>
+                <button data-render="3d">3D 画质</button>
+              </div>
+              <button id="start-sound" class="start-chip">声音：开</button>
+            </div>
+            <p id="start-render-hint" class="start-hint"></p>
+          </section>
+          <div class="start-actions">
+            <button id="start-go" class="start-go" disabled>载入中…</button>
+            <button id="start-help" class="start-ghost">操作说明</button>
+          </div>
+          <p class="start-foot">
+            A/D 移动 · W 跳跃（×2 二段跳）· J 斩击 · K 格挡/弹反 · L 闪避（前L 识破 / 后L 后撤）· S 蓄力 · 空格 奥义
+          </p>
+        </div>
+        <div id="start-helpbox" class="start-helpbox" hidden>
+          <div class="help-inner">
+            <h2>操作与判定</h2>
+            <div class="help-grid">
+              <div><b>A / D</b><span>左右移动</span></div>
+              <div><b>W</b><span>跳跃；空中再按一次二段跳；空中按 J 下劈</span></div>
+              <div><b>J</b><span>五连斩：斩 → 突刺 → 重斩 → 上挑 → 裂空斩（末段破防）</span></div>
+              <div><b>K</b><span>格挡（只掉 1 血，消耗精力）；命中前约 0.16 秒内按下 = 弹反</span></div>
+              <div><b>J（弹反后）</b><span>反击斩：伤害更高、硬直更长</span></div>
+              <div><b>L</b><span>闪避（无敌帧）；<b>前 L</b> 迎向「突」= 识破；<b>后 L</b> 后撤；闪避中按 J = 突进斩</span></div>
+              <div><b>S</b><span>按住蓄力，松开释放蓄力斩；蓄满 = 「破」招（霸体 + 破防）</span></div>
+              <div><b>空格</b><span>剑气蓄满后释放奥义（不可格挡）</span></div>
+              <div><b>Esc / P</b><span>暂停；<b>M</b> 声音；<b>F</b> 全屏；<b>G</b> 选关</span></div>
+            </div>
+            <h2>敌人头上的字</h2>
+            <div class="help-grid">
+              <div><b>破</b><span>破防/霸体：普通格挡会被震开，用弹反、闪避或拉开</span></div>
+              <div><b>突</b><span>突刺：<b>前 L</b> 识破最佳；也可弹反/闪避</span></div>
+              <div><b>投</b><span>擒拿：不可格挡、不可弹反，只能闪避或跳开</span></div>
+              <div><b>架势</b><span>命中、弹反、识破、破防都会累积敌人架势；满 100 = 破势 → 按 J 处决</span></div>
+              <div><b>精力</b><span>闪避/蓄力/格挡消耗精力；耗尽会被破防</span></div>
+              <div><b>拼刀</b><span>双方出刀相差 45ms 内 → 互相震开，不掉血</span></div>
+            </div>
+            <button id="start-help-close" class="start-ghost">关闭</button>
+          </div>
+        </div>
       </div>
     </main>
   </body>

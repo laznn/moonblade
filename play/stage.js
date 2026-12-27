@@ -50,6 +50,8 @@ class HUD {
       ghost: area.querySelector('.track i'),
       power: area.querySelector('.power'),
       pips: area.querySelectorAll('.wins i'),
+      stamina: area.querySelector('.gauge.stamina'),
+      posture: area.querySelector('.gauge.posture'),
       prev: {},
     }));
   }
@@ -59,14 +61,23 @@ class HUD {
       clockFace(sec);
       this.lastSec = sec;
     }
-    if (this.round !== d.round || this.level !== d.level || this.awake !== d.awake || this.enrage !== d.enrage) {
+    if (
+      this.round !== d.round ||
+      this.level !== d.level ||
+      this.awake !== d.awake ||
+      this.enrage !== d.enrage ||
+      this.practice !== d.practice
+    ) {
       this.round = d.round;
       this.level = d.level;
       this.awake = d.awake;
       this.enrage = d.enrage;
-      $('#round').textContent = d.encounter
-        ? '第' + '一二三四五六七八'[d.level] + '关'
-        : '第' + '一二三'[d.round - 1] + '回合';
+      this.practice = d.practice;
+      $('#round').textContent = d.practice
+        ? '训练模式'
+        : d.encounter
+          ? '第' + '一二三四五六七八'[d.level] + '关'
+          : '第' + '一二三'[d.round - 1] + '回合';
       $('#boss-stage').textContent = d.encounter?.boss
         ? d.enrage
           ? '终焉'
@@ -100,6 +111,22 @@ class HUD {
         pips.forEach((el, j) => el.classList.toggle('won', j < d.wins[i]));
         pips[0].parentNode.setAttribute('aria-label', (i ? '赤鬼' : '白夜') + '胜' + d.wins[i] + '局');
         prev.wins = d.wins[i];
+      }
+      const { stamina, posture } = this.sides[i];
+      if (stamina && prev.stamina !== f.stamina) {
+        stamina.style.setProperty('--level', f.stamina + '%');
+        stamina.setAttribute('aria-valuenow', Math.floor(f.stamina));
+        stamina.classList.toggle('low', f.stamina < 34);
+        stamina.classList.toggle('empty', f.stamina < 14);
+        prev.stamina = f.stamina;
+      }
+      if (posture && (prev.posture !== f.posture || prev.staggered !== f.staggered)) {
+        posture.style.setProperty('--level', f.posture + '%');
+        posture.setAttribute('aria-valuenow', Math.floor(f.posture));
+        posture.classList.toggle('full', f.posture >= 85);
+        posture.classList.toggle('broken', (f.staggered || 0) > 0);
+        prev.posture = f.posture;
+        prev.staggered = f.staggered;
       }
     });
     const value = d.stats.combo >= 2 && d.phase === 'fight' ? d.stats.combo : 0;
@@ -183,6 +210,7 @@ const SLASH = {
   grab: { skip: true },
   blink: { r: 152, h: 36, span: 2.1, thick: 28, dir: 1, bar: 160 },
   dive: { r: 132, h: 92, span: 2.4, thick: 42, dir: 1 },
+  execute: { r: 166, h: 48, span: 2.7, thick: 52, dir: 1, bar: 235 },
 };
 function loadSprites(name, id, elite = false) {
   const img = new Image();
@@ -231,6 +259,8 @@ function pose(f) {
       return 6;
     case 'charge':
       return 3;
+    case 'perceive':
+      return 4;
     case 'hurt':
     case 'stun':
       return 7;
@@ -300,16 +330,16 @@ class Stage {
       d.level in elite ? this.variants[elite[d.level]] : this.library[frames[this.level.unit]];
     const hero = this.level;
     for (const side of this.hud.sides) side.prev = {};
-    $('#place').textContent = d.encounter ? hero.place : '经典对决';
-    $('.rival .info b').textContent = hero.name;
-    $('.rival .badge').textContent = hero.boss ? 'BOSS' : d.level >= 3 ? '精英' : 'CPU';
+    $('#place').textContent = d.practice ? '训练场' : d.encounter ? hero.place : '经典对决';
+    $('.rival .info b').textContent = d.practice ? '木桩' : hero.name;
+    $('.rival .badge').textContent = d.practice ? '陪练' : hero.boss ? 'BOSS' : d.level >= 3 ? '精英' : 'CPU';
     $('.rival .life').setAttribute('aria-valuemax', hero.hp && d.encounter ? hero.hp : 100);
-    $('.rival .life').setAttribute('aria-label', hero.name + '生命值');
-    $('.rival .power').setAttribute('aria-label', hero.name + '剑气');
-    $('#action').setAttribute('aria-label', '白夜与' + hero.name + '的对决');
+    $('.rival .life').setAttribute('aria-label', (d.practice ? '木桩' : hero.name) + '生命值');
+    $('.rival .power').setAttribute('aria-label', (d.practice ? '木桩' : hero.name) + '剑气');
+    $('#action').setAttribute('aria-label', '白夜与' + (d.practice ? '木桩' : hero.name) + '的对决');
     $('#game').classList.toggle('campaign', !!d.encounter);
-    $('#game').classList.toggle('boss', !!hero.boss);
-    $('#game').style.setProperty('--tone', hero.hue);
+    $('#game').classList.toggle('boss', !!hero.boss && !d.practice);
+    $('#game').style.setProperty('--tone', d.practice ? '#7fd9d0' : hero.hue);
     const face = $('#face');
     face.hidden = d.level < 1;
     if (!face.hidden) {
@@ -406,7 +436,7 @@ class Stage {
     const fy = FLOOR - (f?.y || 0);
     switch (name) {
       case 'hit': {
-        const crit = data.ult || data.key === 'counter';
+        const crit = data.ult || data.key === 'counter' || data.key === 'execute';
         const big = crit || data.key === 'chargeMax' || data.key === 'cleave' || data.guardBreak;
         const sx = f.x - 15 * source.face;
         const sy = fy - 68 * this.sy;
@@ -432,11 +462,12 @@ class Stage {
         if (data.ult) this.ring(sx, sy, '#ffffff', 190, 0.42, 3);
         this.label(
           f,
-          (data.grab ? '擒 −' : '−') + data.damage,
-          data.grab ? '#ffc4a1' : data.armor ? '#ffce97' : '#fff4c5',
-          data.ult ? 0.55 : 0.42,
+          (data.execute ? '处决 −' : data.grab ? '擒 −' : '−') + data.damage,
+          data.execute ? '#ffe9b0' : data.grab ? '#ffc4a1' : data.armor ? '#ffce97' : '#fff4c5',
+          data.ult || data.execute ? 0.55 : 0.42,
         );
         if (data.grab) this.label(f, '擒拿', '#ffb27a', 0.62, true);
+        if (data.execute) this.label(f, '处决', '#fff0b8', 0.9, true);
         break;
       }
       case 'guard':
@@ -525,10 +556,14 @@ class Stage {
       case 'empty':
         this.label(f, '剑气不足', '#ffe8bb', 0.45);
         break;
-      case 'warning':
-        this.label(f, data?.label || '破', data?.label === '投' ? '#ffd6a8' : '#fff4d9', 0.62, true);
-        if (data?.label === '投') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ff9b6a', 62, 0.3, 3);
+      case 'warning': {
+        const label = data?.label || '破';
+        const tone = label === '投' ? '#ffd6a8' : label === '突' ? '#c8f0ff' : '#fff4d9';
+        this.label(f, label, tone, label === '突' ? 0.5 : 0.62, label !== '突');
+        if (label === '投') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ff9b6a', 62, 0.3, 3);
+        if (label === '突') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#8fe6ff', 54, 0.26, 3);
         break;
+      }
       case 'awaken':
         this.clear();
         this.shake = data?.final ? 9 : 6;
@@ -556,6 +591,46 @@ class Stage {
           true,
         );
         break;
+      case 'perceive': {
+        const py = FLOOR - f.y - 60 * this.sy;
+        this.burst(f.x, py, 34, ['#ffffff', '#aefbff', '#6fdcff'], 1.4);
+        this.burst(f.x, py, 14, ['#ffffff', '#c8f4ff'], 1.7, 'shard');
+        this.ring(f.x, py, '#aefbff', 130, 0.36, 6);
+        this.ring(f.x, py, '#ffffff', 86, 0.26, 3);
+        this.bolt(source.x, FLOOR - source.y - 60, f.x, FLOOR - f.y - 70, '#c8f4ff');
+        this.ring(f.x, FLOOR - 6, '#aefbff', 90, 0.3, 4);
+        this.shake = 7;
+        this.flash = 0.24;
+        this.label(f, '识破', '#aefbff', 0.86, true);
+        break;
+      }
+      case 'stagger': {
+        const sy = fy - 64 * this.sy;
+        this.burst(f.x, sy, 48, ['#fff3c0', '#ffb14a', '#ff6a3a'], 1.45);
+        this.burst(f.x, sy, 20, ['#ffe9b0', '#ffd27a'], 1.7, 'shard');
+        this.ring(f.x, sy, '#ffd27a', 150, 0.42, 7);
+        this.ring(f.x, sy, '#ffffff', 100, 0.3, 3);
+        this.shake = 8;
+        this.flash = 0.26;
+        this.label(f, '破势', '#ffe9a8', 1.0, true);
+        break;
+      }
+      case 'evade': {
+        const py = FLOOR - f.y - 60 * this.sy;
+        this.ring(f.x, py, '#c8f4ff', 86, 0.3, 4);
+        this.burst(f.x, py, 22, ['#ffffff', '#aefbff', '#6fdcff'], 1.2);
+        this.label(f, '完美闪避', '#c8f4ff', 0.72);
+        break;
+      }
+      case 'tired':
+        this.label(f, '精力不足', '#ffe8bb', 0.5);
+        break;
+      case 'revive':
+        this.burst(f.x, FLOOR - 60, 20, ['#9df06a', '#ffffff'], 0.9);
+        break;
+      case 'dummyReset':
+        this.burst(f.x, FLOOR - 60, 16, ['#c9b8d8', '#8f7fa6'], 0.8);
+        break;
       case 'finish':
         this.shake = 6;
         break;
@@ -573,8 +648,9 @@ class Stage {
         const ta = attacks[f.attack];
         if (
           f.act === 'dash' ||
+          f.act === 'perceive' ||
           (f.act === 'charge' && f.charge > 0.45) ||
-          (ta && ['lunge', 'counter', 'blink', 'chargeMax', 'judgment'].includes(f.attack) && f.age >= ta.wind - 0.06 && f.age < ta.wind + 0.14) ||
+          (ta && ['lunge', 'counter', 'blink', 'chargeMax', 'judgment', 'execute'].includes(f.attack) && f.age >= ta.wind - 0.06 && f.age < ta.wind + 0.14) ||
           (ta?.ult && f.age >= ta.wind - 0.08 && f.age < ta.wind + 0.13) ||
           (f.act === 'attack' && ['chop', 'cleave', 'sweep', 'heavy', 'breaker'].includes(f.attack) && f.age >= ta.wind && f.age < ta.wind + ta.live) ||
           (f.act === 'charge' && f.charge > 0.8)
@@ -747,8 +823,9 @@ class Stage {
       const size = Math.round(15 * Math.max(0, 1 - Math.abs(left - lead) * 11));
       if (size > 0) {
         const [x, y] = frame === 3 ? [-16, -131] : [22, -114];
-        this.glow(x, y, size * 2, (a.warn ? '#ff5a2e' : '#ffae37') + 'f7');
-        c.fillStyle = a.warn ? '#ffe6cc' : '#fffcd6';
+        const glint = a.warn === '突' ? '#5ad8ff' : a.warn ? '#ff5a2e' : '#ffae37';
+        this.glow(x, y, size * 2, glint + 'f7');
+        c.fillStyle = a.warn === '突' ? '#e6f8ff' : a.warn ? '#ffe6cc' : '#fffcd6';
         c.fillRect(x - size, y - 1, size * 2, 2);
         c.fillRect(x - 1, y - size, 2, size * 2);
       }

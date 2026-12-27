@@ -171,6 +171,13 @@ class Soundtrack {
           this.tone(2400, 320, 0.3, 0.4, 'noise');
           break;
         }
+        if (data?.key === 'execute') {
+          this.drum(0.84);
+          this.tone(120, 40, 0.95, 0.44, 'sawtooth');
+          this.tone(3400, 260, 0.42, 0.5, 'noise');
+          [880, 1320, 1980].forEach((h, i) => this.tone(h, h, 0.9, 0.26 / (i + 1), 'triangle'));
+          break;
+        }
         this.drum(data?.ult ? 0.78 : 0.62);
         this.tone(3600, 488, data?.ult ? 0.38 : 0.28, data?.ult ? 0.66 : 0.56, 'noise');
         this.tone(860, 68, 0.16, 0.28, 'sawtooth');
@@ -193,6 +200,28 @@ class Soundtrack {
         this.tone(4600, 1400, 0.22, 0.5, 'noise');
         [1660, 2490, 3320, 4980].forEach((h, i) => this.tone(h, h * 0.994, 0.5, 0.24 / (i + 1)));
         this.drum(0.5);
+        break;
+      case 'perceive':
+        this.tone(5200, 900, 0.2, 0.52, 'noise');
+        [1318, 1976, 2637, 3951].forEach((h, i) => this.tone(h, h * 1.002, i ? 0.7 : 1.0, 0.3 / (i + 1)));
+        this.drum(0.62);
+        break;
+      case 'stagger':
+        this.drum(0.84);
+        this.tone(160, 42, 0.85, 0.46, 'sawtooth');
+        this.tone(3200, 240, 0.5, 0.42, 'noise');
+        this.pluck(392, 0.24, 0.14);
+        break;
+      case 'evade':
+        this.tone(900, 4200, 0.16, 0.24, 'noise');
+        this.pluck(988, 0.16);
+        break;
+      case 'tired':
+        this.tone(180, 90, 0.16, 0.2, 'triangle');
+        break;
+      case 'revive':
+      case 'dummyReset':
+        this.pluck(660, 0.14);
         break;
       case 'chargeStart':
         this.tone(240, 520, 0.3, 0.14, 'triangle');

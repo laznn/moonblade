@@ -286,6 +286,93 @@ const route = [
   },
 ];
 
+// 难度档位：入口页可切换；普通 = 原始数值（测试基准）。
+const DIFFICULTIES = {
+  easy: {
+    key: 'easy',
+    label: '简单',
+    hint: '轻松体验：敌人更慢更脆，弹反窗口更宽，精力更耐用。',
+    hp: 0.8,
+    power: 0.62,
+    ai: 0.55,
+    speed: 0.9,
+    parry: 1.22,
+    postureEnemy: 1.35,
+    stamina: 0.78,
+    energyGain: 1.2,
+  },
+  normal: {
+    key: 'normal',
+    label: '普通',
+    hint: '标准手感：敌人按原本强度行动。',
+    hp: 1,
+    power: 1,
+    ai: 1,
+    speed: 1,
+    parry: 1,
+    postureEnemy: 1,
+    stamina: 1,
+    energyGain: 1,
+  },
+  hard: {
+    key: 'hard',
+    label: '困难',
+    hint: '敌人更凶：连段更长、更会读招，伤害更高。',
+    hp: 1.12,
+    power: 1.1,
+    ai: 1.1,
+    speed: 1.04,
+    parry: 0.95,
+    postureEnemy: 0.94,
+    stamina: 1.06,
+    energyGain: 0.95,
+  },
+  soul: {
+    key: 'soul',
+    label: '魂',
+    hint: '魂系体验：读招、弹反、识破与架势缺一不可，失误代价极高。',
+    hp: 1.28,
+    power: 1.24,
+    ai: 1.24,
+    speed: 1.08,
+    parry: 0.9,
+    postureEnemy: 0.88,
+    stamina: 1.14,
+    energyGain: 0.9,
+  },
+  shura: {
+    key: 'shura',
+    label: '修罗',
+    hint: '极致难度：敌人更快更狠，一个失误就可能被连死。',
+    hp: 1.45,
+    power: 1.42,
+    ai: 1.4,
+    speed: 1.14,
+    parry: 0.82,
+    postureEnemy: 0.8,
+    stamina: 1.22,
+    energyGain: 0.84,
+  },
+};
+const DIFFICULTY_ORDER = ['easy', 'normal', 'hard', 'soul', 'shura'];
+const SETTINGS_KEY = 'moon-settings-v1';
+const DEFAULT_SETTINGS = { difficulty: 'soul', render: 'pixel', mode: 'campaign' };
+function readSettings(storage) {
+  const state = { ...DEFAULT_SETTINGS };
+  try {
+    const saved = JSON.parse(storage.getItem(SETTINGS_KEY));
+    if (saved && DIFFICULTIES[saved.difficulty]) state.difficulty = saved.difficulty;
+    if (saved && (saved.render === 'pixel' || saved.render === '3d')) state.render = saved.render;
+    if (saved && ['campaign', 'training', 'classic'].includes(saved.mode)) state.mode = saved.mode;
+  } catch {}
+  return state;
+}
+function saveSettings(storage, state) {
+  try {
+    storage.setItem(SETTINGS_KEY, JSON.stringify(state));
+  } catch {}
+}
+
 // The classic duel runs on the same judgment code without trials or phases.
 const classicAI = {
   parry: 0.14,
@@ -406,7 +493,8 @@ function tickTrials(d, dt) {
       }
     }
     d.set(player, 'hurt', 0.24);
-    player.hp = Math.max(0, player.hp - h.damage);
+    const dmg = Math.round(h.damage * (d.diff ? d.diff.power : 1));
+    player.hp = Math.max(0, player.hp - dmg);
     player.chain = 0;
     player.charge = 0;
     player.counterWindow = 0;
@@ -415,7 +503,7 @@ function tickTrials(d, dt) {
     player.vx = h.dir * 128;
     d.stats.combo = 0;
     d.gain(player, 11);
-    d.send('hit', player, enemy, { damage: h.damage, hazard: true });
+    d.send('hit', player, enemy, { damage: dmg, hazard: true });
     d.freeze = 0.062;
   }
   d.hazards = d.hazards.filter((h) =>
