@@ -127,7 +127,7 @@ function onEvent(name, target, source, data) {
           unlockedWeapon = w;
           duel.setWeapon(w);
           sound.sfx('pickup');
-          msg = '胜利 · 夺其武器「' + WEAPONS[w].name + '」';
+          msg = '胜利 · 夺武「' + WEAPONS[w].name + '」';
         }
       } else if (target === 0 && duel.level < 0) {
         saveJourney(journey, duel.level, true);
