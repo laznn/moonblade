@@ -18,10 +18,55 @@ let loaded = false;
 let atHome = true;
 let helpOpen = false;
 let duel;
+let unlockedWeapon = null; // 本局刚夺得的武器（结算提示用）
 // 战斗节奏：<1 表示整体放慢（更重、更好读招）；顿帧（hit-stop）在命中瞬间冻结动作。
 const PACE = 0.86;
 let hitStop = 0;
-const musicTier = () => (duel.enrage ? 2 : duel.awake || duel.units.some((f) => f.hp < 32) ? 1 : 0);
+// 前 8 关用 0/1/2 三档；后 8 关（黄泉/天劫）用新的 3/4/5 三档配乐。
+const musicTier = () => {
+  const base = duel.level >= 8 ? 3 : 0;
+  return duel.enrage ? base + 2 : duel.awake || duel.units.some((f) => f.hp < 32) ? base + 1 : base;
+};
+const weaponList = () => journey.weapons.filter((id) => WEAPONS[id]);
+function refreshWeapons() {
+  const pw = WEAPONS[duel && duel.practice ? 'katana' : journey.weapon] || WEAPONS.katana;
+  const hw = $('#hero-weapon');
+  if (hw) hw.innerHTML = '<i class="wicon" style="--g:' + pw.glyph + '"></i>' + pw.name;
+  const rw = $('#rival-weapon');
+  if (rw) {
+    const show = !!(duel && !duel.practice && (duel.encounter || duel.level === -1));
+    rw.hidden = !show;
+    if (show) {
+      const ew = duel.enemyWeapon();
+      rw.innerHTML = '<i class="wicon" style="--g:' + ew.glyph + '"></i>' + ew.name;
+    }
+  }
+}
+function equipWeapon(id, opts = {}) {
+  if (!WEAPONS[id] || !journey.weapons.includes(id)) return false;
+  journey.weapon = id;
+  if (duel) duel.setWeapon(duel.practice ? 'katana' : id);
+  try {
+    localStorage.setItem(
+      'blade-route-v1',
+      JSON.stringify({ cleared: journey.cleared, selected: journey.selected, weapons: journey.weapons, weapon: journey.weapon }),
+    );
+  } catch {}
+  refreshWeapons();
+  if (opts.announce && duel) {
+    const w = WEAPONS[id];
+    stage.label(duel.units[0], '武器 · ' + w.name, w.color, 0.9);
+  }
+  return true;
+}
+function cycleWeapon(dir) {
+  if (duel && duel.practice) return; // 训练固定用太刀
+  const list = weaponList();
+  if (list.length < 1) return;
+  const i = list.indexOf(journey.weapon);
+  const next = list[(i + dir + list.length) % list.length];
+  if (equipWeapon(next, { announce: true })) sound.sfx('swap');
+}
 const actionFor = {
   KeyA: 'left',
   ArrowLeft: 'left',
@@ -46,13 +91,14 @@ function phaseUI() {
   $('#route').disabled = !['ready', 'fight', 'intro', 'awaken'].includes(duel.phase);
   $('#route').ariaLabel =
     '选择关卡，当前为' + (duel.practice ? '训练场' : duel.encounter?.place || '经典对决');
+  refreshWeapons();
 }
 function onEvent(name, target, source, data) {
   if (training.active) training.event(name, target, source, data);
   const hs = hitStopFor(name, data);
   if (hs > 0) hitStop = Math.max(hitStop, hs);
   stage.event(name, target, source, data);
-  sound.sfx(name, name === 'over' ? duel.winner : target, data);
+  sound.sfx(name, name === 'over' ? duel.winner : target, name === 'cast' ? { kind: source } : data);
   switch (name) {
     case 'reset':
       hitStop = 0;
@@ -71,12 +117,26 @@ function onEvent(name, target, source, data) {
       phaseUI();
       announce(data?.final ? '终焉' : '第二阶段');
       break;
-    case 'finish':
-      if (target === 0) saveJourney(journey, duel.level, true);
+    case 'finish': {
+      let msg = target < 0 ? '平局' : target ? '落败' : '胜利';
+      if (target === 0 && duel.level >= 0) {
+        const w = route[duel.level].weapon;
+        const fresh = !!(w && WEAPONS[w] && !journey.weapons.includes(w));
+        saveJourney(journey, duel.level, true);
+        if (fresh) {
+          unlockedWeapon = w;
+          duel.setWeapon(w);
+          sound.sfx('pickup');
+          msg = '胜利 · 夺其武器「' + WEAPONS[w].name + '」';
+        }
+      } else if (target === 0 && duel.level < 0) {
+        saveJourney(journey, duel.level, true);
+      }
       phaseUI();
-      announce(target < 0 ? '平局' : target ? '落败' : '胜利');
+      announce(msg);
       release();
       break;
+    }
     case 'over':
       phaseUI();
       announce();
@@ -148,20 +208,30 @@ function showMenu(end) {
     $('#restart').textContent = '重试本关';
     if (end) {
       $('#headline').textContent = complete ? '通关' : won ? '胜利' : '落败';
+      const pw = WEAPONS[duel.weaponId] || WEAPONS.katana;
+      const wline =
+        '武器：<span>' +
+        pw.name +
+        '「' +
+        pw.sub +
+        '」</span>' +
+        (unlockedWeapon ? '　✦ 新武器已入手，Q / E 可切换' : '　（选关界面 / Q、E 可换武器）') +
+        '<br>';
       $('#tips').innerHTML =
         statsMarkup() +
         '<br>' +
+        wline +
         (complete
-          ? '八关尽破，天光重现。'
+          ? '十六关尽破，日月归位。'
           : won
             ? '下一关 · ' + route[duel.level + 1].place + '　' + route[duel.level + 1].name
             : level.tip);
-      $('#go').textContent = complete ? '再闯八关' : won ? '下一关' : '重试本关';
+      $('#go').textContent = complete ? '再闯十六关' : won ? '下一关' : '重试本关';
     } else {
       $('#tips').innerHTML =
         '<span>' +
         level.tip +
-        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；破势后按 J 处决';
+        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；破势后按 J 处决<br>Q / E 切换已夺得的武器';
     }
   } else {
     $('#subtitle').textContent = end ? '对战结束' : '刃 月 · 月 下 对 决';
@@ -201,7 +271,8 @@ function refreshStart() {
     ' · 反应 ×' +
     diff.ai.toFixed(2) +
     '）';
-  $('#start-progress').textContent = '已通关 ' + journey.cleared + ' / ' + route.length;
+  $('#start-progress').textContent =
+    '已通关 ' + journey.cleared + ' / ' + route.length + ' · 武器 ' + weaponList().length + ' / ' + (route.length + 1);
   $('#start-sound').textContent = '声音：' + (sound.muted ? '关' : '开');
   $('#start-sound').classList.toggle('on', !sound.muted);
   const go = $('#start-go');
@@ -220,6 +291,7 @@ function selectLevel(i, start = false, practice = false) {
   if (i < -1 || i >= route.length || i > journey.cleared) return;
   if (training.active) training.stop();
   hitStop = 0;
+  unlockedWeapon = null;
   if (sound.theme && practice) sound.theme('training');
   duel.practice = !!practice;
   mapOpen = false;
@@ -227,10 +299,12 @@ function selectLevel(i, start = false, practice = false) {
   $('#overlay').inert = false;
   menuClose();
   duel.setDifficulty(practice ? 'normal' : settings.difficulty);
+  duel.setWeapon(practice ? 'katana' : journey.weapon);
   duel.reset(i);
   saveJourney(journey, i, false);
   stage.enter(duel);
   phaseUI();
+  refreshWeapons();
   stage.draw(duel);
   if (start) begin();
 }
@@ -252,21 +326,66 @@ function openMap() {
     btn.disabled = i > journey.cleared;
     btn.className = 'chapter' + (i === duel.level && !duel.practice ? ' current' : '');
     const state = btn.disabled ? '未解锁' : journey.cleared > i ? '已通关' : '挑战';
+    const num = i < 9 ? '0' + (i + 1) : String(i + 1);
+    const wp = WEAPONS[level.weapon];
+    btn.title = level.place + ' · ' + level.name + '　武器：' + (wp ? wp.name + '（' + wp.sub + '）' : '—');
     btn.innerHTML =
-      '<canvas width="320" height="180"></canvas><span class="number">0' +
-      (i + 1) +
-      (level.boss ? ' · BOSS' : '') +
+      '<canvas width="320" height="180"></canvas><span class="number">' +
+      num +
+      (level.boss ? ' BOSS' : '') +
       '</span><span class="mark">' +
       state +
       '</span><span class="location">' +
       level.place +
       '</span><span class="opponent">' +
       level.name +
+      '</span><span class="weapon">' +
+      (wp ? wp.name : '') +
       '</span>';
     stage.scenery.paint(btn.querySelector('canvas'), i);
     btn.addEventListener('click', () => selectLevel(i));
     list.append(btn);
   });
+  // 武器栏：已夺得的武器可在此切换
+  const wrow = $('#weapons');
+  if (wrow) {
+    wrow.replaceChildren();
+    const owned = weaponList();
+    for (const id of WEAPON_ORDER) {
+      const w = WEAPONS[id];
+      const ownedFlag = owned.includes(id);
+      const b = document.createElement('button');
+      b.className = 'weapon-chip' + (id === journey.weapon ? ' on' : '') + (ownedFlag ? '' : ' locked');
+      b.dataset.weapon = id;
+      b.disabled = !ownedFlag;
+      b.title = ownedFlag ? w.desc : '击败「' + w.owner + '」后解锁';
+      b.innerHTML =
+        '<i class="wicon" style="--g:' +
+        w.glyph +
+        '"></i><b>' +
+        (ownedFlag ? w.name : '？？') +
+        '</b><span>' +
+        (ownedFlag ? w.sub : '未解锁') +
+        '</span>';
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (!ownedFlag) return;
+        equipWeapon(id, { announce: false });
+        sound.sfx('swap');
+        wrow.querySelectorAll('.weapon-chip').forEach((el) => el.classList.toggle('on', el.dataset.weapon === id));
+        const wi = $('#weapon-info');
+        if (wi) wi.textContent = w.name + '「' + w.sub + '」：' + w.desc;
+        refreshWeapons();
+      });
+      wrow.append(b);
+    }
+    const wi = $('#weapon-info');
+    if (wi) {
+      const cw = WEAPONS[journey.weapon] || WEAPONS.katana;
+      wi.textContent =
+        cw.name + '「' + cw.sub + '」：' + cw.desc + '（已解锁 ' + owned.length + ' / ' + (route.length + 1) + '，击败敌人夺其武器）';
+    }
+  }
   (list.querySelector('.current') || $('#classic')).focus({ preventScroll: true });
 }
 function closeMap() {
@@ -527,6 +646,9 @@ window.addEventListener('keydown', (e) => {
   if (actionFor[code]) {
     e.preventDefault();
     press(code, actionFor[code]);
+  } else if (code === 'KeyQ' || code === 'KeyE') {
+    e.preventDefault();
+    cycleWeapon(code === 'KeyQ' ? -1 : 1);
   } else if (duel.phase === 'ready' && !/^(Shift|Control|Alt|Meta|CapsLock|F\d)/.test(code)) begin();
 });
 window.addEventListener('keyup', (e) => {
@@ -595,9 +717,11 @@ async function boot() {
       await stage.load();
     }
     duel = new Duel(onEvent, journey.selected, settings.difficulty);
+    duel.setWeapon(journey.weapon);
     stage.enter(duel);
     loaded = true;
     phaseUI();
+    refreshWeapons();
     stage.draw(duel);
     $('#loading').hidden = true;
     $('#game').classList.toggle('mode3d', typeof Stage3D === 'function' && stage instanceof Stage3D);

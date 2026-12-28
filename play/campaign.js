@@ -1,4 +1,9 @@
-'use strict';
+﻿'use strict';
+
+// 世界宽度：视野仍是 768（16:9），战场加宽到 1152，镜头横向跟随两人中点。
+const WORLD_W = 1152;
+const WORLD_MIN = 46;
+const WORLD_MAX = WORLD_W - 46;
 
 // Encounter order also defines persistent progression. The classic duel uses -1.
 // Every level ships its own AI profile: later stages parry, dodge, feint, blink,
@@ -8,6 +13,7 @@ const route = [
     place: '枫月台',
     name: '赤鬼',
     unit: 'oni',
+    weapon: 'onimaru',
     hp: 80,
     hue: '#ff7654',
     speed: 80,
@@ -41,6 +47,7 @@ const route = [
     place: '幽篁谷',
     name: '影鸦',
     unit: 'raven',
+    weapon: 'karasu',
     hp: 95,
     hue: '#53ffba',
     speed: 122,
@@ -75,6 +82,7 @@ const route = [
     place: '雪见神社',
     name: '霜牙',
     unit: 'fox',
+    weapon: 'shimotsuki',
     hp: 140,
     boss: true,
     hue: '#80eaff',
@@ -110,6 +118,8 @@ const route = [
     place: '惊雷渡',
     name: '雷鸦',
     unit: 'raven',
+    sheet: 'raven_thunder',
+    weapon: 'raikiri',
     hp: 125,
     hue: '#cf9aff',
     speed: 140,
@@ -143,6 +153,8 @@ const route = [
     place: '焚城关',
     name: '狱鬼',
     unit: 'oni',
+    sheet: 'oni_hell',
+    weapon: 'gokuen',
     hp: 150,
     hue: '#ff9248',
     speed: 108,
@@ -177,6 +189,7 @@ const route = [
     place: '蚀日天宫',
     name: '蚀日天君',
     unit: 'emperor',
+    weapon: 'eclipse',
     hp: 190,
     boss: true,
     hue: '#ffc559',
@@ -213,6 +226,8 @@ const route = [
     place: '无间渊',
     name: '夜叉',
     unit: 'fox',
+    sheet: 'fox_yaksha',
+    weapon: 'meiyaku',
     hp: 220,
     boss: true,
     hue: '#ffb15c',
@@ -250,6 +265,8 @@ const route = [
     place: '太虚之巅',
     name: '蚀日·真',
     unit: 'emperor',
+    sheet: 'emperor_true',
+    weapon: 'eclipseTrue',
     hp: 262,
     boss: true,
     hue: '#ffd86a',
@@ -284,7 +301,450 @@ const route = [
       ],
     },
   },
+  // —— 第三幕 · 黄泉（第 9–12 关）——
+  {
+    place: '三途川',
+    name: '鬼灯',
+    unit: 'fox',
+    sheet: 'fox_onibi',
+    weapon: 'onibi',
+    hp: 270,
+    boss: true,
+    hue: '#7fffe0',
+    speed: 112,
+    power: 1.1,
+    guard: 3,
+    skill: '黄泉引',
+    ult: 'pierce',
+    casts: ['lily', 'ghost', 'blossom'],
+    enraged: ['ghost', 'lily', 'blossom', 'lily'],
+    cooldown: 3.5,
+    tip: '彼岸花与血樱从脚下冒出（跳起或移开），鬼火缓缓飘来（跳过或闪避）；半血后鬼火连发。击败她可夺其长枪「鬼灯」。',
+    ai: {
+      parry: 0.4,
+      dodge: 0.36,
+      block: 0.44,
+      feint: 0.4,
+      antiAir: 0.46,
+      grab: 0.32,
+      breaker: 0.4,
+      blink: 0.32,
+      combos: [
+        ['stab', 'stab', 'sweep'],
+        ['lunge', 'stab', 'sweep'],
+        ['heavy', 'stab'],
+        ['grab', 'stab', 'sweep'],
+        ['breaker', 'stab'],
+        ['rise', 'stab', 'heavy'],
+        ['sweep', 'stab', 'sweep', 'heavy'],
+      ],
+    },
+  },
+  {
+    place: '黑铁狱',
+    name: '铁牛',
+    unit: 'oni',
+    sheet: 'oni_rekkigan',
+    weapon: 'rekkigan',
+    hp: 288,
+    boss: true,
+    hue: '#ff9a4a',
+    speed: 100,
+    power: 1.1,
+    guard: 3,
+    skill: '裂岩崩',
+    ult: 'inferno',
+    casts: ['quake', 'fire', 'lava'],
+    enraged: ['quake', 'lava', 'fire'],
+    cooldown: 3.9,
+    tip: '震地波贴地而来（跳过），熔岩依次喷发。他的战斧又长又重，霸体招式先闪再打。击败他可夺其战斧「裂岩」。',
+    ai: {
+      parry: 0.42,
+      dodge: 0.34,
+      block: 0.46,
+      feint: 0.4,
+      antiAir: 0.46,
+      grab: 0.34,
+      breaker: 0.42,
+      blink: 0,
+      combos: [
+        ['heavy'],
+        ['sweep', 'heavy'],
+        ['breaker', 'heavy'],
+        ['lunge', 'heavy'],
+        ['grab', 'heavy', 'sweep'],
+        ['sweep', 'stab', 'heavy'],
+        ['heavy', 'breaker'],
+        ['rise', 'stab'],
+      ],
+    },
+  },
+  {
+    place: '镜月湖',
+    name: '白露',
+    unit: 'raven',
+    sheet: 'raven_shimohane',
+    weapon: 'shimohane',
+    hp: 315,
+    boss: true,
+    hue: '#bfe9ff',
+    speed: 128,
+    power: 1.14,
+    guard: 3,
+    skill: '霜羽箭',
+    ult: 'volley',
+    casts: ['arrow', 'shard', 'ice'],
+    enraged: ['arrow', 'ice', 'shard', 'arrow'],
+    cooldown: 3.5,
+    tip: '箭雨成排落下（跳起或离开落点），冰锥与冰棘接连而来。她会瞬步绕背放箭。击败她可夺其长弓「霜羽」。',
+    ai: {
+      parry: 0.42,
+      dodge: 0.42,
+      block: 0.44,
+      feint: 0.42,
+      antiAir: 0.5,
+      grab: 0.3,
+      breaker: 0.36,
+      blink: 0.44,
+      combos: [
+        ['lunge', 'lunge', 'stab'],
+        ['stab', 'sweep', 'stab'],
+        ['blink', 'stab', 'sweep'],
+        ['rise', 'stab', 'sweep'],
+        ['grab', 'stab'],
+        ['breaker', 'stab'],
+        ['sweep', 'stab', 'sweep', 'heavy'],
+      ],
+    },
+  },
+  {
+    place: '血枫林',
+    name: '夜枭',
+    unit: 'raven',
+    sheet: 'raven_yofukuro',
+    weapon: 'yofukuro',
+    hp: 330,
+    boss: true,
+    hue: '#ff5a6e',
+    speed: 124,
+    power: 1.14,
+    guard: 3,
+    skill: '血夜旋',
+    ult: 'reap',
+    casts: ['blossom', 'blade', 'wind'],
+    enraged: ['blossom', 'gear', 'blade'],
+    enrage2: ['blossom', 'gear', 'arrow', 'blade'],
+    cooldown: 3.7,
+    tip: '血樱成片炸开，机关刃与飞羽刃贴地飞旋。他的双镰回旋又远又快——看清起手再弹反或闪避。击败他可夺其双镰「夜枭」。',
+    ai: {
+      parry: 0.41,
+      dodge: 0.38,
+      block: 0.44,
+      feint: 0.42,
+      antiAir: 0.5,
+      grab: 0.34,
+      breaker: 0.4,
+      blink: 0.42,
+      combos: [
+        ['stab', 'sweep', 'heavy', 'stab'],
+        ['lunge', 'stab', 'sweep', 'heavy'],
+        ['blink', 'stab', 'sweep'],
+        ['rise', 'stab', 'sweep', 'heavy'],
+        ['grab', 'heavy', 'sweep'],
+        ['breaker', 'stab', 'heavy'],
+        ['sweep', 'stab', 'sweep', 'heavy', 'stab'],
+      ],
+    },
+  },
+  // —— 第四幕 · 天劫（第 13–16 关）——
+  {
+    place: '铜雀台',
+    name: '铜雀',
+    unit: 'emperor',
+    sheet: 'emperor_suzaku',
+    weapon: 'suzaku',
+    hp: 338,
+    boss: true,
+    hue: '#7fe0b0',
+    speed: 118,
+    power: 1.15,
+    guard: 2,
+    skill: '万箭阵',
+    ult: 'volley',
+    casts: ['gear', 'arrow', 'sun'],
+    enraged: ['gear', 'arrow', 'sun', 'arrow'],
+    cooldown: 3.9,
+    tip: '机关刃横冲直撞，箭雨成排落下，日蚀光柱只能闪避。连弩会连射成串的箭，别站在同一条线上。击败他可夺其连弩「铜雀」。',
+    ai: {
+      parry: 0.42,
+      dodge: 0.38,
+      block: 0.46,
+      feint: 0.44,
+      antiAir: 0.48,
+      grab: 0.32,
+      breaker: 0.44,
+      blink: 0.4,
+      combos: [
+        ['lunge', 'lunge', 'stab'],
+        ['stab', 'sweep', 'heavy'],
+        ['blink', 'lunge', 'stab'],
+        ['breaker', 'sweep', 'stab'],
+        ['grab', 'stab', 'heavy'],
+        ['rise', 'stab', 'sweep'],
+        ['sweep', 'stab', 'sweep', 'heavy'],
+      ],
+    },
+  },
+  {
+    place: '陨星原',
+    name: '星陨',
+    unit: 'emperor',
+    sheet: 'emperor_ryusei',
+    weapon: 'ryusei',
+    hp: 360,
+    boss: true,
+    hue: '#c39bff',
+    speed: 126,
+    power: 1.16,
+    guard: 2,
+    skill: '陨星坠',
+    ult: 'pierce',
+    casts: ['meteor', 'star', 'quake'],
+    enraged: ['meteor', 'quake', 'star'],
+    enrage2: ['meteor', 'meteor', 'quake', 'star'],
+    cooldown: 3.7,
+    tip: '陨石成片砸落（跳起或移开落点），落星雨与震地波接连而至。方天戟横扫一整个半场。击败他可夺其方天戟「陨星」。',
+    ai: {
+      parry: 0.45,
+      dodge: 0.4,
+      block: 0.48,
+      feint: 0.48,
+      antiAir: 0.52,
+      grab: 0.38,
+      breaker: 0.46,
+      blink: 0.42,
+      combos: [
+        ['stab', 'sweep', 'heavy', 'stab'],
+        ['lunge', 'stab', 'sweep', 'heavy'],
+        ['rise', 'stab', 'sweep', 'heavy'],
+        ['grab', 'heavy', 'sweep'],
+        ['breaker', 'stab', 'heavy', 'sweep'],
+        ['sweep', 'stab', 'sweep', 'heavy'],
+        ['lunge', 'lunge', 'heavy'],
+        ['blink', 'stab', 'sweep'],
+      ],
+    },
+  },
+  {
+    place: '九幽鬼门',
+    name: '阎罗',
+    unit: 'oni',
+    sheet: 'oni_kyuyu',
+    weapon: 'kyuyu',
+    hp: 385,
+    boss: true,
+    hue: '#6ff2c8',
+    speed: 124,
+    power: 1.18,
+    guard: 2,
+    skill: '九幽震',
+    ult: 'quake',
+    casts: ['ghost', 'sun', 'quake'],
+    enraged: ['ghost', 'sun', 'quake', 'lily'],
+    enrage2: ['ghost', 'sun', 'quake', 'meteor'],
+    cooldown: 3.8,
+    tip: '鬼火、日蚀光柱与震地波轮番落下，半血后万花与陨石齐至。他的战锤一砸半个场地，落地前跳起或闪开。击败他可夺其战锤「九幽」。',
+    ai: {
+      parry: 0.45,
+      dodge: 0.4,
+      block: 0.5,
+      feint: 0.46,
+      antiAir: 0.52,
+      grab: 0.4,
+      breaker: 0.48,
+      blink: 0.36,
+      combos: [
+        ['heavy', 'heavy'],
+        ['sweep', 'heavy', 'sweep'],
+        ['breaker', 'heavy', 'sweep'],
+        ['grab', 'heavy', 'sweep'],
+        ['lunge', 'stab', 'sweep', 'heavy'],
+        ['stab', 'sweep', 'heavy', 'stab'],
+        ['rise', 'stab', 'heavy'],
+      ],
+    },
+  },
+  {
+    place: '高天原',
+    name: '天照',
+    unit: 'fox',
+    sheet: 'fox_amaterasu',
+    weapon: 'amaterasu',
+    hp: 415,
+    boss: true,
+    hue: '#ffe27a',
+    speed: 126,
+    power: 1.22,
+    guard: 2,
+    skill: '天照·日蚀',
+    ult: 'solar',
+    casts: ['sun', 'meteor', 'blossom', 'arrow'],
+    enraged: ['sun', 'meteor', 'quake', 'gear'],
+    enrage2: ['sun', 'meteor', 'quake', 'arrow'],
+    cooldown: 3.9,
+    tip: '最终关：光柱、陨石、血樱、箭雨与震地波轮番降临，三段变化，越战越烈。击败日神，夺其日轮「天照」。',
+    ai: {
+      parry: 0.48,
+      dodge: 0.42,
+      block: 0.52,
+      feint: 0.5,
+      antiAir: 0.56,
+      grab: 0.42,
+      breaker: 0.48,
+      blink: 0.44,
+      combos: [
+        ['stab', 'sweep', 'heavy', 'stab'],
+        ['lunge', 'stab', 'sweep', 'heavy'],
+        ['rise', 'stab', 'sweep', 'heavy'],
+        ['grab', 'heavy', 'sweep'],
+        ['breaker', 'stab', 'heavy', 'sweep'],
+        ['sweep', 'stab', 'sweep', 'heavy', 'stab'],
+        ['lunge', 'lunge', 'heavy'],
+        ['blink', 'stab', 'sweep', 'heavy'],
+      ],
+    },
+  },
 ];
+
+// —— 武器 —— 16 个对手各持一把不同的兵器；击败对手即可夺来使用（Q/E 切换）。
+// family 决定招式组与刀光风格；trait 是被动特性（重击/冰缓/雷击/剑气/拉拽/远程）。
+// stats 只放大白夜使用该武器时的伤害/距离/击退/架势；enemy 放大敌人用该武器时的距离/伤害。
+const WEAPONS = {
+  katana: {
+    id: 'katana', name: '太刀', sub: '白夜佩刀', owner: '白夜', glyph: 0, family: 'blade', trait: 'blade',
+    color: '#8ee8ff', color2: '#e9ffff', level: -1,
+    combo: ['cut', 'thrust', 'chop', 'rise', 'cleave'], ult: 'moon', ultName: '月影一闪',
+    stats: { dmg: 1, reach: 1, push: 1, posture: 1 }, enemy: { reach: 1, dmg: 1 },
+    desc: '均衡的五连斩：斩 → 突刺 → 重斩 → 上挑 → 裂空斩（破防）。奥义「月影一闪」。',
+  },
+  onimaru: {
+    id: 'onimaru', name: '鬼丸', sub: '大太刀', owner: '赤鬼', glyph: 1, family: 'heavy', trait: 'heavy',
+    color: '#ff7654', color2: '#ffd58a', level: 0,
+    combo: ['hcut', 'hchop', 'psweep', 'hchop', 'hslam'], ult: 'quake', ultName: '赤焰·裂地',
+    stats: { dmg: 1.12, reach: 1.08, push: 1.12, posture: 1.2 }, enemy: { reach: 1.05, dmg: 1 },
+    desc: '沉重的大太刀：出刀慢、单发伤害与架势伤害高，末段崩地（破防）。奥义「赤焰·裂地」。',
+  },
+  karasu: {
+    id: 'karasu', name: '鸦羽', sub: '双短刃', owner: '影鸦', glyph: 2, family: 'twin', trait: 'twin',
+    color: '#53ffba', color2: '#d6ffe9', level: 1,
+    combo: ['tslash', 'tstab', 'tslash', 'tsweep', 'tslash', 'tstab'], ult: 'reap', ultName: '千羽·乱舞',
+    stats: { dmg: 0.94, reach: 0.95, push: 0.72, posture: 0.75 }, enemy: { reach: 1, dmg: 1 },
+    desc: '轻快的双短刃：六连速斩、收招极快，单发轻但压制力强。奥义「千羽·乱舞」。',
+  },
+  shimotsuki: {
+    id: 'shimotsuki', name: '霜月', sub: '冰刃太刀', owner: '霜牙', glyph: 3, family: 'blade', trait: 'frost',
+    color: '#80eaff', color2: '#f2feff', level: 2,
+    combo: ['cut', 'thrust', 'hchop', 'rise', 'cleave'], ult: 'moon', ultName: '霜月·寒',
+    stats: { dmg: 1.02, reach: 1.03, push: 1, posture: 1.08 }, enemy: { reach: 1.03, dmg: 1 },
+    desc: '冰刃太刀：命中会让对手「冻缓」（动作、走位变慢 1.2 秒）。奥义「霜月·寒」。',
+  },
+  raikiri: {
+    id: 'raikiri', name: '雷切', sub: '雷刃', owner: '雷鸦', glyph: 4, family: 'blade', trait: 'lightning',
+    color: '#cf9aff', color2: '#f6ecff', level: 3,
+    combo: ['tslash', 'thrust', 'tslash', 'hchop', 'cleave'], ult: 'moon', ultName: '雷切·奔雷',
+    stats: { dmg: 0.98, reach: 1, push: 0.95, posture: 1 }, enemy: { reach: 1.02, dmg: 1 },
+    desc: '雷刃：每第 3 次命中召来落雷追加伤害与架势。奥义「雷切·奔雷」。',
+  },
+  gokuen: {
+    id: 'gokuen', name: '狱炎', sub: '鬼金棒', owner: '狱鬼', glyph: 5, family: 'heavy', trait: 'heavy',
+    color: '#ff9248', color2: '#ffd9a6', level: 4,
+    combo: ['hcut', 'hchop', 'hslam', 'hchop', 'hslam'], ult: 'quake', ultName: '焚天·震',
+    stats: { dmg: 1.32, reach: 1.12, push: 1.28, posture: 1.5 }, enemy: { reach: 1.1, dmg: 1.03 },
+    desc: '沉重的鬼金棒：四、五段全是重砸与崩地，破防、破势最快，但很慢。奥义「焚天·震」。',
+  },
+  eclipse: {
+    id: 'eclipse', name: '蚀日剑', sub: '神剑', owner: '蚀日天君', glyph: 6, family: 'blade', trait: 'beam',
+    color: '#ffc559', color2: '#fff4d6', level: 5,
+    combo: ['cut', 'beam', 'thrust', 'rise', 'beam'], ult: 'solar', ultName: '蚀日·天罚',
+    stats: { dmg: 1.05, reach: 1.05, push: 1.05, posture: 1.1 }, enemy: { reach: 1.04, dmg: 1 },
+    desc: '神剑：重斩与末段会斩出飞行剑气（远程命中）。奥义「蚀日·天罚」。',
+  },
+  meiyaku: {
+    id: 'meiyaku', name: '冥狱', sub: '锁镰', owner: '夜叉', glyph: 7, family: 'scythe', trait: 'pull',
+    color: '#ffb15c', color2: '#ffe9c2', level: 6,
+    combo: ['scut', 'ssweep', 'scut', 'pthrust', 'ssweep'], ult: 'reap', ultName: '冥狱·轮回',
+    stats: { dmg: 1.05, reach: 1.16, push: 0.9, posture: 1.15 }, enemy: { reach: 1.12, dmg: 1 },
+    desc: '锁镰：横扫距离远，命中会把对手钩向自己（拉拽），方便接连段。奥义「冥狱·轮回」。',
+  },
+  eclipseTrue: {
+    id: 'eclipseTrue', name: '蚀日神剑', sub: '终焉神剑', owner: '蚀日·真', glyph: 8, family: 'blade', trait: 'beam',
+    color: '#ffe08a', color2: '#ffffff', level: 7,
+    combo: ['cut', 'beam', 'hchop', 'rise', 'beam'], ult: 'solar', ultName: '蚀日·终焉',
+    stats: { dmg: 1.15, reach: 1.08, push: 1.1, posture: 1.2 }, enemy: { reach: 1.06, dmg: 1.02 },
+    desc: '终焉神剑：高伤剑气连斩，攻防一体。奥义「蚀日·终焉」。',
+  },
+  onibi: {
+    id: 'onibi', name: '鬼灯', sub: '长枪', owner: '鬼灯', glyph: 9, family: 'polearm', trait: 'polearm',
+    color: '#7fffe0', color2: '#eafff9', level: 8,
+    combo: ['pthrust', 'pthrust', 'psweep', 'pthrust2', 'psweep'], ult: 'pierce', ultName: '鬼灯·穿魂',
+    stats: { dmg: 1.02, reach: 1.12, push: 0.95, posture: 1 }, enemy: { reach: 1.15, dmg: 1 },
+    desc: '长枪：突刺距离极远，可一路戳穿再横扫；奥义是贯穿半场的突进「鬼灯·穿魂」。',
+  },
+  rekkigan: {
+    id: 'rekkigan', name: '裂岩', sub: '战斧', owner: '铁牛', glyph: 10, family: 'heavy', trait: 'heavy',
+    color: '#ffb060', color2: '#ffe7c4', level: 9,
+    combo: ['hchop', 'psweep', 'hchop', 'hslam', 'psweep'], ult: 'quake', ultName: '裂岩·崩山',
+    stats: { dmg: 1.28, reach: 1.12, push: 1.25, posture: 1.45 }, enemy: { reach: 1.06, dmg: 1 },
+    desc: '战斧：大范围劈砍与崩地，破防、清架势都强。奥义「裂岩·崩山」。',
+  },
+  shimohane: {
+    id: 'shimohane', name: '霜羽', sub: '长弓', owner: '白露', glyph: 11, family: 'ranged', trait: 'ranged',
+    color: '#bfe9ff', color2: '#ffffff', level: 10,
+    combo: ['shotA', 'shotA', 'shotB', 'shotA', 'shotC'], ult: 'volley', ultName: '霜羽·箭雨',
+    stats: { dmg: 1.02, reach: 1, push: 0.9, posture: 0.9 }, enemy: { reach: 1, dmg: 1 }, chill: true,
+    desc: '长弓：所有招式都是射箭（远程、可边退边打），命中附加冻缓；奥义「霜羽·箭雨」齐射。',
+  },
+  yofukuro: {
+    id: 'yofukuro', name: '夜枭', sub: '双镰', owner: '夜枭', glyph: 12, family: 'twin', trait: 'pull',
+    color: '#ff5a6e', color2: '#ffd7d7', level: 11,
+    combo: ['tslash', 'ssweep', 'tslash', 'scut', 'ssweep'], ult: 'reap', ultName: '夜枭·旋舞',
+    stats: { dmg: 1.0, reach: 1.08, push: 0.85, posture: 0.95 }, enemy: { reach: 1.05, dmg: 1 },
+    desc: '双镰：又快又远，扫中会把对手钩回来。奥义「夜枭·旋舞」。',
+  },
+  suzaku: {
+    id: 'suzaku', name: '铜雀', sub: '连弩', owner: '铜雀', glyph: 13, family: 'ranged', trait: 'ranged',
+    color: '#7fe0b0', color2: '#f0fff5', level: 12,
+    combo: ['shotA', 'shotB', 'shotA', 'shotC', 'shotB'], ult: 'volley', ultName: '铜雀·万箭',
+    stats: { dmg: 1.06, reach: 1, push: 0.9, posture: 0.9 }, enemy: { reach: 1, dmg: 1.0 },
+    desc: '连弩：连珠箭压制，弹幕又密又快。奥义「铜雀·万箭」。',
+  },
+  ryusei: {
+    id: 'ryusei', name: '陨星', sub: '方天戟', owner: '星陨', glyph: 14, family: 'polearm', trait: 'polearm',
+    color: '#c39bff', color2: '#f2e8ff', level: 13,
+    combo: ['pthrust2', 'psweep', 'pthrust2', 'psweep', 'hslam'], ult: 'pierce', ultName: '陨星·坠',
+    stats: { dmg: 1.12, reach: 1.16, push: 1.05, posture: 1.2 }, enemy: { reach: 1.12, dmg: 1 },
+    desc: '方天戟：极长的横扫与突刺，末段还能落锤崩地。奥义「陨星·坠」。',
+  },
+  kyuyu: {
+    id: 'kyuyu', name: '九幽', sub: '战锤', owner: '阎罗', glyph: 15, family: 'heavy', trait: 'heavy',
+    color: '#6ff2c8', color2: '#e9fff8', level: 14,
+    combo: ['hcut', 'hchop', 'hslam', 'hchop', 'hslam'], ult: 'quake', ultName: '九幽·震狱',
+    stats: { dmg: 1.42, reach: 1.16, push: 1.35, posture: 1.6 }, enemy: { reach: 1.08, dmg: 1.02 },
+    desc: '战锤：全场最重的武器，一砸崩地破防；慢，但每一下都值。奥义「九幽·震狱」。',
+  },
+  amaterasu: {
+    id: 'amaterasu', name: '日轮', sub: '日轮神剑', owner: '天照', glyph: 16, family: 'blade', trait: 'sun',
+    color: '#ffe27a', color2: '#fffbe8', level: 15,
+    combo: ['cut', 'beam', 'hchop', 'psweep', 'beam'], ult: 'solar', ultName: '天照·日蚀',
+    stats: { dmg: 1.22, reach: 1.12, push: 1.15, posture: 1.25 }, enemy: { reach: 1.06, dmg: 1.04 },
+    desc: '日轮神剑：终焉之刃——重斩与末段皆斩出灼热剑气，攻守兼备。奥义「天照·日蚀」。',
+  },
+};
+const WEAPON_ORDER = ['katana', ...route.map((r) => r.weapon)];
+const WEAPON_BY_LEVEL = route.map((r) => r.weapon);
+function weaponForLevel(level) {
+  return WEAPONS[WEAPON_BY_LEVEL[level]] || WEAPONS.katana;
+}
 
 // 难度档位：入口页可切换；普通 = 原始数值（测试基准）。
 const DIFFICULTIES = {
@@ -379,10 +839,12 @@ function hitStopFor(name, data) {
     const d = data || {};
     if (d.execute) return 0.24;
     if (d.ult) return 0.2;
+    if (d.shot) return 0.06;
     if (d.key === 'counter') return 0.16;
     if (d.key === 'chargeMax') return 0.16;
-    if (d.key === 'cleave' || d.key === 'breaker') return 0.13;
-    if (d.key === 'charge' || d.key === 'chop' || d.key === 'dive' || d.key === 'heavy') return 0.12;
+    if (d.key === 'hslam') return 0.15;
+    if (d.key === 'cleave' || d.key === 'breaker' || d.key === 'hchop') return 0.13;
+    if (d.key === 'charge' || d.key === 'chop' || d.key === 'dive' || d.key === 'heavy' || d.key === 'beam' || d.key === 'psweep') return 0.12;
     const dmg = Number(d.damage) || 5;
     if (d.grab) return 0.15;
     if (dmg >= 14) return 0.125;
@@ -460,6 +922,15 @@ const trials = {
   rain: { name: '万剑阵', wait: 1.03, damage: 15, radius: 48, spread: 168 },
   night: { name: '双月斩', wait: 0.73, damage: 12, speed: 375, jump: 70, echo: 0.73 },
   star: { name: '落星雨', wait: 0.82, damage: 10, radius: 32, jump: 64, spread: 68, echo: 0.3 },
+  // —— 后八关的新法阵 ——
+  lily: { name: '彼岸花', wait: 1.0, damage: 11, radius: 46, jump: 86, spread: 150, stagger: 0.16 },
+  blossom: { name: '血樱', wait: 0.9, damage: 10, radius: 40, jump: 80, spread: 128, stagger: 0.12, echo: 0.4 },
+  ghost: { name: '鬼火', wait: 0.82, damage: 10, speed: 250, jump: 62, radius: 30, echo: 0.5 },
+  quake: { name: '震地波', wait: 0.8, damage: 11, speed: 335, jump: 68, radius: 32, echo: 0.62 },
+  arrow: { name: '箭雨', wait: 0.78, damage: 7, radius: 28, jump: 58, spread: 96, stagger: 0.08, echo: 0.36 },
+  meteor: { name: '陨石', wait: 1.15, damage: 14, radius: 70, jump: 108, spread: 156, stagger: 0.2 },
+  gear: { name: '机关刃', wait: 0.84, damage: 10, speed: 390, jump: 64, radius: 30, echo: 0.46 },
+  sun: { name: '日蚀光柱', wait: 1.03, damage: 14, radius: 54, jump: 999, unparryable: true },
   beam: {
     name: '蚀月光束',
     wait: 0.96,
@@ -476,12 +947,25 @@ function castTrial(d, e, p) {
   const pool = d.enrage ? level.enrage2 : d.awake ? level.enraged : level.casts;
   const kind = pool[d.plan.castIndex++ % pool.length];
   const spell = trials[kind];
-  const aim = clamp(p.x, 46, 722);
+  const aim = clamp(p.x, 46, WORLD_W - 46);
   const targets = spell.spread
-    ? [aim - spell.spread, aim, aim + spell.spread].filter((x) => x > 0 && x < 768)
+    ? [aim - spell.spread, aim, aim + spell.spread].filter((x) => x > 20 && x < WORLD_W - 20)
     : [aim];
   const dir = Math.sign(p.x - e.x) || e.face;
-  const tone = kind === 'wind' || kind === 'blade' ? '#50ffad' : level.hue;
+  const tone =
+    kind === 'wind' || kind === 'blade'
+      ? '#50ffad'
+      : kind === 'ghost' || kind === 'lily'
+        ? '#7fffe0'
+        : kind === 'arrow' || kind === 'gear'
+          ? '#ffd86a'
+          : kind === 'quake' || kind === 'meteor'
+            ? '#ff9a4a'
+            : kind === 'blossom'
+              ? '#ff5a6e'
+              : kind === 'sun'
+                ? '#ffe27a'
+                : level.hue;
   // Snapshot aim at the start of the warning. Marks never home in on a dodging player.
   for (const echo of spell.echo ? [0, spell.echo] : [0]) {
     targets.forEach((x, i) => {
@@ -554,7 +1038,7 @@ function tickTrials(d, dt) {
     d.freeze = 0.062;
   }
   d.hazards = d.hazards.filter((h) =>
-    h.speed ? !h.spent && h.x >= -30 && h.x <= 798 : h.age < h.wait + 0.4,
+    h.speed ? !h.spent && h.x >= -30 && h.x <= WORLD_W + 30 : h.age < h.wait + 0.4,
   );
 }
 function resetPlan(d, special = 0.36) {
@@ -580,6 +1064,8 @@ function awakenBoss(d) {
   d.phase = 'awaken';
   d.elapsed = 0;
   d.hazards = [];
+  d.shots = [];
+  d.zapCount = 0;
   d.buffer = {};
   d.stats.combo = 0;
   for (const f of d.units) {
@@ -589,9 +1075,10 @@ function awakenBoss(d) {
     f.counterWindow = 0;
     f.feint = false;
     f.jumps = 0;
+    f.chill = 0;
   }
   const side = Math.sign(e.x - p.x) || 1;
-  const mid = clamp((e.x + p.x) / 2, 200, 568);
+  const mid = clamp((e.x + p.x) / 2, 280, WORLD_W - 280);
   e.x = mid + side * 149;
   p.x = mid - side * 149;
   e.face = -side;
@@ -605,6 +1092,8 @@ function enrageBoss(d) {
   d.phase = 'awaken';
   d.elapsed = 0;
   d.hazards = [];
+  d.shots = [];
+  d.zapCount = 0;
   d.buffer = {};
   d.stats.combo = 0;
   for (const f of d.units) {
@@ -614,9 +1103,10 @@ function enrageBoss(d) {
     f.counterWindow = 0;
     f.feint = false;
     f.jumps = 0;
+    f.chill = 0;
   }
   const side = Math.sign(e.x - p.x) || 1;
-  const mid = clamp((e.x + p.x) / 2, 200, 568);
+  const mid = clamp((e.x + p.x) / 2, 280, WORLD_W - 280);
   e.x = mid + side * 149;
   p.x = mid - side * 149;
   e.face = -side;
@@ -625,20 +1115,41 @@ function enrageBoss(d) {
   d.send('awaken', e, null, { final: true });
 }
 function readJourney(storage) {
-  const state = { cleared: 0, selected: 0 };
+  const state = { cleared: 0, selected: 0, weapons: ['katana'], weapon: 'katana' };
   try {
     const saved = JSON.parse(storage.getItem('blade-route-v1'));
     if (Number.isInteger(saved?.cleared)) state.cleared = clamp(saved.cleared, 0, route.length);
     const last = Math.min(route.length - 1, state.cleared);
     state.selected = Number.isInteger(saved?.selected) ? clamp(saved.selected, 0, last) : last;
+    // 武器：击败过的关卡才解锁对应武器（旧存档没有 weapons 字段 → 只有太刀）。
+    const unlocked = new Set(['katana']);
+    if (Array.isArray(saved?.weapons)) {
+      for (const w of saved.weapons) {
+        const def = WEAPONS[w];
+        if (def && def.level >= 0 && def.level < state.cleared) unlocked.add(w);
+      }
+    }
+    state.weapons = WEAPON_ORDER.filter((w) => unlocked.has(w));
+    if (saved?.weapon && state.weapons.includes(saved.weapon)) state.weapon = saved.weapon;
   } catch {}
   return state;
 }
 function saveJourney(state, level, won) {
   if (level < 0) return;
-  if (won) state.cleared = Math.max(state.cleared, level + 1);
+  if (won) {
+    state.cleared = Math.max(state.cleared, level + 1);
+    // 击败该关敌人 → 夺其武器（自动装备，可在选关/战斗中切换）
+    const w = route[level]?.weapon;
+    if (w && WEAPONS[w] && !state.weapons.includes(w)) {
+      state.weapons = WEAPON_ORDER.filter((id) => id === 'katana' || state.weapons.includes(id) || id === w);
+      state.weapon = w;
+    }
+  }
   state.selected = Math.min(level + Number(won), route.length - 1);
   try {
-    localStorage.setItem('blade-route-v1', JSON.stringify(state));
+    localStorage.setItem(
+      'blade-route-v1',
+      JSON.stringify({ cleared: state.cleared, selected: state.selected, weapons: state.weapons, weapon: state.weapon }),
+    );
   } catch {}
 }

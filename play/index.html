@@ -33,6 +33,7 @@
             <div class="status">
               <div class="info">
                 <b>白夜</b><span class="badge">1P</span
+                ><span class="weapon" id="hero-weapon" title="当前武器（Q / E 切换）"></span
                 ><button id="route" title="选择关卡 (G)" aria-label="选择关卡">
                   <span id="place"></span> 选关 ▾
                 </button>
@@ -95,7 +96,7 @@
               <div><canvas id="face" width="100" height="100" hidden></canvas></div>
             </div>
             <div class="status">
-              <div class="info"><b>赤鬼</b><span class="badge">CPU</span><span id="boss-stage"></span></div>
+              <div class="info"><b>赤鬼</b><span class="badge">CPU</span><span class="weapon" id="rival-weapon" hidden></span><span id="boss-stage"></span></div>
               <div
                 class="life"
                 role="meter"
@@ -220,6 +221,10 @@
           <div class="eyebrow" id="progress"></div>
           <h1>选择关卡</h1>
           <div id="chapters"></div>
+          <div class="weapon-bar">
+            <div class="weapon-bar-head"><b>武器</b><span id="weapon-info"></span></div>
+            <div id="weapons"></div>
+          </div>
           <div class="options">
             <button id="classic">经典对决 · 三局两胜</button>
             <button id="back">返回</button>
@@ -234,15 +239,16 @@
             <h1 class="start-title">刃月</h1>
             <div class="start-sub">月 下 对 决</div>
             <p class="start-lead">
-              白发剑客白夜独闯八关，刀锋之上只争一息。<br />
-              读招、弹反、识破、破势、处决——越往后，敌人越狠。
+              白发剑客白夜独闯十六关，刀锋之上只争一息。<br />
+              读招、弹反、识破、破势、处决——十六个对手、十六把兵器，<br />
+              击败敌人，夺其武器，一路杀上高天原。
             </p>
           </header>
           <section class="start-section">
             <div class="start-label">模式</div>
             <div class="start-modes" role="radiogroup" aria-label="游戏模式">
               <button class="mode-card" data-mode="campaign">
-                <b>闯关</b><span>八关剧情 · 三段最终 Boss</span><em id="start-progress">已通关 0 / 8</em>
+                <b>闯关</b><span>十六关剧情 · 四幕终焉 · 夺敌武器</span><em id="start-progress">已通关 0 / 16</em>
               </button>
               <button class="mode-card" data-mode="training">
                 <b>训练模式</b><span>基础教学 · 木桩陪练</span><em>7 节基础课</em>
@@ -279,7 +285,10 @@
             <button id="start-help" class="start-ghost">操作说明</button>
           </div>
           <p class="start-foot">
-            A/D 移动 · W 跳跃（×2 二段跳）· J 斩击 · K 格挡/弹反 · L 闪避（前L 识破 / 后L 后撤）· S 蓄力 · 空格 奥义
+            A/D 移动 · W 跳跃（×2 二段跳）· J 斩击 · K 格挡/弹反 · L 闪避（前L 识破 / 后L 后撤）· S 蓄力 · 空格 奥义 · Q/E 换武器
+          </p>
+          <p class="start-foot start-links">
+            <a href="https://laznn.github.io/armor-division/" target="_blank" rel="noopener">另一款游戏：坦克大战 ARMOR DIVISION ↗</a>
           </p>
         </div>
         <div id="start-helpbox" class="start-helpbox" hidden>
@@ -293,8 +302,9 @@
               <div><b>追击（J）</b><span>弹反 / 完美闪避 / 拼刀后按 J = 反击斩：自动转身面向对手，伤害更高、硬直更长</span></div>
               <div><b>L</b><span>闪避（无敌帧）；<b>前 L</b> 迎向「突」= 识破；<b>后 L</b> 后撤；平时闪避中按 J = 突进斩；命中的瞬间闪开 = 完美闪避 → 按 J 反击追击</span></div>
               <div><b>S</b><span>按住蓄力，松开释放蓄力斩；蓄满 = 「破」招（霸体 + 破防）</span></div>
-              <div><b>空格</b><span>剑气蓄满后释放奥义（不可格挡）</span></div>
-              <div><b>Esc / P</b><span>暂停；<b>M</b> 声音；<b>F</b> 全屏；<b>G</b> 选关</span></div>
+              <div><b>空格</b><span>剑气蓄满后释放奥义（不可格挡）；不同武器奥义不同</span></div>
+              <div><b>武器</b><span>击败每关敌人可夺其兵器（共 16 把，样式/连招/特性/奥义皆不同）；<b>Q / E</b> 或选关界面切换</span></div>
+              <div><b>Esc / P</b><span>暂停；<b>M</b> 声音；<b>F</b> 全屏；<b>G</b> 选关（可换武器）</span></div>
             </div>
             <h2>敌人头上的字</h2>
             <div class="help-grid">

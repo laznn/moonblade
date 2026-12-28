@@ -1,10 +1,13 @@
 // 「刃月 · 月下对决」 — 8-bit / NES-style chiptune soundtrack, 100% synthesized: 2 pulse voices (12.5/25/50%),
 // triangle bass, noise drum kit, arpeggios + look-ahead WebAudio step sequencer. No samples, no network.
-// API: new Soundtrack(); .muted; unlock(); toggle(); music(0|1|2); theme('menu'|'training'|'win'|'lose'|null|'none');
-//      sfx(name, unit, data). All themes/melodies are original. Debug: mode, tier, themeName, trackId, pos,
-//      loops, steps, scheduled, allScheduled, finishedAt, debug. Tracks: note[:steps] 16/bar; kit 16 chars; R[] reused bars.
+// API: new Soundtrack(); .muted; unlock(); toggle(); music(0|1|2|3|4|5); theme('menu'|'training'|'win'|'lose'|null|'none');
+//      sfx(name, unit, data). Battle tiers: 0 field, 1 tense, 2 final, 3 late field (三途川), 4 late tense (黑铁血枫),
+//      5 late final (九幽高天); <=0 -> 0, >=5 -> 5. Weapon families: blade/heavy/twin/polearm/scythe/ranged/sun;
+//      weapon ids add frost/lightning/dark/sun flavour. New: pickup, swap; cast/eruption kind cues (lily blossom ghost
+//      quake arrow meteor gear sun). All themes/melodies are original. Debug: mode, tier, themeName, trackId, pos, loops,
+//      steps, scheduled, allScheduled, finishedAt, debug. Tracks: note[:steps] 16/bar; kit 16 chars; R[] reused bars.
 // R[] = repeated bars shared by the tracks below.
-const R = ["x.h.s.h.x.hks.h.","x.h.s.h.x.h.s.h.","Bb3 F4 Bb4 D5 F4 Bb4 D5 F4 Bb3 F4 Bb4 D5 F4 Bb4 D5 F4","D4:2 A4:2 D5:2 F#5:2 A4:2 D5:2 F#5:2 A4:2","Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4 Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 D3:2","G2:2 r G3:2 r D3:2 G2:2 r G3:2 D3:2 B2","G3:2 D4:2 G4:2 B4:2 D4:2 G4:2 B4:2 D4:2","w.hhs.h.x.hhs.h.","x.h.s.h.k.t.ttss","x.hhs.h.x.hhs.h.","x.hhs.h.x.hks.hh","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2:2 E3:2","C4 G4 C5 Eb5 G4 C5 Eb5 G4 C4 G4 C5 Eb5 G4 C5 Eb5 G4","D2:2 D2:2 D3:2 A2:2 D2:2 D2:2 D3:2 C3:2","D4 A4 D5 F#5 A4 D5 F#5 A4 D4 A4 D5 F#5 A4 D5 F#5 A4","D4 A4 D5 F5 A4 D5 F5 A4 D4 A4 D5 F5 A4 D5 F5 A4","E2:2 E3:2 E2:2 B2:2 E2:2 E3:2 B2:2 D3:2","k.h.b.h.k.h.b.h.","w.h.s.h.x.hks.h.","A2:2 E2:2 A2:2 C#3:2 E2:2 A2:2 G2:2 C#3:2","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 G4","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3 C3 Eb3 C3","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2 D3 F2 D3","C4:2 G4:2 C5:2 E5:2 G4:2 C5:2 E5:2 G4:2","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 F#3:2","Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4 Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 D3:2 B2:2","k.hhb.h.k.hhb.h.","Bb2:2 Bb2:2 Bb3:2 F2:2 Bb2:2 Bb2:2 F2:2 D3:2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2 G2 Bb2 G2","C4 G4 C5 E5 G4 C5 E5 G4 C4 G4 C5 E5 G4 C5 E5 G4","D3:2 r A2:2 r F#3:2 D3:2 r A2:2 F#3:2 A2","E2:2 r E3:2 r B2:2 E2:2 r E3:2 B2:2 G2","E3:2 B3:2 E4:2 G4:2 B3:2 E4:2 G4:2 B3:2","E4:2 B4:2 E5:2 G5:2 B4:2 E5:2 G5:2 B4:2","Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2 G2 Bb2 G2","G3 D4 G4 B4 D4 F4 B4 D4 G3 D4 G4 B4 D4 F4 B4 D4","x.h.s.h.k.tttsss","A2:2 E2:2 A2:2 E2:2 A2:2 C#3:2 E2:2 G2:2","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 E4","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3:2 C3:2","B2:2 B3:2 B2:2 F#2:2 B2:2 B3:2 F#2:2 D3:2","B4 F#4 B4 D5 F#4 B4 D5 F#4 B4 F#4 B4 D5 F#4 B4 D5 F#4","B5:4 A5:2 G5:2 F#5:2 E5:2 D5:4","Bb4:2 D5:2 F5:2 G5:2 A5:2 G5:2 F5:2 D5:2","Bb5:4 G5:2 Eb5:2 G5:2 Bb5:2 C6:2 Bb5:2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2:2 G2:2","C3:2 r G3:2 r E3:2 C3:2 r G2:2 E3:2 G2","C5:2 C5 Eb5:2 G5:3 F5:2 Eb5:2 D5:2 C5:2","D5:2 D5 F5:2 E5 D5:2 D5:2 A4:2 C#5:2 D5:2","D6:4 B5:2 G5:2 F5:2 D5:2 B4:2 G4:2","E4 B4 E5 G5 B4 E5 G5 B4 E4 B4 E5 G5 B4 E5 G5 B4","G2:2 G2:2 G3:2 D3:2 G2:2 G2:2 D3:2 Bb2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 F3 B2 D3 B2","G3 D4 G4 Bb4 D4 G4 Bb4 D4 G3 D4 G4 Bb4 D4 G4 Bb4 D4","G4 D5 G5 B5 D5 G5 B5 D5 G4 D5 G5 B5 D5 G5 B5 D5","G4:2 D5:2 G5:2 B5:2 F#4:2 A4:2 D5:2 F#5:2","k.h.b.h.k.hhb.h.","k.h.b.h.k.hkb.h.","x.h.s.h.x.h.s.hk","x.h.s.h.x.hks.hk"];
+const R = ["x.h.s.h.x.hks.h.","x.hhs.h.x.hks.hh","x.hhs.h.x.hhs.h.","x.h.s.h.x.h.s.h.","Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4 Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4","Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4 Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4","Bb3 F4 Bb4 D5 F4 Bb4 D5 F4 Bb3 F4 Bb4 D5 F4 Bb4 D5 F4","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 E4","C4 G4 C5 Eb5 G4 C5 Eb5 G4 C4 G4 C5 Eb5 G4 C5 Eb5 G4","w.hhs.h.x.hks.hh","D4:2 A4:2 D5:2 F#5:2 A4:2 D5:2 F#5:2 A4:2","w.hhs.h.x.hhs.h.","x.h.s.h.k.tttsss","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 D3:2","Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2 G2 Bb2 G2","G2:2 r G3:2 r D3:2 G2:2 r G3:2 D3:2 B2","G3:2 D4:2 G4:2 B4:2 D4:2 G4:2 B4:2 D4:2","x.h.s.h.k.t.ttss","x.h.s.h.x.hks.hk","B3 F#4 B4 D#5 F#4 B4 D#5 F#4 B3 F#4 B4 D#5 F#4 B4 D#5 F#4","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2 D3 F2 D3","C#4 G#4 C#5 E5 G#4 C#5 E5 G#4 C#4 G#4 C#5 E5 G#4 C#5 E5 G#4","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2:2 E3:2","D2:2 D2:2 D3:2 A2:2 D2:2 D2:2 D3:2 C3:2","D4 A4 D5 F#5 A4 D5 F#5 A4 D4 A4 D5 F#5 A4 D5 F#5 A4","D4 A4 D5 F5 A4 D5 F5 A4 D4 A4 D5 F5 A4 D5 F5 A4","E2:2 E3:2 E2:2 B2:2 E2:2 E3:2 B2:2 D3:2","k.h.b.h.k.h.b.h.","w.h.s.h.x.hks.h.","A2:2 A3:2 A2:2 E2:2 A2:2 A3:2 E2 C#3 E2 C#3","A2:2 E2:2 A2:2 C#3:2 E2:2 A2:2 G2:2 C#3:2","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 G4","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3 C3 Eb3 C3","B2:2 B3:2 B2:2 F#2:2 B2:2 B3:2 F#2 D#3 F#2 D#3","C4:2 G4:2 C5:2 E5:2 G4:2 C5:2 E5:2 G4:2","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 F#3:2","Db4 Ab4 Db5 F5 Ab4 Db5 F5 Ab4 Db4 Ab4 Db5 F5 Ab4 Db5 F5 Ab4","E3 B3 E4 G#4 B3 E4 G#4 B3 E3 B3 E4 G#4 B3 E4 G#4 B3","Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2:2 G2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 D3:2 B2:2","k.hhb.h.k.hhb.h.","x.b.s.h.x.bks.h.","x.h.s.h.x.hhs.h.","Bb2:2 Bb2:2 Bb3:2 F2:2 Bb2:2 Bb2:2 F2:2 D3:2","Bb3 F4 Bb4 Db5 F4 Bb4 Db5 F4 Bb3 F4 Bb4 Db5 F4 Bb4 Db5 F4","C#2:2 C#3:2 C#2:2 G#2:2 C#2:2 C#3:2 G#2 E3 G#2 E3","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2 G2 Bb2 G2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2:2 G2:2","C4 G4 C5 E5 G4 C5 E5 G4 C4 G4 C5 E5 G4 Bb4 E5 G4","C4 G4 C5 E5 G4 C5 E5 G4 C4 G4 C5 E5 G4 C5 E5 G4","D3:2 r A2:2 r F#3:2 D3:2 r A2:2 F#3:2 A2","D4 A4 D5 F#5 A4 D5 F#5 A4 D4 A4 D5 F#5 A4 C5 F#5 A4","E2:2 E3:2 E2:2 B2:2 E2:2 E3:2 B2 G#2 B2 G#2","E2:2 r E3:2 r B2:2 E2:2 r E3:2 B2:2 G2","E3:2 B3:2 E4:2 G4:2 B3:2 E4:2 G4:2 B3:2","E4:2 B4:2 E5:2 G5:2 B4:2 E5:2 G5:2 B4:2","F2:2 F3:2 F2:2 C3:2 F2:2 F3:2 C3:2 Ab2:2","G#3 D#4 G#4 C5 D#4 G#4 C5 D#4 G#3 D#4 G#4 C5 D#4 F#4 C5 D#4","G3 D4 G4 B4 D4 F4 B4 D4 G3 D4 G4 B4 D4 F4 B4 D4","w.h.s.h.k.tttsss","A2:2 A3:2 A2:2 E2:2 A2:2 A3:2 E2:2 C#3:2","A2:2 E2:2 A2:2 E2:2 A2:2 C#3:2 E2:2 G2:2","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb2 C3 Eb2 C3","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb2:2 C3:2","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3:2 C3:2","B2:2 B3:2 B2:2 F#2:2 B2:2 B3:2 F#2:2 D3:2","B4 F#4 B4 D5 F#4 B4 D5 F#4 B4 F#4 B4 D5 F#4 B4 D5 F#4","B5:4 A5:2 G5:2 F#5:2 E5:2 D5:4","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2 Db3 F2 Db3","Bb4:2 D5:2 F5:2 G5:2 A5:2 G5:2 F5:2 D5:2","Bb5:2 G5:2 Eb5:2 G5:2 Bb5:2 C6:2 Bb5:2 G5:2","Bb5:4 G5:2 Eb5:2 G5:2 Bb5:2 C6:2 Bb5:2","C#2:2 C#3:2 C#2:2 G#2:2 C#2:2 C#3:2 G#2:2 E3:2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2 E2 G2 Bb2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2 Eb2 G2 Eb2","C3:2 r G3:2 r E3:2 C3:2 r G2:2 E3:2 G2","C5:2 C5 Eb5:2 G5:3 F5:2 Eb5:2 D5:2 C5:2","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 C3:2","D5:2 D5 F5:2 E5 D5:2 D5:2 A4:2 C#5:2 D5:2","D6:4 B5:2 G5:2 F5:2 D5:2 B4:2 G4:2","Db2:2 Db3:2 Db2:2 Ab2:2 Db2:2 Db3:2 Ab2 F2 Ab2 F2","Db2:2 Db3:2 Db2:2 Ab2:2 Db2:2 Db3:2 Ab2:2 F2:2","E4 B4 E5 G5 B4 E5 G5 B4 E4 B4 E5 G5 B4 E5 G5 B4","F#5:2 B5:2 D#5:2 F#5:2 B5:2 C#6:2 B5:2 F#5:2","F4 C5 F5 Ab5 C5 F5 Ab5 C5 F4 C5 F5 Ab5 C5 F5 Ab5 C5","G#2:2 G#3:2 G#2:2 D#3:2 G#2:2 G#3:2 C3 D#3 C3 G#2","G2:2 G2:2 G3:2 D3:2 G2:2 G2:2 D3:2 Bb2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 D3:2 Bb2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 F3 B2 D3 B2","G3 D4 G4 Bb4 D4 G4 Bb4 D4 G3 D4 G4 Bb4 D4 G4 Bb4 D4","G4 D5 G5 B5 D5 G5 B5 D5 G4 D5 G5 B5 D5 G5 B5 D5","G4 D5 G5 Bb5 D5 G5 Bb5 D5 G4 D5 G5 Bb5 D5 G5 Bb5 D5","G4:2 D5:2 G5:2 B5:2 F#4:2 A4:2 D5:2 F#5:2","k.h.b.h.k.hhb.h.","k.h.b.h.k.hkb.h.","x.b.s.h.x.b.s.hk","x.h.s.h.k.t.tsss","x.h.s.h.x.h.s.hk"];
 
 const TRACKS = {
 
@@ -15,10 +18,10 @@ leadDuty: 0.25, harmDuty: 0.125, vibrato: 7, mix: {"lead":0.24,"harm":0.075,"bas
 sections: {
 
 A: {
-lead: ["A4:2 D5:2 F#5:2 A5:2 B5:2 A5:2 F#5:4",R[44],"E5:2 F#5:2 A5:4 F#5:2 E5:2 D5:2 F#5:2","E5:4 C#5:2 E5:2 A5:4 G5:2 E5:2","D5:2 F#5:2 A5:2 D6:2 C#6:2 A5:2 F#5:4","B5:4 A5:2 G5:2 F#5:4 A5:2 B5:2","C#5:2 E5:2 A5:2 C#6:2 B5:2 A5:2 E5:4","D6:4 A5:2 F#5:2 D5:4 r:4"].join('|'),
-harm: [R[3],R[57],"B3:2 F#4:2 B4:2 D5:2 D4:2 A4:2 D5:2 F#5:2","A3:2 E4:2 A4:2 C#5:2 E4:2 G4:2 C#5:2 E4:2",R[3],R[57],"A3:2 E4:2 A4:2 C#5:2 E4:2 A4:2 C#5:2 E4:2","D4:2 A4:2 D5:2 F#5:2 A4:2 D5:2 F#5:2 D5:2"].join('|'),
-bass: [R[5],"G2:2 G3:2 G2:2 D3:2 D2:2 D3:2 D2:2 A2:2","B2:2 F#2:2 B2:2 D3:2 D2:2 A2:2 D2:2 D3:2",R[39],R[5],"G2:2 G3:2 G2:2 D3:2 F#2:2 F#3:2 A2:2 D3:2","A2:2 A3:2 A2:2 E2:2 A2:2 A3:2 E2:2 G2:2",R[5]].join('|'),
-kit: [R[0],R[1],R[0],"x.h.s.h.x.h.s.x.",R[0],R[1],R[0],R[9]].join('|'),
+lead: ["A4:2 D5:2 F#5:2 A5:2 B5:2 A5:2 F#5:4",R[67],"E5:2 F#5:2 A5:4 F#5:2 E5:2 D5:2 F#5:2","E5:4 C#5:2 E5:2 A5:4 G5:2 E5:2","D5:2 F#5:2 A5:2 D6:2 C#6:2 A5:2 F#5:4","B5:4 A5:2 G5:2 F#5:4 A5:2 B5:2","C#5:2 E5:2 A5:2 C#6:2 B5:2 A5:2 E5:4","D6:4 A5:2 F#5:2 D5:4 r:4"].join('|'),
+harm: [R[10],R[92],"B3:2 F#4:2 B4:2 D5:2 D4:2 A4:2 D5:2 F#5:2","A3:2 E4:2 A4:2 C#5:2 E4:2 G4:2 C#5:2 E4:2",R[10],R[92],"A3:2 E4:2 A4:2 C#5:2 E4:2 A4:2 C#5:2 E4:2","D4:2 A4:2 D5:2 F#5:2 A4:2 D5:2 F#5:2 D5:2"].join('|'),
+bass: [R[13],"G2:2 G3:2 G2:2 D3:2 D2:2 D3:2 D2:2 A2:2","B2:2 F#2:2 B2:2 D3:2 D2:2 A2:2 D2:2 D3:2",R[61],R[13],"G2:2 G3:2 G2:2 D3:2 F#2:2 F#3:2 A2:2 D3:2","A2:2 A3:2 A2:2 E2:2 A2:2 A3:2 E2:2 G2:2",R[13]].join('|'),
+kit: [R[0],R[3],R[0],"x.h.s.h.x.h.s.x.",R[0],R[3],R[0],R[17]].join('|'),
 },
 
 B: {
@@ -30,9 +33,9 @@ F#5:2 B5:2 D6:4 E6:2 D6:2 C#6:2 B5:2|
 D6:4 B5:2 D6:2 E6:2 D6:2 B5:4|
 A5:2 C#6:2 E6:4 D6:2 C#6:2 B5:2 A5:2|
 G5:2 F#5:2 E5:2 D5:2 A4:2 D5:2 F#5:2 A5:2`,
-harm: [R[43],R[56],R[15],R[40],R[43],R[56],R[40],R[15]].join('|'),
-bass: [R[42],R[27],R[5],R[39],R[42],R[27],"A2:2 E2:2 A2:2 C#3:2 E2:2 A2:2 E2:2 G2:2",R[5]].join('|'),
-kit: [R[19],R[1],R[0],R[1],R[19],R[1],R[0],R[9]].join('|'),
+harm: [R[66],R[90],R[24],R[7],R[66],R[90],R[7],R[24]].join('|'),
+bass: [R[65],R[39],R[13],R[61],R[65],R[39],"A2:2 E2:2 A2:2 C#3:2 E2:2 A2:2 E2:2 G2:2",R[13]].join('|'),
+kit: [R[28],R[3],R[0],R[3],R[28],R[3],R[0],R[17]].join('|'),
 },
 },
 },
@@ -52,9 +55,9 @@ B4:2 D5:2 G5:2 D5:2 B4:2 D5:2 G5:2 A5:2|
 B4:2 E5:2 G5:2 E5:2 B4:2 E5:2 G5:2 F#5:2|
 E5:2 G5:2 E5:2 C5:2 D5:2 F#5:2 A5:2 F#5:2|
 G5:4 D5:2 B4:2 G4:4 r:4`,
-harm: [R[7],"C4:2 G4:2 C5:2 E5:2 G3:2 D4:2 G4:2 B4:2",R[7],R[3],R[7],R[34],"C4:2 G4:2 C5:2 E5:2 D4:2 A4:2 D5:2 F#5:2",R[7]].join('|'),
-bass: [R[6],"C3:2 r G3:2 r E3:2 G2:2 r G3:2 D3:2 B2",R[6],R[32],R[6],R[33],"C3:2 r G3:2 r E3:2 D3:2 r A2:2 F#3:2 A2",R[6]].join('|'),
-kit: [R[18],R[18],R[59],R[18],R[18],R[59],R[18],"k.h.b.h.k.h.b.bb"].join('|'),
+harm: [R[16],"C4:2 G4:2 C5:2 E5:2 G3:2 D4:2 G4:2 B4:2",R[16],R[10],R[16],R[54],"C4:2 G4:2 C5:2 E5:2 D4:2 A4:2 D5:2 F#5:2",R[16]].join('|'),
+bass: [R[15],"C3:2 r G3:2 r E3:2 G2:2 r G3:2 D3:2 B2",R[15],R[50],R[15],R[53],"C3:2 r G3:2 r E3:2 D3:2 r A2:2 F#3:2 A2",R[15]].join('|'),
+kit: [R[27],R[27],R[94],R[27],R[27],R[94],R[27],"k.h.b.h.k.h.b.bb"].join('|'),
 },
 
 B: {
@@ -66,9 +69,9 @@ G5:2 E5:2 B4:2 E5:2 G5:2 A5:2 G5:2 E5:2|
 G5:2 E5:2 C5:2 E5:2 G5:2 E5:2 D5:2 C5:2|
 A5:2 F#5:2 D5:2 F#5:2 A5:2 B5:2 A5:2 F#5:2|
 G5:2 F#5:2 E5:2 D5:2 B4:2 D5:2 G5:4`,
-harm: [R[34],R[24],R[7],R[3],R[34],R[24],R[3],R[7]].join('|'),
-bass: [R[33],R[48],R[6],R[32],R[33],R[48],R[32],R[6]].join('|'),
-kit: [R[28],R[58],R[28],"k.h.b.h.k.h.b.hb",R[28],R[58],R[28],"k.h.b.h.k.h.bbh."].join('|'),
+harm: [R[54],R[34],R[16],R[10],R[54],R[34],R[10],R[16]].join('|'),
+bass: [R[53],R[75],R[15],R[50],R[53],R[75],R[50],R[15]].join('|'),
+kit: [R[40],R[93],R[40],"k.h.b.h.k.h.b.hb",R[40],R[93],R[40],"k.h.b.h.k.h.bbh."].join('|'),
 },
 },
 },
@@ -88,9 +91,9 @@ E5:4 B4:2 E5:2 G5:4 A5:2 B5:2|
 C6:4 B5:2 G5:2 A5:2 G5:2 E5:2 D5:2|
 D5:2 F#5:2 A5:2 F#5:2 G5:2 A5:2 B5:2 A5:2|
 G5:2 F#5:2 E5:2 B4:2 E5:4 r:4`,
-harm: [R[35],R[24],"G4:2 B4:2 D5:2 G5:2 B4:2 D5:2 G5:2 B4:2",R[3],R[35],R[24],R[3],R[35]].join('|'),
-bass: [R[17],R[12],R[27],R[25],R[17],R[12],R[25],R[17]].join('|'),
-kit: [R[0],R[1],R[0],R[1],R[0],R[1],R[0],R[9]].join('|'),
+harm: [R[55],R[34],"G4:2 B4:2 D5:2 G5:2 B4:2 D5:2 G5:2 B4:2",R[10],R[55],R[34],R[10],R[55]].join('|'),
+bass: [R[26],R[22],R[39],R[35],R[26],R[22],R[35],R[26]].join('|'),
+kit: [R[0],R[3],R[0],R[3],R[0],R[3],R[0],R[17]].join('|'),
 },
 
 B: {
@@ -102,9 +105,9 @@ C6:4 B5:2 A5:2 G5:4 E5:2 G5:2|
 A5:4 B5:2 A5:2 F#5:4 A5:2 D6:2|
 E5:2 G5:2 B5:4 A5:2 G5:2 E5:2 D5:2|
 F#5:4 D#5:2 F#5:2 B5:4 A5:2 F#5:2`,
-harm: [R[31],R[15],R[52],"G4 B4 D5 G5 B4 D5 G5 B4 G4 B4 D5 G5 B4 D5 G5 B4",R[31],R[15],R[52],"B3 F#4 B4 D#5 F#4 B4 D#5 A4 B3 F#4 B4 D#5 F#4 B4 D#5 F#4"].join('|'),
-bass: [R[12],R[25],R[17],R[27],R[12],R[25],R[17],"B2:2 F#2:2 B2:2 D#3:2 B2:2 F#2:2 B2:2 D#3:2"].join('|'),
-kit: [R[19],R[1],R[0],R[1],R[19],R[1],"x.h.s.o.x.hks.h.",R[9]].join('|'),
+harm: [R[49],R[24],R[82],"G4 B4 D5 G5 B4 D5 G5 B4 G4 B4 D5 G5 B4 D5 G5 B4",R[49],R[24],R[82],"B3 F#4 B4 D#5 F#4 B4 D#5 A4 B3 F#4 B4 D#5 F#4 B4 D#5 F#4"].join('|'),
+bass: [R[22],R[35],R[26],R[39],R[22],R[35],R[26],"B2:2 F#2:2 B2:2 D#3:2 B2:2 F#2:2 B2:2 D#3:2"].join('|'),
+kit: [R[28],R[3],R[0],R[3],R[28],R[3],"x.h.s.o.x.hks.h.",R[17]].join('|'),
 },
 },
 },
@@ -116,17 +119,17 @@ leadDuty: 0.125, harmDuty: 0.125, vibrato: 0, mix: {"lead":0.255,"harm":0.06,"ba
 sections: {
 
 A: {
-lead: [R[50],"Bb4:2 D5:2 F5:2 G5:2 F5:2 E5:2 D5:2 Bb4:2","A4:2 C5:2 F5:2 E5:2 D5:2 C5:2 A4:2 C5:2","G4:2 C5:2 E5:2 D5:2 C5:2 Bb4:2 G4:4",R[50],R[45],"G4:2 Bb4:2 D5:2 C5:2 Bb4:2 A4:2 G4:2 A4:2","A4:2 C#5:2 E5:2 G5:2 E5:2 D5:2 C#5:4"].join('|'),
-harm: [R[16],R[2],"F3 C4 F4 A4 C4 F4 A4 C4 F3 C4 F4 A4 C4 F4 A4 C4",R[31],R[16],R[2],R[55],R[21]].join('|'),
-bass: [R[14],R[29],"F2:2 F2:2 F3:2 C3:2 F2:2 F2:2 C3:2 A2:2",R[12],R[14],R[29],R[53],R[20]].join('|'),
-kit: [R[0],R[60],R[0],R[9],R[0],R[60],R[0],R[38]].join('|'),
+lead: [R[78],"Bb4:2 D5:2 F5:2 G5:2 F5:2 E5:2 D5:2 Bb4:2","A4:2 C5:2 F5:2 E5:2 D5:2 C5:2 A4:2 C5:2","G4:2 C5:2 E5:2 D5:2 C5:2 Bb4:2 G4:4",R[78],R[69],"G4:2 Bb4:2 D5:2 C5:2 Bb4:2 A4:2 G4:2 A4:2","A4:2 C#5:2 E5:2 G5:2 E5:2 D5:2 C#5:4"].join('|'),
+harm: [R[25],R[6],"F3 C4 F4 A4 C4 F4 A4 C4 F3 C4 F4 A4 C4 F4 A4 C4",R[49],R[25],R[6],R[89],R[31]].join('|'),
+bass: [R[23],R[43],"F2:2 F2:2 F3:2 C3:2 F2:2 F2:2 C3:2 A2:2",R[22],R[23],R[43],R[86],R[30]].join('|'),
+kit: [R[0],R[97],R[0],R[17],R[0],R[97],R[0],R[12]].join('|'),
 },
 
 B: {
-lead: ["D5 F5 A5:2 G5 F5 E5:2 D5 F5 A5:2 C#5:2 D5:2","E5:2 C#5:2 A4:2 C#5:2 E5:2 G5:2 A5:4","A5:2 F5:2 D5 F5 A5:2 G5 F5 E5:2 C#5:2 D5:2",R[45],"G5:4 D5:2 Bb4:2 D5:2 G5:2 F5:2 D5:2","A5:4 G5:2 E5:2 C#5:4 E5:2 A5:2","D5 F5 A5 G5 F5 E5 D5:2 A4:2 C#5:2 D5:4","A4 C#5 E5 G5 A5:2 G5:2 E5:2 C#5:2 A4:4"].join('|'),
-harm: [R[16],R[21],R[16],R[2],R[55],R[21],R[16],R[21]].join('|'),
-bass: [R[14],R[20],R[14],R[29],R[53],R[20],R[14],R[20]].join('|'),
-kit: [R[8],R[10],R[11],"x.h.s.h.x.hhs.h.",R[8],R[10],R[11],"x.h.s.h.k.ttssss"].join('|'),
+lead: ["D5 F5 A5:2 G5 F5 E5:2 D5 F5 A5:2 C#5:2 D5:2","E5:2 C#5:2 A4:2 C#5:2 E5:2 G5:2 A5:4","A5:2 F5:2 D5 F5 A5:2 G5 F5 E5:2 C#5:2 D5:2",R[69],"G5:4 D5:2 Bb4:2 D5:2 G5:2 F5:2 D5:2","A5:4 G5:2 E5:2 C#5:4 E5:2 A5:2","D5 F5 A5 G5 F5 E5 D5:2 A4:2 C#5:2 D5:4","A4 C#5 E5 G5 A5:2 G5:2 E5:2 C#5:2 A4:4"].join('|'),
+harm: [R[25],R[31],R[25],R[6],R[89],R[31],R[25],R[31]].join('|'),
+bass: [R[23],R[30],R[23],R[43],R[86],R[30],R[23],R[30]].join('|'),
+kit: [R[11],R[2],R[1],R[42],R[11],R[2],R[1],"x.h.s.h.k.ttssss"].join('|'),
 },
 },
 },
@@ -138,24 +141,118 @@ leadDuty: 0.25, harmDuty: 0.125, vibrato: 8, mix: {"lead":0.24,"harm":0.07,"bass
 sections: {
 
 A: {
-lead: [R[49],"Ab4:2 C5:2 Eb5:4 D5:2 C5:2 Bb4:2 Ab4:2","G4:2 Bb4:2 Eb5:4 D5:2 C5:2 Bb4:2 G4:2","F4:2 Bb4:2 D5:4 C5:2 Bb4:2 Ab4:2 F4:2",R[49],"Ab4:2 C5:2 Eb5:4 G5:2 F5:2 Eb5:2 C5:2","F4:2 Ab4:2 C5:4 Eb5:2 D5:2 C5:2 Ab4:2","G4:2 B4:2 D5:4 F5:4 D5:2 B4:2"].join('|'),
-harm: [R[13],R[4],R[26],R[2],R[13],R[4],"F3 C4 F4 Ab4 C4 F4 Ab4 C4 F3 C4 F4 Ab4 C4 F4 Ab4 C4",R[37]].join('|'),
-bass: [R[47],R[41],"Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2:2 G2:2","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2:2 D3:2",R[47],R[41],"F2:2 F3:2 F2:2 C3:2 F2:2 F3:2 C3:2 Ab2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 F3:2 B2:2"].join('|'),
-kit: [R[0],R[61],R[0],R[9],R[0],R[61],R[0],R[38]].join('|'),
+lead: [R[76],"Ab4:2 C5:2 Eb5:4 D5:2 C5:2 Bb4:2 Ab4:2","G4:2 Bb4:2 Eb5:4 D5:2 C5:2 Bb4:2 G4:2","F4:2 Bb4:2 D5:4 C5:2 Bb4:2 Ab4:2 F4:2",R[76],"Ab4:2 C5:2 Eb5:4 G5:2 F5:2 Eb5:2 C5:2","F4:2 Ab4:2 C5:4 Eb5:2 D5:2 C5:2 Ab4:2","G4:2 B4:2 D5:4 F5:4 D5:2 B4:2"].join('|'),
+harm: [R[8],R[4],R[5],R[6],R[8],R[4],"F3 C4 F4 Ab4 C4 F4 Ab4 C4 F3 C4 F4 Ab4 C4 F4 Ab4 C4",R[58]].join('|'),
+bass: [R[47],R[64],R[38],"Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2:2 D3:2",R[47],R[64],R[56],"G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 F3:2 B2:2"].join('|'),
+kit: [R[0],R[18],R[0],R[17],R[0],R[18],R[0],R[12]].join('|'),
 },
 
 B: {
-lead: ["Eb5:2 G5:2 Bb5:4 C6:2 Bb5:2 G5:2 Eb5:2","F5:2 Bb5:2 D6:4 C6:2 Bb5:2 G5:2 F5:2","Eb5:2 G5:2 C6:4 Bb5:2 G5:2 Eb5:2 C5:2","Ab4:2 C5:2 Eb5:4 F5:2 Eb5:2 C5:2 Ab4:2",R[46],"Bb5:4 F5:2 D5:2 F5:2 Bb5:2 C6:2 Bb5:2","C6:4 Ab5:2 Eb5:2 Ab5:2 C6:2 Bb5:2 Ab5:2",R[51]].join('|'),
-harm: [R[26],R[2],R[13],R[4],R[26],R[2],R[4],R[37]].join('|'),
-bass: [R[36],R[23],R[30],R[22],R[36],R[23],R[22],R[54]].join('|'),
-kit: [R[8],R[10],R[11],"x.h.s.h.x.hhs.o.",R[8],R[10],R[11],R[38]].join('|'),
+lead: ["Eb5:2 G5:2 Bb5:4 C6:2 Bb5:2 G5:2 Eb5:2","F5:2 Bb5:2 D6:4 C6:2 Bb5:2 G5:2 F5:2","Eb5:2 G5:2 C6:4 Bb5:2 G5:2 Eb5:2 C5:2","Ab4:2 C5:2 Eb5:4 F5:2 Eb5:2 C5:2 Ab4:2",R[71],"Bb5:4 F5:2 D5:2 F5:2 Bb5:2 C6:2 Bb5:2","C6:4 Ab5:2 Eb5:2 Ab5:2 C6:2 Bb5:2 Ab5:2",R[79]].join('|'),
+harm: [R[5],R[6],R[8],R[4],R[5],R[6],R[4],R[58]].join('|'),
+bass: [R[14],R[20],R[46],R[32],R[14],R[20],R[32],R[88]].join('|'),
+kit: [R[11],R[2],R[1],"x.h.s.h.x.hhs.o.",R[11],R[2],R[1],R[12]].join('|'),
 },
 
 C: {
-lead: ["G5:2 C6:4 Bb5:2 G5:2 Eb5:2 G5:4","Ab5:4 G5:2 Eb5:2 C5:2 Eb5:2 G5:4",R[46],"F5:2 Bb5:2 D6:4 C6:2 A5:2 F5:2 D5:2","G5:2 C6:4 Bb5:2 G5:2 Eb5:2 G5:2 Bb5:2","C6:4 Ab5:2 Eb5:2 C5:2 Eb5:2 Ab5:4","D6:4 Bb5:2 F5:2 D5:2 F5:2 Bb5:2 D6:2",R[51]].join('|'),
-harm: [R[13],R[4],R[26],R[2],R[13],R[4],R[2],R[37]].join('|'),
-bass: [R[30],R[22],R[36],R[23],R[30],R[22],R[23],R[54]].join('|'),
-kit: [R[8],R[11],R[10],R[0],R[8],R[11],R[10],"w.h.s.h.k.tttsss"].join('|'),
+lead: ["G5:2 C6:4 Bb5:2 G5:2 Eb5:2 G5:4","Ab5:4 G5:2 Eb5:2 C5:2 Eb5:2 G5:4",R[71],"F5:2 Bb5:2 D6:4 C6:2 A5:2 F5:2 D5:2","G5:2 C6:4 Bb5:2 G5:2 Eb5:2 G5:2 Bb5:2","C6:4 Ab5:2 Eb5:2 C5:2 Eb5:2 Ab5:4","D6:4 Bb5:2 F5:2 D5:2 F5:2 Bb5:2 D6:2",R[79]].join('|'),
+harm: [R[8],R[4],R[5],R[6],R[8],R[4],R[6],R[58]].join('|'),
+bass: [R[46],R[32],R[14],R[20],R[46],R[32],R[20],R[88]].join('|'),
+kit: [R[11],R[1],R[2],R[0],R[11],R[1],R[2],R[59]].join('|'),
+},
+},
+},
+
+sanzu: {
+name: "三途川 · 彼岸行",
+bpm: 168, loop: true, order: ["A","B"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 7, mix: {"lead":0.24,"harm":0.07,"bass":0.34,"kit":0.88},
+sections: {
+
+A: {
+lead: `F5:2 Ab5:2 C6:2 Bb5:2 Ab5:2 G5:2 F5:4|
+Ab5:2 F5:2 Db5:2 F5:2 Ab5:2 C6:2 Bb5:2 Ab5:2|
+G5:2 Ab5:2 C6:2 Ab5:2 G5:2 F5:2 Eb5:2 F5:2|
+Eb5:2 G5:2 Bb5:2 G5:2 F5:2 Eb5:2 C5:2 Eb5:2|
+C6:2 Ab5:2 F5:2 Ab5:2 C6:2 Bb5:2 Ab5:2 G5:2|
+Db5:2 F5:2 Ab5:2 C6:2 Bb5:2 Ab5:2 F5:4|
+Bb4:2 Db5:2 F5:2 Ab5:2 G5:2 F5:2 Db5:2 F5:2|
+C5:2 E5:2 G5:2 Bb5:2 C6:2 Bb5:2 G5:2 E5:2`,
+harm: [R[84],R[36],R[4],R[5],R[84],R[36],R[44],R[48]].join('|'),
+bass: [R[56],R[81],R[63],R[38],R[56],R[81],"Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2:2 Db3:2",R[47]].join('|'),
+kit: [R[41],R[95],R[41],"x.b.s.h.x.b.s.h.",R[41],R[95],R[41],"x.b.s.h.k.bkts.s"].join('|'),
+},
+
+B: {
+lead: ["F5:2 Bb5:2 Db6:2 C6:2 Bb5:2 Ab5:2 F5:2 Ab5:2","Ab5:2 F5:2 Db5:2 F5:2 Ab5:2 C6:2 Bb5:2 C6:2","C6:2 Bb5:2 Ab5:2 G5:2 Ab5:2 C6:2 Ab5:2 G5:2",R[70],"Bb5:2 Ab5:2 F5:2 Ab5:2 Bb5:2 C6:2 Bb5:2 Ab5:2","Ab5:2 C6:2 Db6:2 C6:2 Ab5:2 F5:2 Ab5:2 C6:2","G5:2 Bb5:2 C6:2 Bb5:2 G5:2 F5:2 E5:2 G5:2","C6:2 Bb5:2 G5:2 E5:2 G5:2 Bb5:2 E5:4"].join('|'),
+harm: [R[44],R[36],R[4],R[5],R[44],R[36],R[48],R[48]].join('|'),
+bass: [R[68],R[80],R[62],R[14],R[68],R[80],R[73],R[73]].join('|'),
+kit: [R[9],R[2],R[1],R[42],R[9],R[2],R[1],R[12]].join('|'),
+},
+},
+},
+
+kurogane: {
+name: "黑铁血枫 · 鬼哭",
+bpm: 178, loop: true, order: ["A","B"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 6, mix: {"lead":0.23,"harm":0.065,"bass":0.36,"kit":0.96},
+sections: {
+
+A: {
+lead: `G5:2 G5:2 D5:2 G5:2 Bb5:2 A5:2 G5:2 F5:2|
+Eb5:2 G5:2 Bb5:2 A5:2 G5:2 Eb5:2 F5:2 Eb5:2|
+C5:2 Eb5:2 G5:2 F5:2 Eb5:2 D5:2 C5:2 D5:2|
+D5:2 F#5:2 A5:2 C6:2 A5:2 F#5:2 D5:2 F#5:2|
+G5:2 G5:2 D5:2 G5:2 Bb5:2 C6:2 Bb5:2 A5:2|
+G5:2 Bb5:2 G5:2 Eb5:2 F5:2 G5:2 Bb5:2 A5:2|
+Ab5:2 C6:2 Ab5:2 Eb5:2 F5:2 Ab5:2 C6:2 Ab5:2|
+D5:2 F#5:2 A5:2 C6:2 A5:2 F#5:2 D5:4`,
+harm: [R[91],R[5],R[8],R[51],R[91],R[5],R[4],R[51]].join('|'),
+bass: [R[87],R[38],"C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2:2 Eb2:2",R[77],R[87],R[38],R[63],R[77]].join('|'),
+kit: [R[0],R[18],R[0],R[96],R[0],R[18],R[0],R[12]].join('|'),
+},
+
+B: {
+lead: ["C5:2 Eb5:2 G5:2 C6:2 Bb5:2 G5:2 Eb5:2 G5:2",R[70],"Bb5:2 F5:2 D5:2 F5:2 Bb5:2 C6:2 Bb5:2 A5:2","A5:2 C6:2 A5:2 F5:2 G5:2 A5:2 C6:2 A5:2","G5:2 C6:2 Bb5:2 G5:2 Eb5:2 G5:2 C6:2 Bb5:2","Bb5:2 G5:2 Eb5:2 Bb5:2 C6:2 Bb5:2 G5:2 F5:2","C6:2 Ab5:2 Eb5:2 Ab5:2 C6:2 Bb5:2 Ab5:2 G5:2","F#5:2 A5:2 D6:2 C6:2 A5:2 F#5:2 D5:2 F#5:2"].join('|'),
+harm: [R[8],R[5],R[6],"F4 C5 F5 A5 C5 F5 A5 C5 F4 C5 F5 A5 C5 F5 A5 C5",R[8],R[5],R[4],R[51]].join('|'),
+bass: [R[74],R[14],R[20],"F2:2 F3:2 F2:2 C3:2 F2:2 F3:2 C3 A2 C3 A2",R[74],R[14],R[62],"D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2 C3 A2 C3"].join('|'),
+kit: [R[9],R[2],R[1],R[42],R[9],R[2],R[1],R[59]].join('|'),
+},
+},
+},
+
+kyuyu: {
+name: "九幽高天 · 终焉",
+bpm: 192, loop: true, order: ["A","B","C"],
+leadDuty: 0.25, harmDuty: 0.125, vibrato: 8, mix: {"lead":0.24,"harm":0.07,"bass":0.35,"kit":0.95},
+sections: {
+
+A: {
+lead: `C#5:2 E5:2 G#5:2 F#5:2 E5:2 D#5:2 C#5:4|
+E5:2 C#5:2 A4:2 C#5:2 E5:2 G#5:2 F#5:2 E5:2|
+G#5:2 E5:2 B4:2 E5:2 G#5:2 A5:2 G#5:2 F#5:2|
+F#5:2 D#5:2 B4:2 D#5:2 F#5:2 G#5:2 F#5:2 D#5:2|
+C#5:2 E5:2 G#5:2 A5:2 G#5:2 F#5:2 E5:2 D#5:2|
+A4:2 C#5:2 E5:2 A5:2 G#5:2 E5:2 C#5:2 E5:2|
+F#5:2 A5:2 C#6:2 A5:2 G#5:2 F#5:2 E5:2 C#5:2|
+G#5:2 F#5:2 D#5:2 C6:2 G#5:4 F#5:2 D#5:2`,
+harm: [R[21],R[7],R[37],R[19],R[21],R[7],"F#3 C#4 F#4 A4 C#4 F#4 A4 C#4 F#3 C#4 F#4 A4 C#4 F#4 A4 C#4",R[57]].join('|'),
+bass: [R[72],R[60],"E2:2 E3:2 E2:2 B2:2 E2:2 E3:2 B2:2 G#2:2","B2:2 B3:2 B2:2 F#2:2 B2:2 B3:2 F#2:2 D#3:2",R[72],R[60],"F#2:2 F#3:2 F#2:2 C#3:2 F#2:2 F#3:2 C#3:2 A2:2","G#2:2 G#3:2 G#2:2 D#3:2 G#2:2 G#3:2 F#3:2 C3:2"].join('|'),
+kit: [R[0],R[18],R[0],R[96],R[0],R[18],R[0],R[12]].join('|'),
+},
+
+B: {
+lead: ["E5:2 G#5:2 B5:4 C#6:2 B5:2 G#5:2 E5:2","F#5:2 B5:2 F#5:2 D#5:2 B5:2 C#6:2 B5:4","G#5:2 C#6:2 B5:2 G#5:2 E5:2 G#5:2 B5:4","E5:2 A5:2 C#6:2 B5:2 A5:2 G#5:2 E5:2 A5:2","G#5:2 B5:2 E5:2 G#5:2 B5:4 C#6:2 B5:2",R[83],"A5:2 C#6:2 A5:2 E5:2 A5:2 B5:2 C#6:2 B5:2","G#5:2 C6:2 D#5:2 G#5:2 F#5:2 D#5:2 C6:2 G#5:2"].join('|'),
+harm: [R[37],R[19],R[21],R[7],R[37],R[19],R[7],R[57]].join('|'),
+bass: [R[52],R[33],R[45],R[29],R[52],R[33],R[29],R[85]].join('|'),
+kit: [R[9],R[2],R[1],R[42],R[9],R[2],R[1],R[12]].join('|'),
+},
+
+C: {
+lead: ["C#5:2 E5:2 G#5:2 C#6:2 B5:2 G#5:2 E5:2 G#5:2","A5:2 E5:2 C#5:2 E5:2 A5:2 C#6:2 B5:2 A5:2","B5:2 G#5:2 E5:2 G#5:2 B5:2 C#6:2 B5:2 G#5:2",R[83],"G#5:2 C#6:2 B5:2 G#5:2 E5:2 G#5:2 C#6:2 B5:2","E5:2 A5:2 C#6:2 A5:2 G#5:2 E5:2 A5:2 C#6:2","D#5:2 F#5:2 B5:2 F#5:2 D#5:2 F#5:2 B5:2 C#6:2","G#5:2 C6:2 F#5:2 G#5:2 D#5:2 C6:2 D#5:2 G#5:2"].join('|'),
+harm: [R[21],R[7],R[37],R[19],R[21],R[7],R[19],R[57]].join('|'),
+bass: [R[45],R[29],R[52],R[33],R[45],R[29],R[33],R[85]].join('|'),
+kit: [R[9],R[1],R[11],R[1],R[9],R[2],R[1],R[59]].join('|'),
 },
 },
 },
@@ -168,13 +265,13 @@ sections: {
 
 A: {
 lead: `D5:2 F#5:2 A5:2 D6:4 C6:2 B5:2 A5:2`,
-harm: [R[15]].join('|'),
-bass: [R[5]].join('|'),
-kit: [R[19]].join('|'),
+harm: [R[24]].join('|'),
+bass: [R[13]].join('|'),
+kit: [R[28]].join('|'),
 },
 
 B: {
-lead: [R[44]].join('|'),
+lead: [R[67]].join('|'),
 harm: `G4 B4 D5 G5 B4 D5 G5 B4 D4 A4 D5 F#5 A4 D5 F#5 A4`,
 bass: `G2:2 G3:2 G2:2 D3:2 D2:2 D3:2 A2:2 D3:2`,
 kit: `x.h.s.h.k.s.c...`,
@@ -306,7 +403,7 @@ if (this.debug) console.log('[sound] muted=' + this.muted + ' track=' + this.tra
 
 music(intense) {
 const n = Number(intense);
-const tier = !isFinite(n) || n <= 0 ? 0 : n >= 2 ? 2 : 1;
+const tier = !isFinite(n) || n <= 0 ? 0 : n >= 5 ? 5 : Math.floor(n);
 if (!this.ctx) this._try();
 if (this.mode === 'battle' && this.tier === tier) {
 this._play();
@@ -315,7 +412,7 @@ return;
 this.mode = 'battle';
 this.tier = tier;
 this.themeName = null;
-this._begin(tier === 2 ? 'final' : tier === 1 ? 'tense' : 'field');
+this._begin(['field', 'tense', 'final', 'sanzu', 'kurogane', 'kyuyu'][tier]);
 }
 
 theme(name) {
@@ -360,6 +457,34 @@ this._p(1319, t + 0.13, 0.2, 0.24, 0.25, 0, 'note');
 this._n(t + 0.13, 0.22, 0.14, 'highpass', 5200);
 this._k(t, 0.4);
 break;
+case 'pickup': {
+this._duck(0.55, 0.25);
+[523, 659, 784, 1047, 1319].forEach((f, i) => {
+this._p(f, t + i * 0.07, 0.28, 0.22, 0.25, 0, 'note');
+this._t(f / 2, t + i * 0.07, 0.22, 0.16, 0, 'note');
+});
+this._p(1568, t + 0.36, 0.42, 0.18, 0.125, 0, 'note');
+this._p(2093, t + 0.42, 0.36, 0.13, 0.125, 0, 'note');
+this._n(t + 0.1, 0.6, 0.14, 'highpass', 6200, 9000);
+this._k(t, 0.35);
+this._k(t + 0.28, 0.4);
+const tr = this._trait(d.weapon);
+if (tr === 'frost') this._a([3520, 4186, 5274], t + 0.46, 0.05, 0.28, 0.08, 0.125, 'note');
+else if (tr === 'lightning') {
+this._n(t + 0.45, 0.12, 0.2, 'highpass', 5000);
+this._p(2093, t + 0.46, 0.06, 0.1, 0.125, 1200);
+} else if (tr === 'dark') {
+this._t(73, t + 0.4, 0.45, 0.28, 36);
+this._p(392, t + 0.44, 0.3, 0.09, 0.5, 330, 'note');
+} else if (tr === 'sun') this._a([1568, 2093, 2637], t + 0.44, 0.05, 0.28, 0.08, 0.125, 'note');
+break;
+}
+case 'swap':
+this._n(t, 0.035, 0.28, 'bandpass', 2600, 1500, 1.3);
+this._p(1047, t + 0.015, 0.07, 0.22, 0.25);
+this._p(1568, t + 0.075, 0.09, 0.2, 0.25, 0, 'note');
+this._t(523, t, 0.08, 0.18, 0);
+break;
 case 'start': {
 this._duck(0.58, 0.12);
 this._k(t, 0.55);
@@ -392,34 +517,120 @@ break;
 
 // ── swordplay ──
 case 'swing': {
-const hi = unit === 1 ? 1700 : 1400;
+const uid = this._uid(unit);
+const fam = d.family || (unit && unit.weaponFamily) || '';
+const hi = uid === 1 ? 1700 : 1400;
+if (fam === 'heavy') {
+this._n(t, 0.24, 0.4, 'bandpass', 360, 1450, 0.9);
+this._n(t, 0.14, 0.18, 'lowpass', 800, 200, 0.7);
+this._n(t, 0.07, 0.18, 'highpass', 4200);
+this._t(130, t, 0.18, 0.22, 68);
+this._p(760, t, 0.12, 0.13, 0.25, 260);
+} else if (fam === 'twin') {
+[0, 0.055].forEach((o, i) => {
+this._n(t + o, 0.075, 0.24 - i * 0.03, 'bandpass', 1750 + i * 350, 3900 + i * 600, 1.3);
+this._n(t + o, 0.04, 0.1, 'highpass', 5200);
+this._p(1280 + i * 260, t + o, 0.06, 0.11, 0.25, 520);
+});
+} else if (fam === 'polearm') {
+this._n(t, 0.22, 0.28, 'bandpass', 1150, 3700, 2.4);
+this._n(t, 0.11, 0.1, 'highpass', 5000);
+this._p(1500, t, 0.14, 0.1, 0.25, 620);
+} else if (fam === 'scythe') {
+this._n(t, 0.28, 0.3, 'bandpass', 520, 2300, 0.7);
+this._n(t, 0.24, 0.2, 'bandpass', 1600, 5200, 0.7);
+this._n(t, 0.12, 0.1, 'highpass', 3600);
+this._p(880, t, 0.16, 0.11, 0.25, 300);
+} else if (fam === 'ranged') {
+const p = uid === 1 ? 0.86 : 1;
+this._p(210 * p, t, 0.17, 0.26, 0.25, 118 * p);
+this._p(420 * p, t, 0.11, 0.13, 0.125, 250 * p);
+this._n(t, 0.045, 0.2, 'bandpass', 2700, 1600, 1.2);
+this._n(t, 0.12, 0.08, 'highpass', 5000);
+} else if (fam === 'sun') {
+this._n(t, 0.18, 0.3, 'bandpass', 1200, 6000, 1.1);
+this._n(t, 0.1, 0.16, 'highpass', 5600);
+this._a([1568, 2093, 2637], t + 0.02, 0.03, 0.18, 0.11, 0.125, 'note');
+this._t(330, t, 0.16, 0.18, 660, 'swell');
+} else {
 this._n(t, 0.14, 0.3, 'bandpass', hi * 0.6, hi * 2.5, 1.15);
 this._n(t, 0.08, 0.12, 'highpass', 5200);
 this._p(1320, t, 0.09, 0.13, 0.25, 520);
+}
 break;
 }
 case 'hit': {
 const exec = !!(d.execute || d.key === 'execute');
 const grab = !!d.grab;
 const ult = !!d.ult;
-const hurt = unit === 0;
+const counter = d.key === 'counter' || !!d.counter;
+const chargeMax = d.key === 'chargeMax' || !!d.chargeMax;
+const uid = this._uid(unit);
+const hurt = uid === 0;
+const family = d.family || '';
+const trait = this._trait(d.weapon);
+const fv = exec ? 0.15 : ult || grab ? 0.2 : 1; // family layers sit under big special hits
 const w = Math.min(1.3, 0.82 + Math.min(0.45, (Number(d.damage) || 6) * 0.018));
 const ex = exec ? 0.6 : 1; // execution layers stack on top of the base punch
-this._duck(exec ? 0.34 : ult || grab ? 0.42 : 0.55, exec ? 0.22 : 0.11);
+this._duck(exec ? 0.14 : ult || grab ? 0.18 : family || trait ? 0.5 : 0.55, exec ? 0.22 : 0.11);
 this._n(t, 0.16, 0.44 * w * ex, 'bandpass', 3400, 380, 0.8);
 this._n(t, 0.035, 0.22 * w * ex, 'highpass', 5200);
 this._t(hurt ? 130 : 155, t, 0.17, 0.52 * w * ex, 42);
 this._p(hurt ? 430 : 540, t, 0.085, 0.2 * w * ex, 0.5, 78);
 if (hurt) this._t(104, t + 0.015, 0.24, 0.3 * w * ex, 38);
+if (family === 'heavy') {
+this._k(t, 0.34 * fv);
+this._t(118, t, 0.32, 0.36 * fv, 34);
+this._n(t, 0.28, 0.3 * fv, 'lowpass', 900, 150, 0.7);
+} else if (family === 'twin') {
+[0.05, 0.098].forEach((o, i) => {
+this._n(t + o, 0.045, (0.28 - i * 0.06) * fv, 'bandpass', 4300 + i * 700, 2500, 1.1);
+this._p(1661 + i * 330, t + o, 0.06, (0.16 - i * 0.03) * fv, 0.25, 900);
+});
+} else if (family === 'polearm') {
+this._n(t, 0.05, 0.32 * fv, 'highpass', 4600);
+this._n(t, 0.17, 0.14 * fv, 'bandpass', 3100, 4300, 2.3);
+this._p(1976, t, 0.14, 0.13 * fv, 0.125, 0, 'note');
+} else if (family === 'scythe') {
+this._n(t, 0.3, 0.3 * fv, 'bandpass', 700, 3000, 0.7);
+this._n(t + 0.06, 0.26, 0.15 * fv, 'highpass', 3600, 7200);
+this._p(620, t, 0.22, 0.1 * fv, 0.25, 240);
+} else if (family === 'ranged') {
+this._t(142, t, 0.17, 0.32 * fv, 55);
+this._n(t, 0.08, 0.26 * fv, 'lowpass', 1600, 300, 0.8);
+this._p(250, t, 0.11, 0.16 * fv, 0.5, 108);
+this._n(t + 0.02, 0.06, 0.15 * fv, 'bandpass', 3700, 1900, 1.2);
+} else if (family === 'sun') {
+this._a([1319, 1976, 2637], t + 0.02, 0.028, 0.22, 0.11 * fv, 0.125, 'note');
+this._n(t, 0.3, 0.18 * fv, 'highpass', 5200, 7600);
+this._t(220, t, 0.22, 0.2 * fv, 440);
+}
+if (trait === 'frost') {
+this._p(3520, t + 0.01, 0.26, 0.09 * fv, 0.125, 0, 'note');
+this._p(5274, t + 0.02, 0.22, 0.07 * fv, 0.125, 0, 'note');
+this._n(t + 0.02, 0.18, 0.12 * fv, 'highpass', 6000, 8000);
+} else if (trait === 'lightning') {
+this._n(t, 0.06, 0.3 * fv, 'highpass', 5000);
+this._p(2093, t + 0.015, 0.05, 0.16 * fv, 0.125, 900);
+this._p(2794, t + 0.07, 0.05, 0.14 * fv, 0.125, 1200);
+this._n(t + 0.06, 0.1, 0.2 * fv, 'highpass', 6500, 3000);
+} else if (trait === 'dark') {
+this._t(84, t + 0.02, 0.42, 0.4 * fv, 42);
+this._p(392, t + 0.04, 0.3, 0.1 * fv, 0.5, 330, 'note');
+this._p(466, t + 0.06, 0.28, 0.08 * fv, 0.25, 392, 'note');
+this._n(t + 0.04, 0.36, 0.13 * fv, 'bandpass', 1200, 400, 1.4);
+} else if (trait === 'sun') {
+this._a([1568, 2093, 2637], t + 0.05, 0.03, 0.2, 0.07 * fv, 0.125, 'note');
+}
 if (d.hazard) {
 this._p(1568, t, 0.1, 0.18, 0.125, 320);
 this._n(t, 0.2, 0.2, 'highpass', 2400, 700);
 }
 if (grab) {
-this._k(t, 0.74);
-this._n(t, 0.36, 0.28, 'lowpass', 2000, 160, 0.8);
-this._t(128, t, 0.46, 0.46, 34);
-this._p(360, t, 0.3, 0.2, 0.25, 55);
+this._k(t, 0.58);
+this._n(t, 0.36, 0.22, 'lowpass', 2000, 160, 0.8);
+this._t(128, t, 0.46, 0.36, 34);
+this._p(360, t, 0.3, 0.15, 0.25, 55);
 }
 if (ult) {
 this._k(t, 0.68);
@@ -427,21 +638,21 @@ this._n(t, 0.42, 0.26, 'highpass', 4200, 500);
 this._a([880, 1319, 1760], t + 0.02, 0.03, 0.24, 0.14, 0.125, 'note');
 }
 if (exec) {
-this._k(t, 0.72);
-this._k(t + 0.13, 0.52);
-this._n(t, 0.52, 0.3, 'bandpass', 3000, 240, 0.7);
-this._n(t, 0.4, 0.2, 'highpass', 5000, 600);
-this._t(190, t, 0.68, 0.52, 31);
+this._k(t, 0.58);
+this._k(t + 0.13, 0.38);
+this._n(t, 0.52, 0.23, 'bandpass', 3000, 240, 0.7);
+this._n(t, 0.4, 0.15, 'highpass', 5000, 600);
+this._t(190, t, 0.68, 0.4, 31);
 [880, 698, 587, 440, 330, 220, 165, 110].forEach((f, i) =>
-this._p(f, t + 0.03 + i * 0.055, 0.16, 0.18, 0.25, f * 0.82),
+this._p(f, t + 0.03 + i * 0.055, 0.16, 0.14, 0.25, f * 0.82),
 );
-this._p(2637, t + 0.02, 0.5, 0.08, 0.125, 0, 'note');
+this._p(2637, t + 0.02, 0.5, 0.05, 0.125, 0, 'note');
 }
-if (d.key === 'counter') {
+if (counter) {
 this._a([1319, 1976, 2637], t + 0.02, 0.035, 0.3, 0.19, 0.125, 'note');
 this._n(t + 0.01, 0.16, 0.18, 'highpass', 5600);
 }
-if (d.key === 'chargeMax') {
+if (chargeMax) {
 this._k(t + 0.02, 0.78);
 this._t(150, t, 0.32, 0.4, 40);
 this._p(220, t, 0.16, 0.18, 0.5, 58);
@@ -631,18 +842,114 @@ this._n(t + 0.62, 0.7, 0.22, 'highpass', 5000, 800);
 }
 break;
 }
-case 'cast':
+case 'cast': {
+const kind = d.kind || d.trial || '';
+if (kind === 'lily' || kind === 'blossom') {
+const dark = kind === 'blossom';
+this._t(dark ? 196 : 220, t, 0.5, 0.14, dark ? 330 : 440, 'swell');
+this._a(dark ? [880, 1175, 1568] : [988, 1319, 1760], t, 0.07, 0.26, 0.15, 0.125, 'note');
+this._n(t, 0.35, 0.1, 'bandpass', dark ? 900 : 1500, dark ? 2400 : 3200, 1.2);
+} else if (kind === 'ghost') {
+this._p(300, t, 0.6, 0.18, 0.125, 700, 'swell');
+this._n(t, 0.55, 0.16, 'bandpass', 500, 2000, 1.2);
+this._t(160, t, 0.6, 0.2, 300, 'swell');
+} else if (kind === 'quake') {
+this._k(t, 0.35);
+this._t(70, t, 0.55, 0.3, 110, 'swell');
+this._n(t, 0.5, 0.24, 'lowpass', 220, 90, 0.7);
+} else if (kind === 'arrow') {
+[0, 0.06, 0.12, 0.18].forEach((o, i) => this._p(1200 + i * 180, t + o, 0.06, 0.16, 0.125, 2400 + i * 200));
+this._n(t, 0.3, 0.2, 'bandpass', 1800, 4200, 1.2);
+[0.04, 0.1, 0.16].forEach((o, i) => this._n(t + o, 0.04, 0.12, 'bandpass', 3200, 2000, 1.5));
+} else if (kind === 'meteor') {
+this._p(1900, t, 0.5, 0.16, 0.125, 500, 'swell');
+this._n(t, 0.5, 0.14, 'bandpass', 3000, 800, 1.4);
+this._t(90, t, 0.5, 0.24, 110, 'swell');
+} else if (kind === 'gear') {
+for (let i = 0; i < 5; i++) this._p(1100 + (i % 2) * 280, t + i * 0.045, 0.04, 0.13, 0.25, 0);
+this._n(t, 0.3, 0.16, 'bandpass', 2200, 3600, 1.6);
+this._t(140, t, 0.3, 0.16, 180, 'swell');
+} else if (kind === 'sun') {
+this._t(262, t, 0.65, 0.2, 262, 'swell');
+this._a([523, 659, 784, 1047], t, 0.05, 0.4, 0.13, 0.25, 'note');
+this._n(t, 0.5, 0.14, 'bandpass', 1200, 4200, 1.2);
+} else {
 this._t(180, t, 0.55, 0.22, 720, 'swell');
 this._a([523, 659, 784, 1047], t, 0.055, 0.26, 0.16, 0.125, 'note');
 this._n(t, 0.4, 0.12, 'bandpass', 1200, 4200, 1.2);
+}
 break;
-case 'eruption':
+}
+case 'eruption': {
+const kind = (unit && typeof unit === 'object' && unit.kind) || d.kind || '';
+if (kind === 'lily' || kind === 'blossom') {
+const dark = kind === 'blossom';
+this._duck(0.62, 0.1);
+this._a(dark ? [740, 880, 1175, 880] : [880, 1109, 1319, 1760], t, 0.055, 0.36, 0.15, 0.125, 'note');
+this._t(dark ? 196 : 220, t, 0.45, 0.24, dark ? 260 : 330, 'swell');
+this._n(t, 0.4, 0.2, 'bandpass', dark ? 800 : 1400, dark ? 2400 : 3200, 1.0);
+this._n(t + 0.05, 0.3, 0.12, 'highpass', 3600, 7000);
+} else if (kind === 'ghost') {
+this._duck(0.65, 0.12);
+this._p(300, t, 0.65, 0.24, 0.25, 760, 'swell');
+this._p(520, t + 0.12, 0.5, 0.16, 0.125, 260, 'swell');
+this._n(t, 0.6, 0.2, 'bandpass', 500, 2600, 1.2);
+this._n(t + 0.1, 0.45, 0.12, 'highpass', 3000, 6000);
+} else if (kind === 'quake') {
+this._duck(0.5, 0.2);
+this._k(t, 0.7);
+this._t(80, t, 0.8, 0.5, 33);
+this._n(t, 0.7, 0.36, 'lowpass', 360, 80, 0.7);
+this._n(t + 0.18, 0.5, 0.22, 'lowpass', 300, 70, 0.7);
+} else if (kind === 'arrow') {
+this._duck(0.62, 0.1);
+[0, 0.085, 0.17, 0.255, 0.34].forEach((o, i) => {
+this._n(t + o, 0.13, 0.32, 'bandpass', 3400, 1100, 1.6);
+this._p(1900 - i * 110, t + o, 0.06, 0.14, 0.125, 700);
+this._t(150 - i * 7, t + o + 0.07, 0.18, 0.34, 60);
+this._n(t + o + 0.07, 0.08, 0.22, 'lowpass', 1200, 300, 0.8);
+});
+this._t(110, t + 0.46, 0.22, 0.28, 56);
+this._n(t + 0.46, 0.1, 0.16, 'lowpass', 1000, 250, 0.8);
+} else if (kind === 'meteor') {
+this._duck(0.32, 0.35);
+this._p(1900, t, 0.52, 0.22, 0.125, 420, 'swell');
+this._n(t, 0.52, 0.22, 'bandpass', 3200, 700, 1.4);
+const b = t + 0.52;
+this._k(b, 0.8);
+this._k(b + 0.12, 0.42);
+this._n(b, 0.95, 0.34, 'lowpass', 1800, 150, 0.7);
+this._n(b, 0.56, 0.24, 'highpass', 3600, 500);
+this._t(150, b, 0.9, 0.46, 34);
+this._t(72, b + 0.08, 1.0, 0.4, 30);
+this._p(300, b, 0.3, 0.15, 0.25, 60);
+} else if (kind === 'gear') {
+this._duck(0.6, 0.1);
+for (let i = 0; i < 8; i++) {
+this._p(1180 + (i % 2) * 340, t + i * 0.045, 0.04, 0.16 - i * 0.01, 0.25, 0);
+this._n(t + i * 0.045, 0.035, 0.14, 'bandpass', 2600, 1900, 1.5);
+}
+this._n(t + 0.34, 0.25, 0.28, 'bandpass', 1600, 3200, 1.2);
+this._t(130, t + 0.34, 0.26, 0.32, 70);
+this._p(880, t + 0.34, 0.14, 0.18, 0.5, 420);
+} else if (kind === 'sun') {
+this._duck(0.38, 0.3);
+this._t(262, t, 0.95, 0.34, 262, 'swell');
+this._t(330, t, 0.95, 0.26, 330, 'swell');
+this._t(392, t, 0.95, 0.22, 392, 'swell');
+this._a([523, 659, 784, 1047, 1319], t + 0.05, 0.06, 0.5, 0.14, 0.25, 'note');
+this._n(t, 0.8, 0.26, 'bandpass', 800, 6500, 1.0);
+this._n(t + 0.25, 0.7, 0.16, 'highpass', 5200, 9000);
+this._k(t, 0.45);
+} else {
 this._duck(0.62, 0.08);
 this._k(t, 0.6);
 this._n(t, 0.32, 0.34, 'bandpass', 2400, 260, 0.8);
 this._t(190, t, 0.3, 0.34, 58);
 this._p(720, t, 0.12, 0.18, 0.25, 190);
+}
 break;
+}
 case 'warning': {
 const label = d.label;
 this._duck(0.34, 0.2);
@@ -674,8 +981,12 @@ this._p(1175, t + o + 0.05, 0.1, 0.2, 0.25);
 break;
 }
 case 'super': {
-const enemy = unit === 1;
-this._duck(0.28, 0.3);
+const uid = this._uid(unit);
+const enemy = uid === 1;
+const fam = d.family || (unit && unit.weaponFamily) || '';
+const trait = this._trait(d.weapon || (unit && unit.weapon));
+const sv = 0.5; // family/trait flavour rides under the main super cue
+this._duck(fam || trait ? 0.14 : 0.28, 0.3);
 this._k(t, 0.9);
 this._n(t, 0.5, 0.34, 'highpass', 4200, 800);
 this._t(180, t, 0.6, 0.48, enemy ? 36 : 52);
@@ -685,6 +996,42 @@ this._p(f, t + i * 0.05, 0.28, 0.24, 0.25, 0, 'note');
 this._p(f / 2, t + i * 0.05, 0.2, 0.1, 0.5);
 });
 this._n(t + 0.3, 0.4, 0.14, 'bandpass', 6000, 1200, 1.3);
+if (fam === 'heavy') {
+this._t(86, t, 0.55, 0.32 * sv, 34);
+this._n(t, 0.4, 0.2 * sv, 'lowpass', 1000, 160, 0.7);
+} else if (fam === 'twin') {
+[0.34, 0.4].forEach((o, i) => {
+this._n(t + o, 0.08, 0.22 * sv, 'bandpass', 4200 + i * 600, 2400, 1.2);
+this._p(1760 + i * 330, t + o, 0.1, 0.15 * sv, 0.25, 1200);
+});
+} else if (fam === 'polearm') {
+this._n(t + 0.24, 0.28, 0.24 * sv, 'bandpass', 1200, 4200, 2.2);
+this._p(1976, t + 0.2, 0.24, 0.1 * sv, 0.125, 0, 'note');
+} else if (fam === 'scythe') {
+this._n(t + 0.15, 0.5, 0.26 * sv, 'bandpass', 500, 3000, 0.7);
+this._n(t + 0.3, 0.35, 0.14 * sv, 'highpass', 3600, 7000);
+} else if (fam === 'ranged') {
+this._p(180, t + 0.05, 0.24, 0.2 * sv, 0.25, 110);
+this._n(t + 0.05, 0.08, 0.18 * sv, 'bandpass', 2800, 1600, 1.2);
+} else if (fam === 'sun') {
+this._a([1568, 2093, 2637], t + 0.28, 0.04, 0.26, 0.1 * sv, 0.125, 'note');
+this._n(t + 0.25, 0.4, 0.16 * sv, 'highpass', 5600, 8500);
+}
+if (trait === 'frost') {
+this._a([3520, 5274], t + 0.2, 0.06, 0.3, 0.08 * sv, 0.125, 'note');
+this._n(t + 0.2, 0.3, 0.1 * sv, 'highpass', 6000, 8500);
+} else if (trait === 'lightning') {
+[0.2, 0.27, 0.33].forEach((o) => {
+this._n(t + o, 0.06, 0.24 * sv, 'highpass', 5200);
+this._p(2093 + o * 1000, t + o, 0.05, 0.13 * sv, 0.125, 900);
+});
+} else if (trait === 'dark') {
+this._t(70, t + 0.2, 0.6, 0.3 * sv, 32);
+this._p(392, t + 0.25, 0.4, 0.09 * sv, 0.5, 330, 'note');
+this._n(t + 0.2, 0.5, 0.12 * sv, 'bandpass', 1100, 350, 1.4);
+} else if (trait === 'sun') {
+this._a([2637, 3136], t + 0.32, 0.05, 0.26, 0.07 * sv, 0.125, 'note');
+}
 break;
 }
 case 'finish':
@@ -978,7 +1325,7 @@ const g = this.musicBus.gain;
 const now = this.ctx.currentTime;
 try {
 g.cancelScheduledValues(now);
-g.setTargetAtTime(this._mus * a, now, 0.012);
+g.setTargetAtTime(this._mus * a, now, 0.004);
 g.setTargetAtTime(this._mus, now + hold, 0.055);
 } catch {}
 }
@@ -991,6 +1338,30 @@ else {
 this._p(660, t, 0.065, 0.2, 0.25, 990);
 this._p(1320, t + 0.07, 0.09, 0.2, 0.25);
 }
+}
+
+_uid(u) {
+const i = u && typeof u === 'object' ? u.id : u;
+return typeof i === 'number' ? i : -1;
+}
+
+_trait(w) {
+if (!w) return '';
+const T = {
+shimotsuki: 'frost',
+shimohane: 'frost',
+raikiri: 'lightning',
+eclipse: 'dark',
+eclipseTrue: 'dark',
+kyuyu: 'dark',
+yofukuro: 'dark',
+onibi: 'dark',
+gokuen: 'sun',
+suzaku: 'sun',
+amaterasu: 'sun',
+};
+w = String(w);
+return T[w] || T[w.toLowerCase()] || '';
 }
 
 // ── synth voices ────────────────────────────────────────────────────────

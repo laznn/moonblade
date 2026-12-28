@@ -143,6 +143,54 @@ const attacks = {
     pose: 4,
     ult: true,
   },
+  // —— 夺来的武器：招式池（白夜用；数值会再乘武器 stats）——
+  // 重武器：重劈 / 崩地
+  hcut: { wind: 0.15, live: 0.1, end: 0.4, reach: 152, step: 24, damage: 9, push: 120, stun: 0.3, pose: 5 },
+  hchop: { wind: 0.24, live: 0.13, end: 0.64, reach: 160, step: 34, damage: 13, push: 380, stun: 0.4, pose: 5 },
+  hslam: { wind: 0.32, live: 0.16, end: 0.78, reach: 174, step: 42, damage: 16, push: 470, stun: 0.48, pose: 5, guardBreak: true },
+  // 长兵：横扫 / 突刺
+  psweep: { wind: 0.18, live: 0.14, end: 0.56, reach: 202, step: 34, damage: 10, push: 250, stun: 0.36, pose: 5 },
+  pthrust: { wind: 0.12, live: 0.11, end: 0.38, reach: 206, step: 40, damage: 7, push: 110, stun: 0.3, pose: 4, thrust: true },
+  pthrust2: { wind: 0.16, live: 0.12, end: 0.46, reach: 222, step: 48, damage: 9, push: 190, stun: 0.34, pose: 4, thrust: true },
+  // 双短刃 / 双镰：速斩
+  tslash: { wind: 0.07, live: 0.075, end: 0.25, reach: 126, step: 16, damage: 4, push: 42, stun: 0.22, pose: 5 },
+  tstab: { wind: 0.075, live: 0.08, end: 0.26, reach: 142, step: 22, damage: 4, push: 52, stun: 0.22, pose: 4, thrust: true },
+  tsweep: { wind: 0.1, live: 0.1, end: 0.34, reach: 152, step: 20, damage: 6, push: 100, stun: 0.28, pose: 5 },
+  // 锁镰：钩拉
+  scut: { wind: 0.16, live: 0.12, end: 0.48, reach: 172, step: 26, damage: 8, push: 220, stun: 0.32, pose: 5, pull: true },
+  ssweep: { wind: 0.19, live: 0.15, end: 0.58, reach: 188, step: 30, damage: 10, push: 250, stun: 0.36, pose: 5, pull: true },
+  // 远程：箭 / 剑气
+  shotA: {
+    wind: 0.13, live: 0.05, end: 0.34, reach: 80, step: 0, damage: 8, push: 110, stun: 0.26, pose: 4, melee: false,
+    shot: { kind: 'arrow', count: 1, speed: 560, damage: 8, push: 110, stun: 0.26, delay: 0 },
+  },
+  shotB: {
+    wind: 0.16, live: 0.05, end: 0.38, reach: 80, step: 0, damage: 7, push: 100, stun: 0.26, pose: 4, melee: false,
+    shot: { kind: 'arrow', count: 2, speed: 560, damage: 7, push: 100, stun: 0.26, delay: 0, gap: 0.09 },
+  },
+  shotC: {
+    wind: 0.2, live: 0.05, end: 0.44, reach: 80, step: 0, damage: 7, push: 110, stun: 0.28, pose: 4, melee: false,
+    shot: { kind: 'arrow', count: 3, speed: 580, damage: 7, push: 110, stun: 0.28, delay: 0, gap: 0.08 },
+  },
+  beam: {
+    wind: 0.2, live: 0.12, end: 0.56, reach: 150, step: 28, damage: 10, push: 220, stun: 0.36, pose: 5,
+    shot: { kind: 'wave', count: 1, speed: 470, damage: 8, push: 160, stun: 0.3, delay: 0.08 },
+  },
+  // 奥义：长枪贯穿 / 战锤崩地 / 双镰回旋 / 箭雨齐射 / 日轮天罚
+  pierce: { wind: 0.26, live: 0.22, end: 0.76, reach: 300, step: 190, damage: 24, push: 380, stun: 0.52, pose: 4, ult: true },
+  quake: {
+    wind: 0.3, live: 0.2, end: 0.84, reach: 252, step: 120, damage: 24, push: 500, stun: 0.56, pose: 5, ult: true,
+    shot: { kind: 'wave', count: 2, speed: 520, damage: 9, push: 220, stun: 0.34, delay: 0.12, gap: 0.14 },
+  },
+  reap: { wind: 0.24, live: 0.24, end: 0.74, reach: 236, step: 150, damage: 20, push: 330, stun: 0.48, pose: 5, ult: true },
+  volley: {
+    wind: 0.28, live: 0.06, end: 0.74, reach: 80, step: 20, damage: 10, push: 140, stun: 0.3, pose: 4, ult: true, melee: false,
+    volley: { count: 6, speed: 600, damage: 6, push: 130, stun: 0.26, gap: 0.07, enemyCount: 4, enemySpeed: 450, enemyDamage: 8, enemyRadius: 26, enemyGap: 0.07 },
+  },
+  solar: {
+    wind: 0.32, live: 0.24, end: 0.88, reach: 272, step: 126, damage: 22, push: 480, stun: 0.56, pose: 5, ult: true,
+    shot: { kind: 'wave', count: 2, speed: 500, damage: 9, push: 220, stun: 0.34, delay: 0.1, gap: 0.12 },
+  },
   // —— 敌人 ——
   sweep: {
     wind: 0.397,
@@ -288,7 +336,7 @@ const attacks = {
 };
 const newFighter = (id) => ({
   id,
-  x: id ? 565 : 203,
+  x: id ? 788 : 364,
   face: id ? -1 : 1,
   y: 0,
   vy: 0,
@@ -324,6 +372,9 @@ const newFighter = (id) => ({
   hit: false,
   feint: false,
   walk: 0,
+  weapon: null,
+  weaponFamily: null,
+  chill: 0,
 });
 const freshPlan = () => ({
   delay: 0.62,
@@ -346,11 +397,41 @@ class Duel {
     this.diffKey = DIFFICULTIES[difficulty] ? difficulty : 'normal';
     this.diff = DIFFICULTIES[this.diffKey];
     this.practice = false;
+    this.weaponId = 'katana';
     this.reset(level);
   }
   setDifficulty(key) {
     this.diffKey = DIFFICULTIES[key] ? key : 'normal';
     this.diff = DIFFICULTIES[this.diffKey];
+  }
+  // 换武器：白夜装备已解锁的任意武器（局内 Q/E、选关界面或胜利自动装备）。
+  setWeapon(id) {
+    const w = WEAPONS[id] || WEAPONS.katana;
+    this.weaponId = w.id;
+    if (this.units) {
+      const p = this.units[0];
+      p.weapon = w.id;
+      p.weaponFamily = w.family;
+    }
+    return w;
+  }
+  // 对手的武器：关卡配置；经典对决 = 赤鬼的鬼丸；训练木桩不改刀。
+  enemyWeapon() {
+    if (this.encounter && this.encounter.weapon) return WEAPONS[this.encounter.weapon] || WEAPONS.katana;
+    if (this.level < 0 && !this.practice) return WEAPONS.onimaru;
+    return WEAPONS.katana;
+  }
+  pweapon() {
+    return WEAPONS[this.weaponId] || WEAPONS.katana;
+  }
+  pstats() {
+    return this.pweapon().stats;
+  }
+  pcombo() {
+    return this.pweapon().combo;
+  }
+  pult() {
+    return this.pweapon().ult || 'moon';
   }
   reset(level = this.level) {
     this.level = level;
@@ -384,6 +465,16 @@ class Duel {
     const e = this.units[1];
     if (this.encounter) e.maxHp = e.hp = e.ghost = Math.round(this.encounter.hp * this.diff.hp);
     this.hazards = [];
+    this.shots = [];
+    this.zapCount = 0;
+    {
+      const pw = this.pweapon();
+      const ew = this.enemyWeapon();
+      this.units[0].weapon = pw.id;
+      this.units[0].weaponFamily = pw.family;
+      this.units[1].weapon = ew.id;
+      this.units[1].weaponFamily = ew.family;
+    }
     this.awake = false;
     this.plan = freshPlan();
     this.stats.combo = this.stats.comboTime = 0;
@@ -444,25 +535,186 @@ class Duel {
       this.send('super', f);
     }
     if (a.warn) this.send('warning', f, null, { label: a.warn });
-    if (!f.id && !a.ult) {
-      const index = COMBO.indexOf(key);
-      f.chain = index >= 0 && index < COMBO.length - 1 ? index + 1 : 0;
+    if (!f.id) {
+      const combo = this.pcombo();
+      const index = combo.indexOf(key);
+      f.chain = index >= 0 && index < combo.length - 1 ? index + 1 : 0;
       f.chainClock = a.end + 0.28;
+      if (a.shot) this.spawnShots(f, a);
+      if (a.volley) this.spawnVolley(f, a);
+    } else if (a.volley) {
+      this.spawnVolley(f, a);
     }
+  }
+  // 白夜的飞行道具（箭矢 / 剑气）：延迟后向前飞，命中对手结算。
+  spawnShots(f, a) {
+    const sh = a.shot;
+    const w = this.pweapon();
+    for (let i = 0; i < (sh.count || 1); i++) {
+      this.shots.push({
+        x: f.x + f.face * 46,
+        y: 60 + (i % 3) * 12,
+        dir: f.face,
+        delay: (sh.delay || 0) + i * (sh.gap || 0.09),
+        life: 1.3,
+        speed: sh.speed || 560,
+        kind: sh.kind || 'arrow',
+        damage: sh.damage ?? Math.max(4, Math.round(a.damage * 0.8)),
+        push: sh.push ?? 120,
+        stun: sh.stun ?? 0.28,
+        weapon: w.id,
+        family: w.family,
+        color: w.color,
+        color2: w.color2,
+      });
+    }
+  }
+  spawnVolley(f, a) {
+    const v = a.volley;
+    if (f.id) {
+      // 敌方箭雨：一排箭幕（可跳、可弹反、可格挡）
+      const color = this.encounter?.hue || '#ffd86a';
+      for (let i = 0; i < (v.enemyCount || 4); i++) {
+        this.hazards.push({
+          kind: 'arrow',
+          name: '箭雨',
+          dir: f.face,
+          color,
+          x: f.x,
+          origin: f.x,
+          age: -(a.wind + i * (v.enemyGap || 0.07)),
+          spent: false,
+          wait: 0,
+          speed: v.enemySpeed || 450,
+          radius: v.enemyRadius || 26,
+          damage: v.enemyDamage || 9,
+          jump: 58,
+        });
+      }
+    } else {
+      // 白夜箭雨：6 连发
+      const w = this.pweapon();
+      for (let i = 0; i < (v.count || 6); i++) {
+        this.shots.push({
+          x: f.x + f.face * 46,
+          y: 58 + (i % 3) * 12,
+          dir: f.face,
+          delay: a.wind + i * (v.gap || 0.07),
+          life: 1.35,
+          speed: v.speed || 600,
+          kind: 'arrow',
+          damage: v.damage || 7,
+          push: v.push || 130,
+          stun: v.stun || 0.28,
+          weapon: w.id,
+          family: w.family,
+          color: w.color,
+          color2: w.color2,
+          big: true,
+        });
+      }
+    }
+  }
+  tickShots(dt) {
+    if (!this.shots.length) return;
+    const e = this.units[1];
+    for (const s of this.shots) {
+      if (s.delay > 0) {
+        s.delay -= dt;
+        continue;
+      }
+      s.life -= dt;
+      s.x += s.dir * s.speed * dt;
+      if (s.hit || s.done || s.life <= 0) continue;
+      if (s.x < 16 || s.x > WORLD_W - 16) {
+        s.done = true;
+        continue;
+      }
+      if (e.hp <= 0 || e.invul > 0 || e.y > 96) continue;
+      const r = s.kind === 'wave' ? 36 : 28;
+      if (Math.abs(s.x - e.x) > r) continue;
+      s.hit = true;
+      this.shotHit(s);
+    }
+    this.shots = this.shots.filter((s) => !s.hit && !s.done && s.life > 0);
+  }
+  shotHit(s) {
+    const [p, e] = this.units;
+    const w = this.pweapon();
+    const wasStagger = e.staggered > 0;
+    // 格挡中的敌人可以挡下箭矢/剑气（只掉一点血）
+    if (!wasStagger && e.act === 'block' && e.face === -s.dir) {
+      e.hp = Math.max(1, e.hp - 2);
+      e.vx = s.dir * 90;
+      this.gainPosture(e, 6 * this.diff.postureEnemy);
+      this.freeze = Math.max(this.freeze, 0.03);
+      this.send('guard', e, p, { armor: false });
+      return;
+    }
+    const armor = wasStagger ? false : e.act === 'cast' || (!!attacks[e.attack]?.armor && e.age < attacks[e.attack].wind);
+    const damage = Math.max(1, Math.round(s.damage * (w.stats.dmg || 1) * (armor ? 0.6 : 1)));
+    e.hp = Math.max(0, e.hp - damage);
+    e.glow = 0.108;
+    if (!armor || wasStagger) {
+      if (wasStagger) {
+        e.vx = s.dir * s.push * 0.4;
+      } else {
+        this.set(e, 'hurt', s.stun);
+        e.vx = s.dir * s.push;
+        e.chain = 0;
+        e.charge = 0;
+        e.counterWindow = 0;
+        e.feint = false;
+        this.plan.back = 0;
+        this.plan.follow = false;
+      }
+    } else {
+      e.vx = s.dir * s.push * 0.3;
+    }
+    p.strikes = 0;
+    e.strikes++;
+    this.gainPosture(e, damage * 0.85 * this.diff.postureEnemy * (w.stats.posture || 1));
+    this.stats.comboTime = 0.89;
+    this.stats.best = Math.max(this.stats.best, ++this.stats.combo);
+    this.gain(p, 8);
+    this.freeze = Math.max(this.freeze, s.big ? 0.075 : 0.055);
+    if (w.trait === 'frost' || w.chill) e.chill = Math.max(e.chill || 0, 1.2);
+    this.send('hit', e, p, {
+      damage,
+      armor,
+      ult: false,
+      key: 'shot',
+      shot: true,
+      weapon: w.id,
+      family: w.family,
+      grab: false,
+      guardBreak: false,
+      execute: false,
+    });
   }
   inReach(f, a, foe) {
     const dx = (foe.x - f.x) * f.face;
     const dy = foe.y - f.y;
     const up = a.up ?? (a.ult ? 119 : 81);
     const down = a.down ?? -78;
-    return dx >= -20 && dx <= a.reach && dy <= up && dy >= down;
+    let reach = a.reach;
+    if (f.id) reach *= WEAPONS[this.encounter?.weapon]?.enemy?.reach || 1;
+    else reach *= this.pstats().reach || 1;
+    return dx >= -20 && dx <= reach && dy <= up && dy >= down;
   }
   reach(f, a, foe) {
     return foe.invul <= 0 && this.inReach(f, a, foe);
   }
   atkPower(f) {
-    // 难度只放大敌人的伤害；白夜的招式伤害恒定。
-    return f && f.id ? (this.encounter ? this.encounter.power : 1) * this.diff.power : 1;
+    // 难度只放大敌人的伤害；白夜的招式伤害恒定（由武器 stats 放大）。
+    return f && f.id
+      ? (this.encounter ? this.encounter.power : 1) *
+          this.diff.power *
+          (WEAPONS[this.encounter?.weapon]?.enemy?.dmg || 1)
+      : 1;
+  }
+  dmgPower(f) {
+    return this.atkPower(f) * (f.id ? 1 : this.pstats().dmg || 1);
   }
   // 敌人架势：被打、被弹反、被识破、被破防都会累积；满 100 即「破势」。
   gainPosture(e, n) {
@@ -561,6 +813,7 @@ class Duel {
         'dodgeGrace',
         'postureDelay',
         'staggered',
+        'chill',
       ])
         f[name] = Math.max(0, f[name] - dt);
       if (f.act === 'charge') f.charge = Math.min(1, f.charge + dt / 0.72);
@@ -620,6 +873,7 @@ class Duel {
     for (const f of this.units) this.move(f, dt);
     this.separate(p, e);
     if (this.hazards.length) tickTrials(this, dt);
+    if (this.shots.length) this.tickShots(dt);
     if (p.hp > 0 && e.hp > 0) {
       const pA = p.attack ? attacks[p.attack] : null;
       const eA = e.attack ? attacks[e.attack] : null;
@@ -651,6 +905,7 @@ class Duel {
       // 拼刀：双方刀锋在 45ms 内几乎同时落下时互相震开，谁都不掉血。
       const closing = (f, a, foe) =>
         !!a &&
+        a.melee !== false &&
         !f.hit &&
         f.act === 'attack' &&
         f.age >= a.wind - 0.045 &&
@@ -663,7 +918,7 @@ class Duel {
         for (const f of this.units) {
           if (!p.hp || !e.hp) break;
           const a = attacks[f.attack];
-          if (!a || f.hit || f.age < a.wind || f.age > a.wind + a.live) continue;
+          if (!a || a.melee === false || f.hit || f.age < a.wind || f.age > a.wind + a.live) continue;
           if (!this.reach(f, a, this.units[1 - f.id])) continue;
           f.hit = true;
           this.impact(f, this.units[1 - f.id], a);
@@ -737,7 +992,7 @@ class Duel {
     if (b.ult) {
       delete b.ult;
       if (f.energy >= 100) {
-        this.attack(f, 'moon');
+        this.attack(f, this.pult());
         return;
       }
       this.send('empty', f);
@@ -808,7 +1063,10 @@ class Duel {
         this.attack(f, 'dive');
         return;
       }
-      this.attack(f, COMBO[f.chainClock > 0 ? Math.min(f.chain, COMBO.length - 1) : 0]);
+      {
+        const combo = this.pcombo();
+        this.attack(f, combo[f.chainClock > 0 ? Math.min(f.chain, combo.length - 1) : 0]);
+      }
       return;
     }
     if (held.has('charge')) {
@@ -841,11 +1099,13 @@ class Duel {
     const prof = level?.ai || classicAI;
     const tier = this.enrage ? 2 : this.awake ? 1 : 0;
     const aiMul = this.diff.ai;
-    ai.delay -= dt;
+    // 被冰刃冻缓：出招/施法/闪避的节奏变慢（走位也慢）
+    const chill = e.chill > 0 ? 0.45 : 1;
+    ai.delay -= dt * chill;
     ai.back -= dt;
     ai.urge += dt;
-    ai.special -= dt;
-    ai.dodge -= dt;
+    ai.special -= dt * chill;
+    ai.dodge -= dt * chill;
     ai.parryCd -= dt;
     ai.blinkCd -= dt;
     ai.grabCd -= dt;
@@ -883,8 +1143,9 @@ class Duel {
     // 4) 读招：玩家出刀时选择弹反 / 闪避 / 格挡
     if (ai.delay <= 0.55) {
       const pA = p.attack ? attacks[p.attack] : null;
+      const pReach = pA ? pA.reach * (this.pstats().reach || 1) : 0;
       const threat =
-        pA && p.act === 'attack' && p.age < pA.wind + pA.live + 0.06 && dist < pA.reach + pA.step + 46;
+        pA && pA.melee !== false && p.act === 'attack' && p.age < pA.wind + pA.live + 0.06 && dist < pReach + pA.step + 46;
       if (threat) {
         const boost = (1 + tier * 0.18) * aiMul;
         const roll = Math.random();
@@ -957,7 +1218,7 @@ class Duel {
     }
     // 9) 瞬步绕背
     if ((prof.blink || 0) > 0 && ai.blinkCd <= 0 && ai.delay <= 0.2 && dist > 145 && Math.random() < prof.blink * aiMul) {
-      const nx = clamp(p.x + toward * 84, 60, 706);
+      const nx = clamp(p.x + toward * 84, 60, WORLD_MAX - 60);
       e.x = nx;
       e.face = -toward;
       ai.blinkCd = 4.2;
@@ -975,7 +1236,7 @@ class Duel {
       key = ai.queue[0];
     }
     const a = attacks[key];
-    const range = a.reach + a.step * 0.52 - 12;
+    const range = a.reach * (WEAPONS[level?.weapon]?.enemy?.reach || 1) + a.step * 0.52 - 12;
     if (dist < range && ai.delay <= 0) {
       if (!full) ai.queue.shift();
       if (!full && (prof.feint || 0) > 0 && !a.ult && Math.random() < prof.feint * (1 + tier * 0.15) * aiMul) {
@@ -1015,7 +1276,8 @@ class Duel {
       shift += f.step * dt * (838 - (477 * f.age) / f.duration);
     }
     if (f.act === 'run') f.walk += dt;
-    f.x = clamp(f.x + shift + f.vx * dt, 46, 722);
+    if (f.id && f.chill > 0) shift *= 0.55;
+    f.x = clamp(f.x + shift + f.vx * dt, WORLD_MIN, WORLD_MAX);
     f.vx *= Math.exp(-7 * dt);
     if (f.y || f.vy > 0) {
       f.y += f.vy * dt;
@@ -1050,8 +1312,8 @@ class Duel {
     if (Math.abs(d) >= 66 || Math.abs(e.y - p.y) > 86 || p.act === 'dash') return;
     const push = (66 - Math.abs(d)) * (Math.sign(d) || p.face);
     const weight = p.act === 'run' && e.act !== 'run' ? 0.8 : e.act === 'run' && p.act !== 'run' ? 0.2 : 0.5;
-    p.x = clamp(p.x - push * weight, 46, 722);
-    e.x = clamp(p.x + 66 * (Math.sign(d) || p.face), 46, 722);
+    p.x = clamp(p.x - push * weight, WORLD_MIN, WORLD_MAX);
+    e.x = clamp(p.x + 66 * (Math.sign(d) || p.face), WORLD_MIN, WORLD_MAX);
     p.x = e.x - 66 * (Math.sign(d) || p.face);
   }
   clash(a, b) {
@@ -1109,7 +1371,7 @@ class Duel {
       if (!a.ult && !a.unblockable) {
         if (a.guardBreak) {
           // 破防：普通格挡挡不住，会被震开并受重创
-          const dmg = Math.max(1, Math.ceil(a.damage * 0.45 * this.atkPower(f)));
+          const dmg = Math.max(1, Math.ceil(a.damage * 0.45 * this.dmgPower(f)));
           t.hp = Math.max(1, t.hp - dmg);
           t.vx = dir * 235;
           t.chain = 0;
@@ -1134,7 +1396,7 @@ class Duel {
         if (!t.id) {
           const ok = this.cost(t, 8 + a.damage * 0.5);
           if (!ok) {
-            const dmg = Math.max(1, Math.ceil(a.damage * 0.4 * this.atkPower(f)));
+            const dmg = Math.max(1, Math.ceil(a.damage * 0.4 * this.dmgPower(f)));
             t.hp = Math.max(1, t.hp - dmg);
             t.vx = dir * 235;
             t.chain = 0;
@@ -1171,9 +1433,13 @@ class Duel {
     }
     const armor = t.act === 'cast' || (attacks[t.attack]?.armor && t.age < attacks[t.attack].wind);
     const staggerMul = t.staggered > 0 && !execute ? 1.5 : 1;
-    const power = this.atkPower(f);
+    const power = this.dmgPower(f);
+    const w = this.pweapon();
+    const wDmg = f.id ? 1 : w.stats.dmg || 1;
+    const pushMul = f.id ? 1 : w.stats.push || 1;
+    const postureMul = f.id ? 1 : w.stats.posture || 1;
     const damage =
-      armor && !a.ult ? Math.ceil(a.damage * 0.36) : Math.round(a.damage * power * staggerMul);
+      armor && !a.ult ? Math.ceil(a.damage * 0.36 * wDmg) : Math.round(a.damage * power * staggerMul);
     t.hp = Math.max(0, t.hp - damage);
     if (execute && t.id) {
       t.staggered = 0;
@@ -1183,12 +1449,12 @@ class Duel {
       if (t.act === 'cast' && a.ult) this.hazards = [];
       if (t.staggered > 0 && !execute) {
         // 破势期间：保持硬直，不会因为吃招而提前恢复
-        t.vx = dir * a.push * 0.4;
+        t.vx = dir * a.push * 0.4 * pushMul;
         t.chain = 0;
         t.charge = 0;
       } else {
         this.set(t, 'hurt', a.stun);
-        t.vx = dir * a.push;
+        t.vx = dir * a.push * pushMul;
         t.chain = 0;
         t.charge = 0;
         t.counterWindow = 0;
@@ -1207,6 +1473,8 @@ class Duel {
           this.plan.follow = false;
         }
       }
+      // 锁镰的「拉拽」：把对手钩向自己
+      if (a.pull && t.hp > 0) t.vx = -dir * 240;
     }
     t.glow = 0.108;
     f.strikes = 0;
@@ -1219,14 +1487,32 @@ class Duel {
       if (f.attack === 'counter') this.stats.counters++;
       if (f.attack === 'execute') this.stats.executions++;
     } else this.stats.combo = 0;
-    if (t.id) this.gainPosture(t, (execute ? 0 : damage * 0.85) * this.diff.postureEnemy);
+    if (t.id) this.gainPosture(t, (execute ? 0 : damage * 0.85 * postureMul) * this.diff.postureEnemy);
     this.freeze = a.ult ? 0.135 : execute ? 0.15 : a.damage > 10 ? 0.072 : 0.047;
     if (a.ult || f.attack === 'counter' || execute) this.slow = Math.max(this.slow, execute ? 0.3 : 0.2);
+    // —— 武器特性（白夜）——
+    if (!f.id && t.id && t.hp > 0) {
+      if (w.trait === 'frost' || w.chill) t.chill = Math.max(t.chill || 0, 1.2);
+      if (w.trait === 'sun' && !a.ult) this.gain(f, 6);
+      if (w.trait === 'lightning') {
+        this.zapCount = (this.zapCount || 0) + 1;
+        if (this.zapCount % 3 === 0) {
+          const zap = Math.max(2, Math.round(6 * (w.stats.dmg || 1)));
+          t.hp = Math.max(0, t.hp - zap);
+          this.gainPosture(t, 12 * postureMul * this.diff.postureEnemy);
+          t.glow = 0.108;
+          this.freeze = Math.max(this.freeze, 0.07);
+          this.send('zap', t, f, { damage: zap });
+        }
+      }
+    }
     this.send('hit', t, f, {
       damage,
       armor,
       ult: a.ult,
       key: f.attack,
+      weapon: f.weapon,
+      family: f.weaponFamily,
       grab: !!a.unblockable,
       guardBreak: !!a.guardBreak,
       execute,
@@ -1237,6 +1523,7 @@ class Duel {
     const diff = a.hp * b.maxHp - b.hp * a.maxHp;
     this.winner = diff === 0 ? -1 : diff > 0 ? 0 : 1;
     this.hazards = [];
+    this.shots = [];
     if (this.winner >= 0) this.wins[this.winner]++;
     this.phase = 'finish';
     this.elapsed = 0;

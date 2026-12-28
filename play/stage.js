@@ -3,9 +3,16 @@
 const $ = (selector) => document.querySelector(selector);
 const rnd = (a, b) => a + (b - a) * Math.random();
 const FLOOR = 341,
-  W = 768,
+  W = 1152,
   H = 432;
+const VW = 768; // 视野宽（16:9 画面）；世界宽 W=1152，镜头横向跟随
 const lowMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六'];
+const rgba = (hex, a) => {
+  const h = String(hex || '#ffffff').replace('#', '');
+  const n = parseInt(h.length === 3 ? h.replace(/(.)/g, '$1$1') : h, 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+};
 const bitmaps = [
   '11111/10001/10001/10001/10001/10001/11111',
   '00110/01110/00110/00110/00110/00110/01111',
@@ -76,7 +83,7 @@ class HUD {
       $('#round').textContent = d.practice
         ? '训练模式'
         : d.encounter
-          ? '第' + '一二三四五六七八'[d.level] + '关'
+          ? '第' + (CN_NUM[d.level] || String(d.level + 1)) + '关'
           : '第' + '一二三'[d.round - 1] + '回合';
       $('#boss-stage').textContent = d.encounter?.boss
         ? d.enrage
@@ -211,44 +218,101 @@ const SLASH = {
   blink: { r: 152, h: 36, span: 2.1, thick: 28, dir: 1, bar: 160 },
   dive: { r: 132, h: 92, span: 2.4, thick: 42, dir: 1 },
   execute: { r: 166, h: 48, span: 2.7, thick: 52, dir: 1, bar: 235 },
+  // —— 新武器招式刀光 ——
+  hcut: { r: 150, h: 76, span: 2.5, thick: 42, dir: 1 },
+  hchop: { r: 162, h: 84, span: 2.85, thick: 52, dir: 1, bar: 110 },
+  hslam: { r: 176, h: 94, span: 2.95, thick: 60, dir: 1, bar: 130 },
+  psweep: { r: 196, h: 46, span: 2.25, thick: 32, dir: 1, bar: 160 },
+  pthrust: { r: 180, h: 30, span: 1.9, thick: 26, dir: 1, bar: 230 },
+  pthrust2: { r: 192, h: 32, span: 1.9, thick: 30, dir: 1, bar: 255 },
+  tslash: { r: 122, h: 58, span: 2.45, thick: 26, dir: 1 },
+  tstab: { r: 142, h: 26, span: 1.75, thick: 22, dir: 1, bar: 180 },
+  tsweep: { r: 142, h: 56, span: 2.65, thick: 28, dir: 1 },
+  scut: { r: 178, h: 58, span: 2.6, thick: 36, dir: 1, bar: 180 },
+  ssweep: { r: 190, h: 64, span: 2.9, thick: 42, dir: 1, bar: 150 },
+  beam: { r: 156, h: 74, span: 2.7, thick: 46, dir: 1, bar: 110 },
+  pierce: { r: 214, h: 32, span: 1.8, thick: 42, dir: 1, bar: 300 },
+  quake: { r: 204, h: 86, span: 3.0, thick: 62, dir: 1, bar: 150 },
+  reap: { r: 194, h: 72, span: 3.0, thick: 48, dir: 1, bar: 170 },
+  solar: { r: 196, h: 88, span: 3.0, thick: 60, dir: 1, bar: 170 },
+  shotA: { skip: true },
+  shotB: { skip: true },
+  shotC: { skip: true },
+  volley: { skip: true },
 };
+// 每把武器出刀时的三色刀光（由武器主色/副色推导）
+function weaponPalette(w) {
+  const wc = (w && w.color) || '#8ee8ff';
+  const wc2 = (w && w.color2) || '#ffffff';
+  return [rgba(wc, 0.5), rgba(wc, 0.82), wc2];
+}
+const SPRITE_URLS = {
+  ronin: 'assets/ronin.png',
+  oni: 'assets/oni.png',
+  raven: 'assets/raven.png',
+  fox: 'assets/fox.png',
+  emperor: 'assets/emperor.png',
+};
+// 派生角色立绘（保持与底图相同的 3×3 布局；单文件构建时会被内联）
+const CHAR_URLS = {
+  raven_thunder: 'assets/chars/raven_thunder.png',
+  oni_hell: 'assets/chars/oni_hell.png',
+  fox_yaksha: 'assets/chars/fox_yaksha.png',
+  emperor_true: 'assets/chars/emperor_true.png',
+  fox_onibi: 'assets/chars/fox_onibi.png',
+  oni_rekkigan: 'assets/chars/oni_rekkigan.png',
+  raven_shimohane: 'assets/chars/raven_shimohane.png',
+  raven_yofukuro: 'assets/chars/raven_yofukuro.png',
+  emperor_suzaku: 'assets/chars/emperor_suzaku.png',
+  emperor_ryusei: 'assets/chars/emperor_ryusei.png',
+  oni_kyuyu: 'assets/chars/oni_kyuyu.png',
+  fox_amaterasu: 'assets/chars/fox_amaterasu.png',
+};
+// 敌方头像裁切（按底图；派生角色沿用底图布局）
+const PORTRAIT = {
+  oni: [80, 5, 48],
+  raven: [84, 5, 51],
+  fox: [84, 5, 51],
+  emperor: [108, 10, 62],
+};
+function cropSheet(img, id, elite = false, ownPalette = false) {
+  return atlas[id].map(([l, t, r, b, x, y]) => {
+    const scale = [0.397, 0.438, 0.449, 0.478, 0.533][id] * (elite ? 1.055 : 1);
+    const frame = document.createElement('canvas');
+    frame.width = Math.round((r - l) * scale);
+    frame.height = Math.round((b - t) * scale);
+    const c = frame.getContext('2d');
+    c.imageSmoothingQuality = 'high';
+    c.filter = id ? 'contrast(1.10) brightness(1.23) saturate(1.08)' : 'contrast(1.10) brightness(1.10)';
+    if (elite && !ownPalette)
+      c.filter +=
+        id === 2
+          ? ' hue-rotate(140deg) brightness(1.23)'
+          : id === 4
+            ? ' hue-rotate(-18deg) saturate(1.4) brightness(1.09) contrast(1.06)'
+            : ' hue-rotate(22deg) saturate(1.45)';
+    c.drawImage(img, l, t, r - l, b - t, 0, 0, frame.width, frame.height);
+    const white = document.createElement('canvas');
+    white.width = frame.width;
+    white.height = frame.height;
+    const s = white.getContext('2d');
+    s.drawImage(frame, 0, 0);
+    s.globalCompositeOperation = 'source-in';
+    s.fillStyle = '#fff3d7';
+    s.fillRect(0, 0, frame.width, frame.height);
+    return { frame, white, x: Math.round((x - l) * scale), y: Math.round((y - t) * scale) };
+  });
+}
 function loadSprites(name, id, elite = false) {
   const img = new Image();
-  img.src = {
-    ronin: 'assets/ronin.png',
-    oni: 'assets/oni.png',
-    raven: 'assets/raven.png',
-    fox: 'assets/fox.png',
-    emperor: 'assets/emperor.png',
-  }[name];
-  return img.decode().then(() =>
-    atlas[id].map(([l, t, r, b, x, y]) => {
-      const scale = [0.397, 0.438, 0.449, 0.478, 0.533][id] * (elite ? 1.055 : 1);
-      const frame = document.createElement('canvas');
-      frame.width = Math.round((r - l) * scale);
-      frame.height = Math.round((b - t) * scale);
-      const c = frame.getContext('2d');
-      c.imageSmoothingQuality = 'high';
-      c.filter = id ? 'contrast(1.10) brightness(1.23) saturate(1.08)' : 'contrast(1.10) brightness(1.10)';
-      if (elite)
-        c.filter +=
-          id === 2
-            ? ' hue-rotate(140deg) brightness(1.23)'
-            : id === 4
-              ? ' hue-rotate(-18deg) saturate(1.4) brightness(1.09) contrast(1.06)'
-              : ' hue-rotate(22deg) saturate(1.45)';
-      c.drawImage(img, l, t, r - l, b - t, 0, 0, frame.width, frame.height);
-      const white = document.createElement('canvas');
-      white.width = frame.width;
-      white.height = frame.height;
-      const s = white.getContext('2d');
-      s.drawImage(frame, 0, 0);
-      s.globalCompositeOperation = 'source-in';
-      s.fillStyle = '#fff3d7';
-      s.fillRect(0, 0, frame.width, frame.height);
-      return { frame, white, x: Math.round((x - l) * scale), y: Math.round((y - t) * scale) };
-    }),
-  );
+  img.src = SPRITE_URLS[name];
+  return img.decode().then(() => cropSheet(img, id, elite));
+}
+// 派生角色图（布局与底图一致，直接沿用底图 atlas/pivot/头像裁切）
+function loadCharSheet(file, baseId) {
+  const img = new Image();
+  img.src = CHAR_URLS[file] || SPRITE_URLS.oni;
+  return img.decode().then(() => cropSheet(img, baseId, false, true));
 }
 function pose(f) {
   switch (f.act) {
@@ -290,20 +354,23 @@ class Stage {
     // Preserve the sprites' proportions on both landscape and portrait screens.
     this.resize = () => {
       const box = $('#arena').getBoundingClientRect();
-      const stretch = W / H / (box.width / box.height);
+      const stretch = VW / H / (box.width / box.height);
       this.sx = clamp(Math.sqrt(stretch), 0.9, 1.23);
       this.sy = this.sx / stretch;
     };
     this.resize();
     new ResizeObserver(this.resize).observe($('#arena'));
-    this.leaves = Array.from({ length: 32 }, (_, i) => ({
-      x: rnd(0, 780),
+    this.worldW = W;
+    this.camX = W / 2 - VW / 2;
+    this.camY = 0;
+    this.leaves = Array.from({ length: 40 }, (_, i) => ({
+      x: rnd(0, W + 20),
       y: rnd(0, 350),
       s: rnd(0.36, 1.28),
       a: i * 5,
       drift: rnd(8, 35),
     }));
-    this.dust = Array.from({ length: 51 }, () => ({ x: rnd(0, W), y: rnd(0, 356), a: rnd(0, 19) }));
+    this.dust = Array.from({ length: 64 }, () => ({ x: rnd(0, W), y: rnd(0, 356), a: rnd(0, 19) }));
     this.clear();
   }
   async load() {
@@ -313,21 +380,39 @@ class Stage {
       this.scenery.load(),
     ]);
     this.library = base;
-    this.art = base.slice(0, 2);
+    this.hero = base[0];
+    this.art = [this.hero, base[1]];
+    // 16 关各有自己的对手：优先载入派生角色立绘（CHAR_URLS），
+    // 缺图时退回底图（老 4 个精英用旧色相变体兜底）。
+    this.levelArt = await Promise.all(
+      route.map(async (lvl) => {
+        if (!lvl.sheet) return null;
+        try {
+          return await loadCharSheet(lvl.sheet, frames[lvl.unit]);
+        } catch {
+          return null;
+        }
+      }),
+    );
     this.variants = await Promise.all([
       loadSprites('raven', 2, true),
       loadSprites('oni', 1, true),
       loadSprites('fox', 3, true),
       loadSprites('emperor', 4, true),
     ]);
+    const elite = { 3: 0, 4: 1, 6: 2, 7: 3 };
+    route.forEach((lvl, i) => {
+      if (this.levelArt[i]) return;
+      this.levelArt[i] = i in elite ? this.variants[elite[i]] : this.library[frames[lvl.unit]];
+    });
   }
   enter(d) {
     this.id = d.level;
     this.level = d.encounter || route[0];
-    this.scenery.paint($('#landscape'), d.level);
-    const elite = { 3: 0, 4: 1, 6: 2, 7: 3 };
-    this.art[1] =
-      d.level in elite ? this.variants[elite[d.level]] : this.library[frames[this.level.unit]];
+    this.scenery.paintWide($('#landscape'), d.level);
+    const lv = d.level >= 0 ? d.level : 0;
+    this.art = [this.hero, this.levelArt[lv] || this.levelArt[0]];
+    this.camX = clamp((d.units[0].x + d.units[1].x) / 2 - VW / 2, 0, W - VW);
     const hero = this.level;
     for (const side of this.hud.sides) side.prev = {};
     $('#place').textContent = d.practice ? '训练场' : d.encounter ? hero.place : '经典对决';
@@ -344,16 +429,7 @@ class Stage {
     face.hidden = d.level < 1;
     if (!face.hidden) {
       const g = face.getContext('2d');
-      const [x, y, size] = [
-        [0, 0, 0],
-        [80, 5, 48],
-        [82, 2, 53],
-        [84, 5, 51],
-        [82, 19, 58],
-        [108, 10, 62],
-        [84, 5, 51],
-        [108, 10, 62],
-      ][d.level];
+      const [x, y, size] = PORTRAIT[hero.unit] || PORTRAIT.oni;
       g.save();
       g.fillStyle = '#190f24';
       g.fillRect(0, 0, 100, 100);
@@ -445,9 +521,13 @@ class Stage {
     switch (name) {
       case 'hit': {
         const crit = data.ult || data.key === 'counter' || data.key === 'execute';
-        const big = crit || data.key === 'chargeMax' || data.key === 'cleave' || data.guardBreak;
+        const big =
+          crit || data.key === 'chargeMax' || data.key === 'cleave' || data.key === 'hslam' || data.key === 'hchop' || data.guardBreak;
         const sx = f.x - 15 * source.face;
         const sy = fy - 68 * this.sy;
+        const wp = WEAPONS[source.weapon] || WEAPONS.katana;
+        const wc = wp.color,
+          wc2 = wp.color2 || '#ffffff';
         // 打击感：越重的招式 → 越大的镜头冲击、闪白、顿帧缩放与放射线
         const weight = data.ult
           ? 1.6
@@ -455,34 +535,40 @@ class Stage {
             ? 1.5
             : data.key === 'counter'
               ? 1.25
-              : data.grab
-                ? 0.95
-                : data.damage > 13
-                  ? 1.0
-                  : data.damage > 8
-                    ? 0.68
-                    : data.damage > 5
-                      ? 0.5
-                      : 0.4;
+              : data.key === 'hslam'
+                ? 1.15
+                : data.key === 'hchop'
+                  ? 0.92
+                  : data.grab
+                    ? 0.95
+                    : data.damage > 13
+                      ? 1.0
+                      : data.damage > 8
+                        ? 0.68
+                        : data.shot
+                          ? 0.42
+                          : data.damage > 5
+                            ? 0.5
+                            : 0.4;
         this.shake = Math.max(this.shake, 4 + weight * 9);
         this.flash = Math.max(this.flash, 0.1 + weight * 0.17);
         this.zoom = Math.max(this.zoom, 0.014 + weight * 0.036);
-        this.impactStar(sx, sy, source.id ? '#ffb072' : '#b8fbff', 24 + weight * 30);
-        if (weight >= 0.5) this.speedLines(sx, sy, 10 + Math.round(weight * 8), source.id ? '#ffd3a2' : '#c8f8ff', 0.18 + weight * 0.07);
-        if (crit) this.finisher = { x: f.x, y: fy - 66 * this.sy, dir: source.face, id: source.id, t: 0 };
+        this.impactStar(sx, sy, wc, 24 + weight * 30);
+        if (weight >= 0.5) this.speedLines(sx, sy, 10 + Math.round(weight * 8), wc, 0.18 + weight * 0.07);
+        if (crit && !data.shot) this.finisher = { x: f.x, y: fy - 66 * this.sy, dir: source.face, id: source.id, t: 0 };
         this.burst(
           sx,
           sy,
-          data.ult ? 72 : data.grab ? 22 : 32,
-          source.id ? red : [...gold, ...cyan],
+          data.ult ? 72 : data.grab ? 22 : data.shot ? 14 : 32,
+          [wc, wc2, '#ffffff'],
           data.ult ? 1.6 : 1,
         );
-        if (big) this.burst(sx, sy, 16, ['#ffffff', source.id ? '#ffcf6a' : '#b8fbff'], 1.9, 'shard');
+        if (big) this.burst(sx, sy, 16, ['#ffffff', wc2], 1.9, 'shard');
         this.ring(
           sx,
           sy,
-          data.grab ? '#ff9b6a' : source.id ? '#ff8b52' : '#8ff6ff',
-          data.ult ? 150 : data.grab ? 78 : 96,
+          data.grab ? '#ff9b6a' : wc,
+          data.ult ? 150 : data.grab ? 78 : data.shot ? 58 : 96,
           0.34,
           data.ult ? 7 : 4,
         );
@@ -496,6 +582,21 @@ class Stage {
         if (data.grab) this.label(f, '擒拿', '#ffb27a', 0.62, true);
         if (data.execute) this.label(f, '处决', '#fff0b8', 0.9, true);
         if (data.key === 'counter') this.label(f, '反击', '#fff0b8', 0.9, true);
+        break;
+      }
+      case 'zap': {
+        // 雷切：第 3 击引来的落雷
+        const zx = f.x + rnd(-10, 10),
+          zy = fy - 64 * this.sy;
+        this.bolt(f.x + rnd(-36, 36), FLOOR - f.y - 268, zx, zy, '#d9b8ff', 0.22);
+        this.bolt(f.x + rnd(-60, 60), FLOOR - f.y - 300, zx, zy, '#ffffff', 0.16);
+        this.burst(zx, zy, 26, ['#ffffff', '#e8d4ff', '#b47bff'], 1.5);
+        this.ring(zx, zy, '#cfb0ff', 74, 0.28, 4);
+        this.impactStar(zx, zy, '#e8d4ff', 46);
+        this.shake = Math.max(this.shake, 9);
+        this.flash = Math.max(this.flash, 0.24);
+        this.zoom = Math.max(this.zoom, 0.03);
+        this.label(f, '雷 −' + (data?.damage || 0), '#e8d4ff', 0.5);
         break;
       }
       case 'guard':
@@ -624,23 +725,27 @@ class Stage {
         this.label(f, trials[source].name, this.level.hue, 0.73, true);
         this.ring(f.x, FLOOR - 60, this.level.hue, 60, 0.3, 3);
         break;
-      case 'eruption':
-        this.burst(f.x, FLOOR, 24, [f.color, 'white'], 0.74);
-        this.ring(f.x, FLOOR - 8, f.color, 62, 0.26, 3);
+      case 'eruption': {
+        const bigKind = ['meteor', 'sun', 'quake', 'lily', 'blossom', 'lava', 'star', 'sword', 'rain', 'chain'].includes(f.kind);
+        this.burst(f.x, FLOOR, bigKind ? 36 : 24, [f.color, 'white'], bigKind ? 1.05 : 0.74);
+        this.ring(f.x, FLOOR - 8, f.color, bigKind ? 86 : 62, bigKind ? 0.32 : 0.26, bigKind ? 4 : 3);
+        if (f.kind === 'meteor' || f.kind === 'sun' || f.kind === 'quake') {
+          this.shake = Math.max(this.shake, 8);
+          this.flash = Math.max(this.flash, 0.16);
+        }
         break;
-      case 'super':
+      }
+      case 'super': {
         for (const l of this.labels) if (l.f === f && l.el.textContent === '奥义就绪') l.life = 0;
-        this.ring(f.x, fy - 64 * this.sy, f.id ? this.level.hue : '#8ff6ff', 120, 0.45, 5);
+        const pwp = WEAPONS[f.weapon] || WEAPONS.katana;
+        const hue = f.id ? this.level.hue : pwp.color;
+        const hue2 = f.id ? '#ffe4ae' : pwp.color2 || '#ffffff';
+        this.ring(f.x, fy - 64 * this.sy, hue, 120, 0.45, 5);
         this.zoom = Math.max(this.zoom, f.id ? 0.03 : 0.055);
-        this.speedLines(f.x, fy - 64 * this.sy, f.id ? 12 : 20, f.id ? '#ffe4ae' : '#c8f8ff', f.id ? 0.26 : 0.38);
-        this.label(
-          f,
-          f.id ? this.level.skill : '月影一闪',
-          f.id ? '#fff5c2' : '#b0fcff',
-          f.id ? 0.81 : 0.52,
-          true,
-        );
+        this.speedLines(f.x, fy - 64 * this.sy, f.id ? 12 : 20, hue2, f.id ? 0.26 : 0.38);
+        this.label(f, f.id ? this.level.skill : pwp.ultName || '月影一闪', hue2, f.id ? 0.81 : 0.52, true);
         break;
+      }
       case 'perceive': {
         const py = FLOOR - f.y - 60 * this.sy;
         this.burst(f.x, py, 34, ['#ffffff', '#aefbff', '#6fdcff'], 1.4);
@@ -703,6 +808,13 @@ class Stage {
   update(dt, d) {
     this.clock += dt;
     if (this.finisher && (this.finisher.t += dt) > 0.48) this.finisher = null;
+    // 镜头横向跟随两人中点（限制在 0…W-VW）
+    if (d && d.units) {
+      const mid = (d.units[0].x + d.units[1].x) / 2;
+      const target = clamp(mid - VW / 2, 0, W - VW);
+      if (Math.abs(target - this.camX) > 170) this.camX = target;
+      else this.camX += (target - this.camX) * (1 - Math.exp(-6.5 * Math.max(0.001, dt)));
+    }
     const time = this.clock;
     this.shake = Math.max(0, this.shake - dt * 32);
     this.flash = Math.max(0, this.flash - dt * 2.2);
@@ -731,7 +843,7 @@ class Stage {
     for (const z of this.leaves) {
       z.x += dt * (z.drift + 9 * Math.cos(time * 2 + z.a));
       z.y += dt * (z.s * 22 + 6 * Math.sin(time * 2 + z.a));
-      if (z.y > 354 || z.x > 787) {
+      if (z.y > 354 || z.x > W + 19) {
         z.x = rnd(-60, W);
         z.y = rnd(-70, -10);
       }
@@ -754,7 +866,7 @@ class Stage {
         continue;
       }
       l.el.style.opacity = Math.min(1, (l.life - l.age) * 7);
-      l.el.style.left = clamp(((l.large ? l.f.x : l.x) / W) * 100, 8, 92) + '%';
+      l.el.style.left = clamp((((l.large ? l.f.x : l.x) - this.camX) / VW) * 100, 6, 94) + '%';
       l.el.style.top = ((l.y - (17 * l.age) / l.life) / H) * 100 + '%';
     }
     this.labels = this.labels.filter((l) => l.life > l.age);
@@ -835,14 +947,17 @@ class Stage {
     c.save();
     c.translate(Math.round(f.x), Math.round(FLOOR - f.y) - hop);
     c.scale(f.face * this.sx, this.sy);
+    const w = WEAPONS[f.weapon] || WEAPONS.katana;
+    const wc = w.color,
+      wc2 = w.color2 || '#ffffff';
     if (f.id && this.awake) this.scenery.aura(this, f);
     if (f.act === 'dash') c.globalAlpha = 0.62;
     if (f.act === 'stun') c.translate(Math.sin(f.age * 32) * 2, 0);
     const a = attacks[f.attack];
     if (a && f.age < a.wind && (a.armor || a.ult || a.unblockable)) {
       const power = f.age / a.wind;
-      this.glow(0, -61, 87, f.id ? '#ff3b0cea' : '#34e9ffff');
-      c.fillStyle = f.id ? '#ffb332' : '#6effff';
+      this.glow(0, -61, 87, wc + 'ea');
+      c.fillStyle = wc;
       for (let i = 0; i < 24; i++) {
         const r = power * 90 + i * 13;
         c.fillRect(Math.floor(Math.cos(i * 11) * 56), -Math.floor(r % 122), 2, 7);
@@ -852,12 +967,12 @@ class Stage {
     if (f.act === 'charge') {
       // 蓄力：盘旋的气旋与越来越亮的剑光
       const p = f.charge;
-      this.glow(0, -64, 44 + 54 * p, f.id ? '#ff5a2eb8' : '#4fe9ffc0');
-      if (p >= 0.9) this.glow(0, -64, 92, f.id ? '#ffd27acc' : '#b8fbffcc');
+      this.glow(0, -64, 44 + 54 * p, wc + 'b8');
+      if (p >= 0.9) this.glow(0, -64, 92, wc2 + 'cc');
       for (let i = 0; i < 12; i++) {
         const ang = t * 6.4 + i * 0.52,
           rr = 26 + ((t * 96 + i * 17) % 48) * (0.45 + p);
-        c.fillStyle = i % 2 ? '#fff4cf' : f.id ? '#ffb347' : '#9ff7ff';
+        c.fillStyle = i % 2 ? wc2 : wc;
         c.fillRect(Math.cos(ang) * rr, -64 + Math.sin(ang) * rr * 0.7, 2 + p * 2, 2 + p * 2);
       }
       if (p >= 0.9) c.translate(Math.round(Math.sin(t * 96) * 1.4), 0);
@@ -876,10 +991,10 @@ class Stage {
       const x = f.id ? 25 + 64 * u : 24 + 55 * u;
       const y = f.id ? -62 - 52 * u + Math.sin(u * Math.PI) * 4 : -60 - 51 * u + Math.sin(u * Math.PI) * 2;
       c.globalCompositeOperation = 'lighter';
-      this.glow(x, y + breath, 12, f.id ? '#ff540db5' : '#6debff8a');
+      this.glow(x, y + breath, 12, wc + '8a');
       if (shine > 0.48) {
         const len = Math.round((shine - 0.48) * 13);
-        c.fillStyle = f.id ? '#fff2b5' : 'white';
+        c.fillStyle = wc2;
         c.fillRect(Math.round(x - len), Math.round(y + breath), len * 2 + 1, 1);
         c.fillRect(Math.round(x), Math.round(y + breath - len), 1, len * 2 + 1);
       }
@@ -906,9 +1021,12 @@ class Stage {
   }
   slash(f, a, p) {
     const c = this.ctx;
+    if (a.melee === false) return;
+    const w = WEAPONS[f.weapon] || WEAPONS.katana;
     const st = SLASH[f.attack] || {};
     if (st.skip) return;
-    const boost = a.ult ? 1.4 : 1;
+    const pal = weaponPalette(w);
+    const boost = (a.ult ? 1.4 : 1) * (w.family === 'heavy' ? 1.08 : 1);
     const dir = st.dir || (a.pose === 4 ? -1 : 1);
     const r = st.r || (a.pose === 4 ? 142 : 126);
     const hh = st.h || 79;
@@ -923,7 +1041,7 @@ class Stage {
     c.globalCompositeOperation = 'lighter';
     c.globalAlpha = Math.min(1, 2.3 * (1 - p));
     for (let j = 0; j < 3; j++) {
-      c.fillStyle = (f.id ? ['#ff210f87', '#ff832ccf', '#ffefb9'] : ['#0e84c99a', '#45efffca', '#f0ffff'])[j];
+      c.fillStyle = pal[j];
       c.beginPath();
       for (let i = 0; i <= 34; i++) {
         const v = i / 34,
@@ -951,14 +1069,15 @@ class Stage {
       const alpha = charge * clamp(1 - (f.age - a.wind) * 2.4, 0, 1);
       c.save();
       c.globalAlpha = alpha;
+      const wc = (WEAPONS[f.weapon] || WEAPONS.katana).color;
       c.fillStyle = f.id ? '#26000d89' : '#080f2bc2';
-      c.fillRect(0, 0, W, H);
-      c.fillStyle = f.id ? '#ff7747' : '#8dfaff';
+      c.fillRect(0, 0, VW, H);
+      c.fillStyle = f.id ? '#ff7747' : wc;
       for (let i = 0; i < 45; i++) {
         const y = (i * 139) % 338;
         const len = (i * 11 + this.clock * 320) % 155;
         c.globalAlpha = (i % 5) * 0.1 * alpha;
-        c.fillRect(i % 2 ? 0 : W - len, y, len, (i % 3) + 1);
+        c.fillRect(i % 2 ? 0 : VW - len, y, len, (i % 3) + 1);
       }
       c.restore();
     }
@@ -1050,11 +1169,15 @@ class Stage {
     if (hazard) {
       let hint;
       if (hazard.speed) hint = hazard.jump > 200 ? '闪避或格挡（跳不过）' : '跳跃、弹反或闪避';
+      else if (hazard.jump > 200) hint = '只能闪避（无敌帧）';
       else hint = hazard.jump ? '跳跃或横移' : '横移躲避';
       const text = hazard.name + '　' + hint;
       if (signal.textContent !== text) signal.textContent = text;
     }
-    c.clearRect(0, 0, W, H);
+    c.clearRect(0, 0, VW, H);
+    // 宽景背景随镜头横移（像素模式；3D 模式 #landscape 被隐藏，由 WebGL 绘景负责）
+    const land = $('#landscape');
+    if (land) land.style.transform = 'translateX(' + ((-this.camX / W) * 100).toFixed(3) + '%)';
     const shake = !lowMotion && this.shake > 0;
     const zoom = lowMotion ? 0 : this.zoom;
     $('#world').style.transform =
@@ -1068,8 +1191,15 @@ class Stage {
           'px)'
         : '';
     $('#flash').style.opacity = lowMotion ? 0 : this.flash;
-    this.ambience(false);
+    // 屏幕空间：奥义暗场（铺满整个视野）
     this.specialBackdrop(d);
+    // —— 世界空间：整体随镜头平移、裁剪到 768×432 视野 ——
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, VW, H);
+    c.clip();
+    c.translate(-this.camX, 0);
+    this.ambience(false);
     for (const h of d.hazards) if (h.age < h.wait) this.scenery.hazard(this, h);
     for (const f of d.units) this.shadow(f);
     for (const g of this.trails) {
@@ -1143,6 +1273,7 @@ class Stage {
     }
     c.globalAlpha = 1;
     this.ambience(true);
+    c.restore();
     this.hud.render(d);
   }
 }

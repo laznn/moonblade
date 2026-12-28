@@ -101,7 +101,7 @@ class Training {
     if (!title) return;
     if (this.done) {
       title.textContent = '基础教学 · 全部完成';
-      desc.textContent = '基础操作已经全部学会。可以去闯关试试八关，或者在开始页把难度调高再来。';
+      desc.textContent = '基础操作已经全部学会。可以去闯关试试十六关（击败敌人夺其武器），或者在开始页把难度调高再来。';
       goal.textContent = '训练结束';
       prog.textContent = '7 / 7';
       if (skip) skip.textContent = '再练一遍';

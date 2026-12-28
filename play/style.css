@@ -1393,3 +1393,54 @@ h1 {
     width: 92%;
   }
 }
+/* —— 十六关 / 宽景（世界 1152，视野 768）/ 武器 —— */
+#landscape {
+  right: auto;
+  width: 150%;
+  height: 100%;
+  object-fit: fill;
+  object-position: 0 0;
+  transform-origin: 0 50%;
+  will-change: transform;
+}
+#hud .weapon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22em;
+  font: normal 16em/1 Pixel, monospace;
+  letter-spacing: 0.02em;
+  color: #ffe7b3;
+  background: #1b0f1dd0;
+  border: 1px solid #8a6448;
+  padding: 0.2em 0.42em 0.26em;
+  white-space: nowrap;
+  text-shadow: none;
+}
+#hud .weapon[hidden] {
+  display: none;
+}
+.wicon {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  background: url(assets/weapons.png) no-repeat;
+  background-size: calc(17 * 1.25em) 1.25em;
+  background-position: calc(var(--g, 0) * -1.25em) 0;
+  image-rendering: pixelated;
+  vertical-align: -0.2em;
+}
+.start-links {
+  margin-top: 0.35em;
+}
+.start-links a {
+  color: #8fe6de;
+  text-decoration: none;
+  border-bottom: 1px dashed #4f8f96;
+  padding-bottom: 0.1em;
+}
+.start-links a:hover,
+.start-links a:focus-visible {
+  color: #fff;
+  border-color: #8fe6de;
+}

@@ -1,6 +1,30 @@
 'use strict';
 
-// The four middle stages share a 2 × 2 atlas. Keep one pixel clear of its seams.
+// 场景：前 8 关沿用 moon / realms / eclipse 三张图集；后 8 关用 3D 舞台导出的手绘场景（STAGE_URLS）。
+// 战场加宽到 1152（视野 768），背景按整幅 1152×432 绘制、随镜头横向滚动；地面线统一对齐 FLOOR=341。
+const SCENE_FLOOR = 0.76; // 旧图集的地面线（占原图高度比例）
+const STAGE_FLOORS = {}; // 新舞台图的地面线（export 时回报，缺省 0.785）
+const STAGE_IDS = [8, 9, 10, 11, 12, 13, 14, 15];
+const STAGE_URLS = {
+  8: 'assets/stages/stage-08.png',
+  9: 'assets/stages/stage-09.png',
+  10: 'assets/stages/stage-10.png',
+  11: 'assets/stages/stage-11.png',
+  12: 'assets/stages/stage-12.png',
+  13: 'assets/stages/stage-13.png',
+  14: 'assets/stages/stage-14.png',
+  15: 'assets/stages/stage-15.png',
+};
+const STAGE_WEATHER = {
+  8: { color: '#ff5a6e', mode: 'rise', speed: 14, size: 2.1 },
+  9: { color: '#ff9a4a', mode: 'rise', speed: 30, size: 1.8 },
+  10: { color: '#e8fbff', mode: 'snow', speed: 12, size: 1.4 },
+  11: { color: '#ff4a5e', mode: 'fall', speed: 26, size: 2.6 },
+  12: { color: '#ffe08a', mode: 'rise', speed: 16, size: 1.7 },
+  13: { color: '#c39bff', mode: 'streak', speed: 34, size: 2.2 },
+  14: { color: '#6ff2c8', mode: 'rise', speed: 18, size: 2.2 },
+  15: { color: '#ffe27a', mode: 'rise', speed: 13, size: 2.0 },
+};
 class Scenery {
   async load() {
     this.images = await Promise.all(
@@ -11,12 +35,32 @@ class Scenery {
         return image;
       }),
     );
+    this.stages = {};
+    await Promise.all(
+      STAGE_IDS.map(async (id) => {
+        try {
+          const image = new Image();
+          image.src = STAGE_URLS[id];
+          await image.decode();
+          this.stages[id] = image;
+        } catch {
+          this.stages[id] = null;
+        }
+      }),
+    );
   }
+  // 16:9 缩略图（选关卡片）
   paint(canvas, id) {
     const g = canvas.getContext('2d');
     const w = canvas.width,
       h = canvas.height;
     g.imageSmoothingEnabled = w < 1000;
+    const st = this.stages[id];
+    if (st) {
+      const s = Math.max(w / st.naturalWidth, h / st.naturalHeight);
+      g.drawImage(st, (w - st.naturalWidth * s) / 2, (h - st.naturalHeight * s) / 2, st.naturalWidth * s, st.naturalHeight * s);
+      return;
+    }
     if (id === 5 || id === 7) g.drawImage(this.images[2], 0, 0, w, h);
     else if (id < 1) g.drawImage(this.images[0], 0, 0, w, h);
     else {
@@ -37,10 +81,183 @@ class Scenery {
       );
     }
   }
-  // Mid-air snow, drifting ash and slanting rain each move at different depths.
+  // 宽景：把整幅场景铺满 1152×432 的世界（canvas 2× = 2304×864），地面线对齐 FLOOR。
+  paintWide(canvas, id) {
+    const g = canvas.getContext('2d');
+    const W = stageWorldW(),
+      H = 432,
+      s = 2; // 后备分辨率倍率
+    if (canvas.width !== W * s || canvas.height !== H * s) {
+      canvas.width = W * s;
+      canvas.height = H * s;
+    }
+    g.imageSmoothingEnabled = true;
+    g.fillStyle = '#0e0915';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    const st = this.stages[id];
+    // 后八关：3D 舞台导出的 1920×1080 整幅手绘场景。中间 768×432 原样整幅显示，
+    // 左右各 192 用镜像延展 —— 既保留整幅画面（日月/宫殿/花海），又给宽战场留出滚动空间。
+    if (st && id >= 8) {
+      const cw = canvas.width,
+        ch = canvas.height;
+      const sideW = Math.round(((W - VW) / 2) * s); // 192*2 = 384
+      const centerW = cw - sideW * 2;
+      const srcSide = Math.round((sideW / centerW) * st.naturalWidth); // 镜像用的源宽度
+      g.imageSmoothingEnabled = true;
+      g.drawImage(st, 0, 0, st.naturalWidth, st.naturalHeight, sideW, 0, centerW, ch);
+      g.save();
+      g.translate(sideW, 0);
+      g.scale(-1, 1);
+      g.drawImage(st, 0, 0, srcSide, st.naturalHeight, 0, 0, sideW, ch);
+      g.restore();
+      g.save();
+      g.translate(cw, 0);
+      g.scale(-1, 1);
+      g.drawImage(st, st.naturalWidth - srcSide, 0, srcSide, st.naturalHeight, 0, 0, sideW, ch);
+      g.restore();
+      // 两侧压暗，视觉重心留在中央 16:9 构图
+      for (const [x0, x1] of [
+        [0, sideW + 60],
+        [cw, cw - sideW - 60],
+      ]) {
+        const gr = g.createLinearGradient(x0, 0, x1, 0);
+        gr.addColorStop(0, 'rgba(8,4,12,0.62)');
+        gr.addColorStop(1, 'rgba(8,4,12,0)');
+        g.fillStyle = gr;
+        g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), ch);
+      }
+      const wth = STAGE_WEATHER[id];
+      g.save();
+      g.globalCompositeOperation = 'soft-light';
+      g.globalAlpha = 0.14;
+      g.fillStyle = wth ? wth.color : '#ffffff';
+      g.fillRect(0, 0, cw, ch);
+      g.restore();
+      return;
+    }
+    let img = null,
+      sx = 0,
+      sy = 0,
+      sw = 0,
+      sh = 0,
+      floor = SCENE_FLOOR;
+    if (st) {
+      img = st;
+      sw = st.naturalWidth;
+      sh = st.naturalHeight;
+      floor = STAGE_FLOORS[id] || 0.785;
+    } else if (id === 5 || id === 7) {
+      img = this.images[2];
+      sw = img.naturalWidth;
+      sh = img.naturalHeight;
+      floor = 0.74;
+    } else if (id < 1) {
+      img = this.images[0];
+      sw = img.naturalWidth;
+      sh = img.naturalHeight;
+      floor = 0.76;
+    } else if (id <= 7) {
+      img = this.images[1];
+      const col = (id - 1) % 2,
+        row = id > 2 ? 1 : 0;
+      sx = 836 * col + 1;
+      sy = row ? 472 : 0;
+      sw = 834;
+      sh = row ? 469 : 470;
+      floor = 0.755;
+    }
+    if (!img) return;
+    // 后八关若舞台图尚未就绪：用旧图 + 滤镜临时顶替（不影响运行）
+    if (!st && id >= 8) {
+      const map = { 8: 0, 9: 4, 10: 2, 11: 0, 12: 5, 13: 3, 14: 1, 15: 7 };
+      const base = map[id];
+      return this.paintWideTinted(canvas, base, id);
+    }
+    const drawW = W * s;
+    const drawH = (sh * drawW) / sw;
+    const targetFloor = 341 * s;
+    const dy = targetFloor - floor * drawH;
+    g.drawImage(img, sx, sy, sw, sh, 0, dy, drawW, drawH);
+    // 后八关叠一层主题氛围色（很淡），让 exported 舞台与像素角色更融洽
+    if (id >= 8) {
+      const w = STAGE_WEATHER[id];
+      g.save();
+      g.globalCompositeOperation = 'soft-light';
+      g.globalAlpha = 0.16;
+      g.fillStyle = w ? w.color : '#ffffff';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.restore();
+    }
+  }
+  paintWideTinted(canvas, id, targetId) {
+    // 临时代替：用旧图 + hue 滤镜画宽景（舞台 PNG 缺失时）
+    const g = canvas.getContext('2d');
+    const filter = ['hue-rotate(320deg) saturate(1.15) brightness(0.9)', 'hue-rotate(24deg) saturate(1.35)', 'hue-rotate(190deg) saturate(1.15) brightness(1.05)', 'hue-rotate(330deg) saturate(1.3) brightness(0.92)', 'hue-rotate(150deg) saturate(1.2)', 'hue-rotate(250deg) saturate(1.25) brightness(0.96)', 'hue-rotate(280deg) saturate(1.2) brightness(0.9)', 'hue-rotate(30deg) saturate(1.1) brightness(1.1)'][targetId - 8];
+    g.save();
+    try {
+      g.filter = filter || 'none';
+    } catch {}
+    const st = this.stages[id];
+    this.paintWide(canvas, id);
+    g.restore();
+    if (!st) return;
+  }
+  // 天气：前 8 关不变；后 8 关按主题用不同粒子（落樱/火星/雪/落叶/星屑/鬼火/金尘）。
   weather(c, t, id, dust) {
     c.save();
     const ember = { 1: '#c3ff86', 4: '#ff8332', 5: '#ffdf80', 6: '#ff5566', 7: '#ffe9a8' }[id] || '#ffdf80';
+    if (id >= 8) {
+      const w = STAGE_WEATHER[id] || { color: '#ffe9a8', mode: 'rise', speed: 16, size: 2 };
+      const W = stageWorldW();
+      for (const q of dust) {
+        const n = (q.a % 3) + 1;
+        if (w.mode === 'snow') {
+          const x = (q.x + Math.sin(q.a + t) * 16 + t * 6) % W;
+          const y = (q.y + t * (10 + n * 9)) % 360;
+          c.fillStyle = w.color;
+          c.globalAlpha = 0.34 + Math.sin(q.a + 2 * t) * 0.3;
+          c.fillRect(x | 0, y | 0, n * 0.7, n * 0.7);
+          c.globalAlpha = 0.5;
+          c.fillRect(((x + 380) % W) | 0, ((y + 170) % 360) | 0, 1.2, 1.2);
+        } else if (w.mode === 'streak') {
+          const x = (q.x + W * 2 + t * (80 + n * 30) * 1.6) % W;
+          const y = (q.y + 360 + t * 70) % 360;
+          c.strokeStyle = w.color;
+          c.globalAlpha = 0.4 + Math.sin(q.a + t * 3) * 0.3;
+          c.lineWidth = 1 + n * 0.5;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(x - 22 - n * 8, y - 12 - n * 5);
+          c.stroke();
+          c.fillStyle = '#ffffff';
+          c.fillRect(x | 0, y | 0, 1.6, 1.6);
+        } else if (w.mode === 'fall') {
+          const x = (q.x + Math.sin(q.a + t * 1.4) * 20 + t * 10) % W;
+          const y = (q.y + 360 + t * (26 + n * 14)) % 360;
+          c.fillStyle = w.color;
+          c.globalAlpha = 0.45 + Math.sin(q.a + 2 * t) * 0.35;
+          c.save();
+          c.translate(x | 0, y | 0);
+          c.rotate(Math.sin(q.a + t * 2.2) * 1.5);
+          c.fillRect(-4, -1, 8, 2.4);
+          c.fillRect(-1, -4, 2.2, 8);
+          c.restore();
+        } else {
+          // rise：从地面缓缓升起的余烬/鬼火/金尘
+          const x = (q.x + t * 7 + Math.cos(q.a + t) * 14) % W;
+          const y = (q.y + 356 - ((t * w.speed * n) % 356)) % 366;
+          c.fillStyle = w.color;
+          c.globalAlpha = 0.42 + Math.sin(q.a + 2.4 * t) * 0.4;
+          c.fillRect(x | 0, y | 0, n * w.size * 0.5, n * w.size * 0.5);
+          if (id === 14 || id === 8) {
+            c.globalAlpha *= 0.5;
+            c.fillRect((x + 6) | 0, (y - 4) | 0, 1.4, 5 + n * 2);
+          }
+        }
+      }
+      c.restore();
+      return;
+    }
     for (const q of dust) {
       const n = (q.a % 3) + 1;
       if (id === 3) {
@@ -62,15 +279,15 @@ class Scenery {
         c.fillRect(((x + 341) % 768) | 0, ((y + 147) % 351) | 0, 1.5, 1.5);
       } else if (id === 7) {
         // 太虚：缓缓上升的星屑与斜落的光尘
-        const x = (q.x + t * 9 + Math.cos(q.a + t) * 15) % W;
+        const x = (q.x + t * 9 + Math.cos(q.a + t) * 15) % 768;
         const y = (q.y + 356 - ((t * 15 * n) % 356)) % 356;
         c.fillStyle = ember;
         c.globalAlpha = 0.42 + Math.sin(q.a + 2 * t) * 0.42;
         c.fillRect(x | 0, y | 0, n * 0.9, n * 0.9);
         c.globalAlpha = 0.5;
-        c.fillRect(((x + 290 + t * 24) % W) | 0, (y + 120) % 356, 1, 6 + n * 2);
+        c.fillRect(((x + 290 + t * 24) % 768) | 0, (y + 120) % 356, 1, 6 + n * 2);
       } else {
-        const x = (q.x + t * 7 + Math.cos(q.a + t) * 13) % W;
+        const x = (q.x + t * 7 + Math.cos(q.a + t) * 13) % 768;
         const y = (q.y + 356 - ((t * (id === 4 || id === 6 ? 31 : 8) * n) % 356)) % 356;
         c.fillStyle = ember;
         c.globalAlpha = 0.54 + Math.sin(q.a + 3 * t) * 0.44;
@@ -79,7 +296,7 @@ class Scenery {
           // 无间：下坠的灰烬
           c.fillStyle = '#d8c3c8';
           c.globalAlpha = 0.28;
-          c.fillRect(((x + 190) % W) | 0, (y + 170 + t * 9 * n) % 356, 1.6, 1.6);
+          c.fillRect(((x + 190) % 768) | 0, (y + 170 + t * 9 * n) % 356, 1.6, 1.6);
         }
       }
     }
@@ -100,7 +317,7 @@ class Scenery {
       if (h.speed) {
         c.scale(h.dir, 1);
         c.fillStyle = teal + '33';
-        c.fillRect(0, -20, 768, 20);
+        c.fillRect(0, -20, 1300, 20);
         for (let i = 0; i < 10; i++) {
           const dx = i * 86 + ((progress * 95) | 0);
           c.fillStyle = teal;
@@ -181,7 +398,94 @@ class Scenery {
           c.quadraticCurveTo(8 - i * 6, -14, -48, -3);
           c.fill();
         }
-        c.fillRect(-44, -6, 34, 2);
+        c.fillRect(-46, -6, 34, 2);
+      } else if (h.kind === 'ghost') {
+        // 鬼火：幽绿火球拖尾
+        stage.glow(0, -38, 54, teal + 'b8');
+        c.fillStyle = teal + '55';
+        c.beginPath();
+        c.moveTo(40, -38);
+        c.quadraticCurveTo(-10, -64, -56, -34);
+        c.quadraticCurveTo(-14, -26, 40, -38);
+        c.fill();
+        for (let i = 0; i < 4; i++) {
+          const rx = 14 - i * 3 + Math.sin(stage.clock * 12 + i) * 3;
+          c.fillStyle = [teal + '66', teal, '#eafff9', '#ffffff'][i];
+          c.beginPath();
+          c.ellipse(-6, -38 - i * 4, rx, rx * 1.25, 0, 0, Math.PI * 2);
+          c.fill();
+        }
+      } else if (h.kind === 'quake') {
+        // 震地波：贴地犁开的土石与冲击弧
+        stage.glow(0, -14, 52, teal + 'aa');
+        c.strokeStyle = teal;
+        c.lineWidth = 5;
+        c.globalAlpha = 0.8;
+        c.beginPath();
+        c.arc(26, 0, 34, Math.PI * 1.05, Math.PI * 1.95);
+        c.stroke();
+        c.lineWidth = 2.5;
+        c.strokeStyle = light;
+        c.beginPath();
+        c.arc(26, 0, 44, Math.PI * 1.08, Math.PI * 1.9);
+        c.stroke();
+        for (let i = 0; i < 6; i++) {
+          c.fillStyle = i % 2 ? teal : light;
+          c.fillRect(10 + i * 8, -8 - (i % 3) * 5, 4, 7 + (i % 3) * 3);
+        }
+        c.fillStyle = '#2a1a1ecc';
+        c.beginPath();
+        c.ellipse(0, -2, 34, 7, 0, 0, Math.PI * 2);
+        c.fill();
+      } else if (h.kind === 'gear') {
+        // 机关刃：旋转的铜锯
+        c.save();
+        c.translate(4, -34);
+        c.rotate(stage.clock * 22 * h.dir);
+        stage.glow(0, 0, 46, teal + 'aa');
+        c.fillStyle = teal;
+        for (let i = 0; i < 10; i++) {
+          c.rotate(Math.PI / 5);
+          c.beginPath();
+          c.moveTo(0, -16);
+          c.lineTo(8, -34);
+          c.lineTo(-8, -34);
+          c.fill();
+        }
+        c.fillStyle = '#fff2c8';
+        c.beginPath();
+        c.arc(0, 0, 20, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#7a5a2c';
+        c.beginPath();
+        c.arc(0, 0, 12, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = light;
+        c.beginPath();
+        c.arc(0, 0, 5, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      } else if (h.kind === 'arrow') {
+        // 箭雨：齐射的流光箭矢
+        stage.glow(0, -22, 40, teal + '9a');
+        for (let i = 0; i < 3; i++) {
+          c.fillStyle = [teal + '66', teal, light][i];
+          c.beginPath();
+          c.moveTo(-46 - i * 8, -20);
+          c.lineTo(18, -22);
+          c.lineTo(34, -22 + i * 0.5);
+          c.lineTo(18, -26 + i * 0.5);
+          c.closePath();
+          c.fill();
+        }
+        c.fillStyle = '#2a1c10';
+        c.fillRect(-44, -24, 22, 2);
+        c.fillStyle = light;
+        c.beginPath();
+        c.moveTo(34, -22);
+        c.lineTo(46, -26);
+        c.lineTo(46, -18);
+        c.fill();
       } else {
         stage.glow(0, -29, 46, teal + 'b5');
         for (let i = 0; i < 3; i++) {
@@ -270,6 +574,109 @@ class Scenery {
         c.moveTo(-14, -30);
         c.lineTo(14, -30);
         c.stroke();
+      } else if (h.kind === 'lily') {
+        // 彼岸花：地面绽开血红花丛
+        stage.glow(0, -40, 90, teal + 'aa');
+        for (let i = 0; i < 7; i++) {
+          const bx = (i - 3) * 15,
+            bh = 62 + (i % 3) * 22,
+            bl = Math.sin(stage.clock * 2 + i) * 4;
+          c.strokeStyle = '#245c3f';
+          c.lineWidth = 3;
+          c.beginPath();
+          c.moveTo(bx, 0);
+          c.quadraticCurveTo(bx + bl, -bh * 0.6, bx + bl * 2, -bh);
+          c.stroke();
+          c.fillStyle = i % 2 ? '#ff4a6a' : '#ff2e52';
+          for (let k = 0; k < 6; k++) {
+            const a = -Math.PI / 2 + (k - 2.5) * 0.36 + bl * 0.03;
+            c.beginPath();
+            c.ellipse(bx + bl * 2 + Math.cos(a) * 11, -bh + Math.sin(a) * 11, 8, 2.4, a, 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = '#ffe9a0';
+          c.fillRect(bx + bl * 2 - 1.5, -bh - 1.5, 3, 3);
+        }
+        c.fillStyle = teal + '44';
+        c.beginPath();
+        c.ellipse(0, -4, 62, 12, 0, 0, Math.PI * 2);
+        c.fill();
+      } else if (h.kind === 'blossom') {
+        // 血樱：炸开的血色花瓣
+        stage.glow(0, -44, 84, teal + 'aa');
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2 + stage.clock * 1.6,
+            r = 18 + ((i * 17) % 34);
+          c.save();
+          c.translate(Math.cos(a) * r, -40 + Math.sin(a) * r * 0.72);
+          c.rotate(a);
+          c.fillStyle = i % 3 ? teal : '#ffd0d8';
+          c.beginPath();
+          c.moveTo(-9, 0);
+          c.quadraticCurveTo(0, -6, 9, 0);
+          c.quadraticCurveTo(0, 3, -9, 0);
+          c.fill();
+          c.restore();
+        }
+        c.fillStyle = '#ffe9a0';
+        c.beginPath();
+        c.arc(0, -40, 5 + Math.sin(stage.clock * 18) * 1.5, 0, Math.PI * 2);
+        c.fill();
+      } else if (h.kind === 'meteor') {
+        // 陨石：坠落的火岩 + 冲击环
+        c.globalAlpha = 1;
+        stage.glow(0, -60, 118, '#ff8a3acc');
+        c.fillStyle = '#ffcf8a55';
+        c.fillRect(-h.radius * 1.2, -330, h.radius * 2.4, 330);
+        c.fillStyle = '#ff8a3a';
+        c.beginPath();
+        c.moveTo(-h.radius * 0.62, -150);
+        c.lineTo(0, -260);
+        c.lineTo(h.radius * 0.62, -150);
+        c.lineTo(h.radius * 0.4, -40);
+        c.lineTo(-h.radius * 0.4, -40);
+        c.fill();
+        c.fillStyle = '#ffe6b8';
+        c.beginPath();
+        c.moveTo(-h.radius * 0.34, -150);
+        c.lineTo(0, -230);
+        c.lineTo(h.radius * 0.34, -150);
+        c.lineTo(h.radius * 0.2, -70);
+        c.lineTo(-h.radius * 0.2, -70);
+        c.fill();
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2,
+            r = 40 + (stage.clock * 140 + i * 13) % 70;
+          c.fillStyle = i % 2 ? '#ffb347' : '#fff1c1';
+          c.fillRect(Math.cos(a) * r, Math.sin(a) * r * 0.42 - 8, 4, 4);
+        }
+        c.strokeStyle = '#ffe6b8';
+        c.lineWidth = 4;
+        c.beginPath();
+        c.ellipse(0, -5, h.radius * 0.9, 14, 0, 0, Math.PI * 2);
+        c.stroke();
+      } else if (h.kind === 'sun') {
+        // 日蚀光柱：从天而降的金色光柱
+        stage.glow(0, -110, 140, teal + 'bb');
+        c.fillStyle = teal + '44';
+        c.fillRect(-h.radius * 1.2, -360, h.radius * 2.4, 360);
+        c.fillStyle = teal + 'aa';
+        c.fillRect(-h.radius * 0.7, -360, h.radius * 1.4, 360);
+        c.fillStyle = '#fffbe8';
+        c.fillRect(-h.radius * 0.28, -360, h.radius * 0.56, 360);
+        for (let i = 0; i < 9; i++) {
+          const yy = -((i * 44 + stage.clock * 200) % 340);
+          c.fillStyle = '#fff8d8';
+          c.fillRect(-h.radius * 0.5 + Math.sin(i * 4 + stage.clock * 6) * 14, yy, 4, 22);
+        }
+        c.fillStyle = '#ffe27a';
+        c.beginPath();
+        c.ellipse(0, -6, h.radius * 1.05, 16, 0, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#fffbe8';
+        c.beginPath();
+        c.ellipse(0, -6, h.radius * 0.55, 9, 0, 0, Math.PI * 2);
+        c.fill();
       } else {
         // 落星剑：垂落的剑影
         c.fillStyle = '#b43aff9c';
@@ -326,4 +733,7 @@ class Scenery {
     }
     c.restore();
   }
+}
+function stageWorldW() {
+  return typeof W !== 'undefined' ? W : 1152;
 }
