@@ -31,7 +31,10 @@ const weaponList = () => journey.weapons.filter((id) => WEAPONS[id]);
 function refreshWeapons() {
   const pw = WEAPONS[duel && duel.practice ? 'katana' : journey.weapon] || WEAPONS.katana;
   const hw = $('#hero-weapon');
-  if (hw) hw.innerHTML = '<i class="wicon" style="--g:' + pw.glyph + '"></i>' + pw.name;
+  if (hw) {
+    hw.innerHTML = '<i class="wicon" style="--g:' + pw.glyph + '"></i>' + pw.name;
+    hw.title = '当前武器（Q / E 切换）· ' + (pw.move || '') + '：' + pw.desc;
+  }
   const rw = $('#rival-weapon');
   if (rw) {
     const show = !!(duel && !duel.practice && (duel.encounter || duel.level === -1));
@@ -55,7 +58,7 @@ function equipWeapon(id, opts = {}) {
   refreshWeapons();
   if (opts.announce && duel) {
     const w = WEAPONS[id];
-    stage.label(duel.units[0], '武器 · ' + w.name, w.color, 0.9);
+    stage.label(duel.units[0], '武器 · ' + w.name + ' · ' + (w.move || ''), w.color, 1.0);
   }
   return true;
 }
@@ -157,6 +160,8 @@ function statsMarkup() {
     s.best +
     '</span>　完美弹反 <span>' +
     s.parries +
+    '</span>　虚招 <span>' +
+    (s.feints || 0) +
     '</span>　识破 <span>' +
     s.perceives +
     '</span>　反击 <span>' +
@@ -189,7 +194,7 @@ function showMenu(end) {
   $('#score').innerHTML = '白夜<strong>' + duel.wins[0] + '  -  ' + duel.wins[1] + '</strong>赤鬼';
   $('#tips').innerHTML = end
     ? statsMarkup() + '<br>' + (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。')
-    : '三局两胜，时间耗尽时血量高者获胜<br>J 五连斩（末段破防）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br>金色「破/投/突」不可硬挡：弹反、识破、闪避或拉开距离';
+    : '三局两胜，时间耗尽时血量高者获胜<br>J 连段（太刀五连斩 / 扇子三连击 + 飞扇往返）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开';
   $('#go').textContent = end ? '再战一场' : duel.phase === 'ready' ? '开始对战' : '继续对战';
   $('#restart').hidden = end || duel.phase === 'ready';
   if (duel.encounter) {
@@ -214,7 +219,9 @@ function showMenu(end) {
         pw.name +
         '「' +
         pw.sub +
-        '」</span>' +
+        '」· ' +
+        (pw.move || '') +
+        '</span>' +
         (unlockedWeapon ? '　✦ 新武器已入手，Q / E 可切换' : '　（选关界面 / Q、E 可换武器）') +
         '<br>';
       $('#tips').innerHTML =
@@ -231,7 +238,7 @@ function showMenu(end) {
       $('#tips').innerHTML =
         '<span>' +
         level.tip +
-        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；破势后按 J 处决<br>Q / E 切换已夺得的武器';
+        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；破势后按 J 处决<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已夺得的武器（每把兵器连段/特效不同）';
     }
   } else {
     $('#subtitle').textContent = end ? '对战结束' : '刃 月 · 月 下 对 决';
@@ -272,7 +279,7 @@ function refreshStart() {
     diff.ai.toFixed(2) +
     '）';
   $('#start-progress').textContent =
-    '已通关 ' + journey.cleared + ' / ' + route.length + ' · 武器 ' + weaponList().length + ' / ' + (route.length + 1);
+    '已通关 ' + journey.cleared + ' / ' + route.length + ' · 武器 ' + weaponList().length + ' / ' + WEAPON_ORDER.length;
   $('#start-sound').textContent = '声音：' + (sound.muted ? '关' : '开');
   $('#start-sound').classList.toggle('on', !sound.muted);
   const go = $('#start-go');
@@ -318,7 +325,16 @@ function openMap() {
   $('#map').hidden = false;
   $('#arena').inert = $('#deck').inert = $('#touchpad').inert = $('#overlay').inert = true;
   $('#progress').textContent =
-    '已通关 ' + journey.cleared + ' / ' + route.length + '　难度：' + DIFFICULTIES[settings.difficulty].label;
+    '已通关 ' +
+    journey.cleared +
+    ' / ' +
+    route.length +
+    '　武器 ' +
+    weaponList().length +
+    ' / ' +
+    WEAPON_ORDER.length +
+    '　难度：' +
+    DIFFICULTIES[settings.difficulty].label;
   const list = $('#chapters');
   list.replaceChildren();
   route.forEach((level, i) => {
@@ -358,7 +374,7 @@ function openMap() {
       b.className = 'weapon-chip' + (id === journey.weapon ? ' on' : '') + (ownedFlag ? '' : ' locked');
       b.dataset.weapon = id;
       b.disabled = !ownedFlag;
-      b.title = ownedFlag ? w.desc : '击败「' + w.owner + '」后解锁';
+      b.title = ownedFlag ? (w.move || '') + '：' + w.desc : '击败「' + w.owner + '」后解锁';
       b.innerHTML =
         '<i class="wicon" style="--g:' +
         w.glyph +
@@ -374,7 +390,7 @@ function openMap() {
         sound.sfx('swap');
         wrow.querySelectorAll('.weapon-chip').forEach((el) => el.classList.toggle('on', el.dataset.weapon === id));
         const wi = $('#weapon-info');
-        if (wi) wi.textContent = w.name + '「' + w.sub + '」：' + w.desc;
+        if (wi) wi.textContent = w.name + '「' + w.sub + '」· ' + (w.move || '') + '：' + w.desc + '（已解锁 ' + owned.length + ' / ' + WEAPON_ORDER.length + '）';
         refreshWeapons();
       });
       wrow.append(b);
@@ -383,7 +399,18 @@ function openMap() {
     if (wi) {
       const cw = WEAPONS[journey.weapon] || WEAPONS.katana;
       wi.textContent =
-        cw.name + '「' + cw.sub + '」：' + cw.desc + '（已解锁 ' + owned.length + ' / ' + (route.length + 1) + '，击败敌人夺其武器）';
+        cw.name +
+        '「' +
+        cw.sub +
+        '」· ' +
+        (cw.move || '') +
+        '：' +
+        cw.desc +
+        '（已解锁 ' +
+        owned.length +
+        ' / ' +
+        WEAPON_ORDER.length +
+        '）';
     }
   }
   (list.querySelector('.current') || $('#classic')).focus({ preventScroll: true });

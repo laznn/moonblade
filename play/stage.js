@@ -235,6 +235,13 @@ const SLASH = {
   quake: { r: 204, h: 86, span: 3.0, thick: 62, dir: 1, bar: 150 },
   reap: { r: 194, h: 72, span: 3.0, thick: 48, dir: 1, bar: 170 },
   solar: { r: 196, h: 88, span: 3.0, thick: 60, dir: 1, bar: 170 },
+  // —— 扇子 / 新末段刀光 ——
+  fanslash: { r: 140, h: 64, span: 2.55, thick: 34, dir: 1, bar: 80 },
+  fanflick: { r: 150, h: 58, span: 2.8, thick: 36, dir: 1, bar: 90 },
+  fanthrow: { r: 166, h: 70, span: 2.95, thick: 44, dir: 1, bar: 120 },
+  gale: { r: 204, h: 86, span: 3.0, thick: 58, dir: 1, bar: 160 },
+  frostwave: { r: 158, h: 76, span: 2.8, thick: 44, dir: 1, bar: 100 },
+  infernowave: { r: 172, h: 84, span: 3.0, thick: 50, dir: 1, bar: 130 },
   shotA: { skip: true },
   shotB: { skip: true },
   shotC: { skip: true },
@@ -522,7 +529,15 @@ class Stage {
       case 'hit': {
         const crit = data.ult || data.key === 'counter' || data.key === 'execute';
         const big =
-          crit || data.key === 'chargeMax' || data.key === 'cleave' || data.key === 'hslam' || data.key === 'hchop' || data.guardBreak;
+          crit ||
+          data.key === 'chargeMax' ||
+          data.key === 'cleave' ||
+          data.key === 'hslam' ||
+          data.key === 'hchop' ||
+          data.key === 'infernowave' ||
+          data.key === 'frostwave' ||
+          data.key === 'fanthrow' ||
+          data.guardBreak;
         const sx = f.x - 15 * source.face;
         const sy = fy - 68 * this.sy;
         const wp = WEAPONS[source.weapon] || WEAPONS.katana;
@@ -573,6 +588,15 @@ class Stage {
           data.ult ? 7 : 4,
         );
         if (data.ult) this.ring(sx, sy, '#ffffff', 190, 0.42, 3);
+        // 武器特性/招式专属命中特效：冰屑、日轮金环、扇羽、锁镰/双镰的锁链拉拽。
+        const trait = data.trait || wp.trait || '';
+        if (trait === 'frost') this.burst(sx, sy, 10, ['#d8fbff', '#7fe6ff', '#ffffff'], 1.15, 'shard');
+        if (trait === 'sun') {
+          this.ring(sx, sy, '#ffe08a', 120, 0.34, 4);
+          this.burst(sx, sy, 8, ['#fff6c8', '#ffd25a'], 1.0, 'shard');
+        }
+        if (trait === 'fan') this.burst(sx, sy, 10, ['#fff6d8', '#ffd76c', '#ffeaa8'], 1.15, 'shard');
+        if (data.pull) this.bolt(source.x + 16 * source.face, FLOOR - (source.y || 0) - 62 * this.sy, sx, sy, wc, 0.2);
         this.label(
           f,
           (data.execute ? '处决 −' : data.grab ? '擒 −' : '−') + data.damage,
@@ -613,9 +637,18 @@ class Stage {
           this.zoom = Math.max(this.zoom, 0.05);
           this.impactStar(gx, gy, '#9ffcff', 62);
           this.speedLines(gx, gy, 16, '#d2fbff', 0.28);
-          this.label(f, '完美弹反', '#96ffff', 0.75);
-          this.label(f, '追击 · J', '#ffe9a8', 1.0);
-          this.bolt(f.x - 40 * f.face, FLOOR - f.y - 60, f.x + 70 * f.face, FLOOR - f.y - 120, '#b8fbff');
+          if (f.id) {
+            // 敌人弹反白夜：提示真正的应对方式，别再误标成「完美弹反 / 追击·J」。
+            this.label(f, '弹反!', '#ffd27a', 0.8, true);
+            if (source) {
+              this.label(source, '被弹反 · K 弹反 / L 闪避', '#ffe2b8', 1.0);
+              this.ring(source.x + 12 * source.face, FLOOR - (source.y || 0) - 62 * this.sy, '#ffd27a', 76, 0.34, 4);
+            }
+          } else {
+            this.label(f, '完美弹反', '#96ffff', 0.75);
+            this.label(f, '追击 · J', '#ffe9a8', 1.0);
+            this.bolt(f.x - 40 * f.face, FLOOR - f.y - 60, f.x + 70 * f.face, FLOOR - f.y - 120, '#b8fbff');
+          }
         } else {
           this.zoom = Math.max(this.zoom, 0.018);
         }
@@ -685,10 +718,16 @@ class Stage {
           0.45,
         );
         break;
-      case 'feint':
-        this.burst(f.x + 28 * f.face, fy - 64 * this.sy, 12, ['#c9b8d8', '#8f7fa6'], 0.5);
-        this.label(f, '虚', '#d9c9ea', 0.34);
+      case 'feint': {
+        const bait = !!(data && data.bait);
+        this.burst(f.x + 28 * f.face, fy - 64 * this.sy, bait ? 22 : 12, bait ? ['#ffe9a8', '#ffc45c', '#fff6d8'] : ['#c9b8d8', '#8f7fa6'], bait ? 0.8 : 0.5);
+        if (bait) {
+          this.ring(f.x + 30 * f.face, fy - 64 * this.sy, '#ffe08a', 82, 0.32, 4);
+          this.impactStar(f.x + 30 * f.face, fy - 64 * this.sy, '#ffe9a8', 44);
+        }
+        this.label(f, bait ? '骗招成功' : '虚招', bait ? '#ffe9a8' : '#d9c9ea', bait ? 0.72 : 0.42, bait);
         break;
+      }
       case 'blink':
         this.burst(f.x, fy - 62 * this.sy, 26, ['#b48cff', '#e8d6ff', '#5a2a9a'], 1.1);
         this.ring(f.x, fy - 62 * this.sy, '#c9a3ff', 86, 0.28, 4);
@@ -705,10 +744,15 @@ class Stage {
         break;
       case 'warning': {
         const label = data?.label || '破';
-        const tone = label === '投' ? '#ffd6a8' : label === '突' ? '#c8f0ff' : '#fff4d9';
+        const tone = label === '投' ? '#ffd6a8' : label === '突' ? '#c8f0ff' : label === '反' ? '#ffe2b8' : '#fff4d9';
         this.label(f, label, tone, label === '突' ? 0.5 : 0.62, label !== '突');
         if (label === '投') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ff9b6a', 62, 0.3, 3);
         if (label === '突') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#8fe6ff', 54, 0.26, 3);
+        if (label === '反') {
+          // 弹反/格挡后的反击斩：给玩家清楚的读招提示（可弹反、可闪避、可拼刀）。
+          this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ffd27a', 74, 0.3, 4);
+          this.speedLines(f.x + 26 * f.face, fy - 62 * this.sy, 8, '#ffe9c2', 0.18);
+        }
         break;
       }
       case 'awaken':
@@ -1112,6 +1156,144 @@ class Stage {
     }
     c.restore();
   }
+  // 白夜的飞行道具：箭矢、剑气（霜月波 / 双焰浪 / 日轮剑气）、飞扇（去程 + 回程）。
+  // duel 会生成 shots 并结算伤害；像素层（2D 与 3D 舞台共用）在这里把它们真正画出来。
+  drawShots(d) {
+    const list = d && d.shots;
+    if (!list || !list.length) return;
+    const c = this.ctx;
+    const k = this.sy;
+    for (const s of list) {
+      if (s.delay > 0 || s.done || s.life <= 0) continue;
+      const w = WEAPONS[s.weapon] || WEAPONS.katana;
+      const col = s.color || w.color || '#9ffcff';
+      const col2 = s.color2 || w.color2 || '#ffffff';
+      const gy = FLOOR - ((s.y || 60) + 14) * k;
+      const dir = s.dir || 1;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      if (s.kind === 'fan') {
+        // 飞扇：旋着的折扇；回程反向旋转并拖出金色风痕。
+        const b = s.big ? 1.45 : 1.1;
+        c.globalAlpha = s.returning ? 0.95 : 1;
+        c.translate(s.x, gy);
+        this.glow(0, 0, 50 * b, col + '80');
+        c.globalAlpha = 0.5;
+        c.strokeStyle = col;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(-dir * 18, 0, 28 * b, -1.15, 1.15);
+        c.stroke();
+        c.beginPath();
+        c.arc(-dir * 30, 0, 22 * b, -0.9, 0.9);
+        c.stroke();
+        c.globalAlpha = 1;
+        c.rotate(s.spin || 0);
+        const R = 25 * b;
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.arc(0, 0, R, -0.95, 0.95);
+        c.closePath();
+        c.fill();
+        c.fillStyle = col2;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.arc(0, 0, R * 0.8, -0.86, 0.86);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = '#3a2410';
+        c.lineWidth = 1.6;
+        for (let i = -3; i <= 3; i++) {
+          const ang = (i / 3) * 0.9;
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.lineTo(Math.cos(ang) * R, Math.sin(ang) * R);
+          c.stroke();
+        }
+        c.fillStyle = '#3a2410';
+        c.beginPath();
+        c.arc(0, 0, 5 * b, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#ffec9e';
+        c.beginPath();
+        c.arc(0, 0, 2.4 * b, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = col2;
+        for (let i = -2; i <= 2; i++) {
+          const ang = (i / 2) * 0.86;
+          c.beginPath();
+          c.arc(Math.cos(ang) * R * 0.92, Math.sin(ang) * R * 0.92, 1.5 * b, 0, Math.PI * 2);
+          c.fill();
+        }
+      } else if (s.kind === 'wave') {
+        // 剑气：月牙形刀波；重击 / 奥义更大更亮。
+        const b = (s.big ? 1.32 : 1) * (s.ult ? 1.14 : 1);
+        c.translate(s.x, gy);
+        c.scale(dir, 1);
+        c.globalAlpha = 0.9;
+        for (let i = 0; i < 3; i++) {
+          c.fillStyle = [rgba(col, 0.3), rgba(col, 0.72), col2][i];
+          c.beginPath();
+          c.arc(-16 * b - i * 4, 0, (36 - i * 8) * b, -1.28, 1.28);
+          c.arc(-2 * b - i * 4, 0, (26 - i * 7) * b, 1.06, -1.06, true);
+          c.closePath();
+          c.fill();
+        }
+        c.globalAlpha = 0.6;
+        c.strokeStyle = col2;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(-14 * b, 0, 32 * b, -1.16, 1.16);
+        c.stroke();
+        this.glow(8 * b, 0, 34 * b, col + '88');
+      } else {
+        // 箭矢：拖尾 + 箭杆 + 箭头 + 箭羽。
+        const b = s.big ? 1.35 : 1;
+        c.translate(s.x, gy);
+        c.scale(dir, 1);
+        const grad = c.createLinearGradient(-72 * b, 0, 16 * b, 0);
+        grad.addColorStop(0, rgba(col, 0));
+        grad.addColorStop(0.65, rgba(col, 0.55));
+        grad.addColorStop(1, col);
+        c.strokeStyle = grad;
+        c.lineWidth = 3.4 * b;
+        c.beginPath();
+        c.moveTo(-70 * b, 0);
+        c.lineTo(10 * b, 0);
+        c.stroke();
+        c.strokeStyle = col2;
+        c.lineWidth = 2.2 * b;
+        c.beginPath();
+        c.moveTo(-22 * b, 0);
+        c.lineTo(22 * b, 0);
+        c.stroke();
+        c.fillStyle = col2;
+        c.beginPath();
+        c.moveTo(30 * b, 0);
+        c.lineTo(17 * b, -5.5 * b);
+        c.lineTo(20 * b, 0);
+        c.lineTo(17 * b, 5.5 * b);
+        c.closePath();
+        c.fill();
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(-24 * b, 0);
+        c.lineTo(-35 * b, -6 * b);
+        c.lineTo(-29 * b, 0);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(-24 * b, 0);
+        c.lineTo(-35 * b, 6 * b);
+        c.lineTo(-29 * b, 0);
+        c.closePath();
+        c.fill();
+        this.glow(22 * b, 0, 18 * b, col + '88');
+      }
+      c.restore();
+    }
+  }
   drawImpact(c) {
     for (const l of this.lines) {
       const v = l.t / l.life;
@@ -1218,6 +1400,7 @@ class Stage {
       this.actor(e);
       this.actor(p);
     }
+    this.drawShots(d);
     for (const h of d.hazards) if (h.age >= h.wait) this.scenery.hazard(this, h);
     this.drawImpact(c);
     this.specialCut();

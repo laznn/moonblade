@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 // 世界宽度：视野仍是 768（16:9），战场加宽到 1152，镜头横向跟随两人中点。
 const WORLD_W = 1152;
@@ -616,142 +616,151 @@ const route = [
   },
 ];
 
-// —— 武器 —— 16 个对手各持一把不同的兵器；击败对手即可夺来使用（Q/E 切换）。
-// family 决定招式组与刀光风格；trait 是被动特性（重击/冰缓/雷击/剑气/拉拽/远程）。
+// —— 武器 —— 16 个对手各持一把不同的兵器，击败即可夺来使用；白夜初始携带太刀与折扇（Q/E 切换）。
+// family 决定招式组与刀光风格；trait 是被动特性（重击/冰缓/雷击/剑气/拉拽/远程/回风）。
 // stats 只放大白夜使用该武器时的伤害/距离/击退/架势；enemy 放大敌人用该武器时的距离/伤害。
+// combo 是白夜用该武器时的完整动作模组（连段序列）；每把武器的段数、节奏、末段与特效都不同。
 const WEAPONS = {
   katana: {
     id: 'katana', name: '太刀', sub: '白夜佩刀', owner: '白夜', glyph: 0, family: 'blade', trait: 'blade',
-    color: '#8ee8ff', color2: '#e9ffff', level: -1,
+    color: '#8ee8ff', color2: '#e9ffff', level: -1, move: '五连斩',
     combo: ['cut', 'thrust', 'chop', 'rise', 'cleave'], ult: 'moon', ultName: '月影一闪',
     stats: { dmg: 1, reach: 1, push: 1, posture: 1 }, enemy: { reach: 1, dmg: 1 },
     desc: '均衡的五连斩：斩 → 突刺 → 重斩 → 上挑 → 裂空斩（破防）。奥义「月影一闪」。',
   },
+  fan: {
+    id: 'fan', name: '扇子', sub: '白夜折扇', owner: '白夜', glyph: 17, family: 'fan', trait: 'fan',
+    color: '#ffe08a', color2: '#fff8d8', level: -1, move: '三连击 + 飞扇往返',
+    combo: ['fanslash', 'fanflick', 'fanthrow'], ult: 'gale', ultName: '回风·千羽',
+    stats: { dmg: 0.98, reach: 1.02, push: 0.88, posture: 0.95 }, enemy: { reach: 1, dmg: 1 },
+    desc: '白夜的折扇：扇击 → 回扇 → 飞扇；第三击掷出飞扇，飞出去再飞回来、去回各命中一次。奥义「回风·千羽」。',
+  },
   onimaru: {
     id: 'onimaru', name: '鬼丸', sub: '大太刀', owner: '赤鬼', glyph: 1, family: 'heavy', trait: 'heavy',
-    color: '#ff7654', color2: '#ffd58a', level: 0,
-    combo: ['hcut', 'hchop', 'psweep', 'hchop', 'hslam'], ult: 'quake', ultName: '赤焰·裂地',
+    color: '#ff7654', color2: '#ffd58a', level: 0, move: '三连重斩',
+    combo: ['hcut', 'hchop', 'hslam'], ult: 'quake', ultName: '赤焰·裂地',
     stats: { dmg: 1.12, reach: 1.08, push: 1.12, posture: 1.2 }, enemy: { reach: 1.05, dmg: 1 },
-    desc: '沉重的大太刀：出刀慢、单发伤害与架势伤害高，末段崩地（破防）。奥义「赤焰·裂地」。',
+    desc: '沉重的大太刀：三连重斩（重劈 → 重斩 → 崩地），出刀慢、单发伤害与架势伤害高，末段崩地（破防）。奥义「赤焰·裂地」。',
   },
   karasu: {
     id: 'karasu', name: '鸦羽', sub: '双短刃', owner: '影鸦', glyph: 2, family: 'twin', trait: 'twin',
-    color: '#53ffba', color2: '#d6ffe9', level: 1,
+    color: '#53ffba', color2: '#d6ffe9', level: 1, move: '六连速斩',
     combo: ['tslash', 'tstab', 'tslash', 'tsweep', 'tslash', 'tstab'], ult: 'reap', ultName: '千羽·乱舞',
     stats: { dmg: 0.94, reach: 0.95, push: 0.72, posture: 0.75 }, enemy: { reach: 1, dmg: 1 },
     desc: '轻快的双短刃：六连速斩、收招极快，单发轻但压制力强。奥义「千羽·乱舞」。',
   },
   shimotsuki: {
     id: 'shimotsuki', name: '霜月', sub: '冰刃太刀', owner: '霜牙', glyph: 3, family: 'blade', trait: 'frost',
-    color: '#80eaff', color2: '#f2feff', level: 2,
-    combo: ['cut', 'thrust', 'hchop', 'rise', 'cleave'], ult: 'moon', ultName: '霜月·寒',
+    color: '#80eaff', color2: '#f2feff', level: 2, move: '四连冰刃 + 霜月波',
+    combo: ['cut', 'thrust', 'rise', 'frostwave'], ult: 'moon', ultName: '霜月·寒',
     stats: { dmg: 1.02, reach: 1.03, push: 1, posture: 1.08 }, enemy: { reach: 1.03, dmg: 1 },
-    desc: '冰刃太刀：命中会让对手「冻缓」（动作、走位变慢 1.2 秒）。奥义「霜月·寒」。',
+    desc: '冰刃太刀：四连（斩 → 突 → 上挑 → 霜月波），末段斩出一道冰霜剑气；命中会让对手「冻缓」（动作、走位变慢 1.2 秒）。奥义「霜月·寒」。',
   },
   raikiri: {
     id: 'raikiri', name: '雷切', sub: '雷刃', owner: '雷鸦', glyph: 4, family: 'blade', trait: 'lightning',
-    color: '#cf9aff', color2: '#f6ecff', level: 3,
-    combo: ['tslash', 'thrust', 'tslash', 'hchop', 'cleave'], ult: 'moon', ultName: '雷切·奔雷',
+    color: '#cf9aff', color2: '#f6ecff', level: 3, move: '四连雷刃',
+    combo: ['tslash', 'thrust', 'hchop', 'cleave'], ult: 'moon', ultName: '雷切·奔雷',
     stats: { dmg: 0.98, reach: 1, push: 0.95, posture: 1 }, enemy: { reach: 1.02, dmg: 1 },
-    desc: '雷刃：每第 3 次命中召来落雷追加伤害与架势。奥义「雷切·奔雷」。',
+    desc: '雷刃：四连快斩（速斩 → 突刺 → 重斩 → 裂空斩），每第 3 次命中召来落雷追加伤害与架势。奥义「雷切·奔雷」。',
   },
   gokuen: {
     id: 'gokuen', name: '狱炎', sub: '鬼金棒', owner: '狱鬼', glyph: 5, family: 'heavy', trait: 'heavy',
-    color: '#ff9248', color2: '#ffd9a6', level: 4,
-    combo: ['hcut', 'hchop', 'hslam', 'hchop', 'hslam'], ult: 'quake', ultName: '焚天·震',
+    color: '#ff9248', color2: '#ffd9a6', level: 4, move: '四连重击 + 双焰浪',
+    combo: ['hcut', 'hchop', 'hslam', 'infernowave'], ult: 'quake', ultName: '焚天·震',
     stats: { dmg: 1.32, reach: 1.12, push: 1.28, posture: 1.5 }, enemy: { reach: 1.1, dmg: 1.03 },
-    desc: '沉重的鬼金棒：四、五段全是重砸与崩地，破防、破势最快，但很慢。奥义「焚天·震」。',
+    desc: '沉重的鬼金棒：四连重击（重劈 → 重斩 → 崩地 → 双焰浪），末段震出两道火焰冲击波；破防、破势最快，但很慢。奥义「焚天·震」。',
   },
   eclipse: {
     id: 'eclipse', name: '蚀日剑', sub: '神剑', owner: '蚀日天君', glyph: 6, family: 'blade', trait: 'beam',
-    color: '#ffc559', color2: '#fff4d6', level: 5,
+    color: '#ffc559', color2: '#fff4d6', level: 5, move: '五连剑气',
     combo: ['cut', 'beam', 'thrust', 'rise', 'beam'], ult: 'solar', ultName: '蚀日·天罚',
     stats: { dmg: 1.05, reach: 1.05, push: 1.05, posture: 1.1 }, enemy: { reach: 1.04, dmg: 1 },
     desc: '神剑：重斩与末段会斩出飞行剑气（远程命中）。奥义「蚀日·天罚」。',
   },
   meiyaku: {
     id: 'meiyaku', name: '冥狱', sub: '锁镰', owner: '夜叉', glyph: 7, family: 'scythe', trait: 'pull',
-    color: '#ffb15c', color2: '#ffe9c2', level: 6,
-    combo: ['scut', 'ssweep', 'scut', 'pthrust', 'ssweep'], ult: 'reap', ultName: '冥狱·轮回',
+    color: '#ffb15c', color2: '#ffe9c2', level: 6, move: '四连钩镰',
+    combo: ['scut', 'ssweep', 'scut', 'ssweep'], ult: 'reap', ultName: '冥狱·轮回',
     stats: { dmg: 1.05, reach: 1.16, push: 0.9, posture: 1.15 }, enemy: { reach: 1.12, dmg: 1 },
-    desc: '锁镰：横扫距离远，命中会把对手钩向自己（拉拽），方便接连段。奥义「冥狱·轮回」。',
+    desc: '锁镰：四连钩镰（钩斩 → 横掠 → 钩斩 → 横掠），横扫距离远，命中会把对手钩向自己（拉拽），方便接连段。奥义「冥狱·轮回」。',
   },
   eclipseTrue: {
     id: 'eclipseTrue', name: '蚀日神剑', sub: '终焉神剑', owner: '蚀日·真', glyph: 8, family: 'blade', trait: 'beam',
-    color: '#ffe08a', color2: '#ffffff', level: 7,
+    color: '#ffe08a', color2: '#ffffff', level: 7, move: '五连终焉剑气',
     combo: ['cut', 'beam', 'hchop', 'rise', 'beam'], ult: 'solar', ultName: '蚀日·终焉',
     stats: { dmg: 1.15, reach: 1.08, push: 1.1, posture: 1.2 }, enemy: { reach: 1.06, dmg: 1.02 },
     desc: '终焉神剑：高伤剑气连斩，攻防一体。奥义「蚀日·终焉」。',
   },
   onibi: {
     id: 'onibi', name: '鬼灯', sub: '长枪', owner: '鬼灯', glyph: 9, family: 'polearm', trait: 'polearm',
-    color: '#7fffe0', color2: '#eafff9', level: 8,
-    combo: ['pthrust', 'pthrust', 'psweep', 'pthrust2', 'psweep'], ult: 'pierce', ultName: '鬼灯·穿魂',
+    color: '#7fffe0', color2: '#eafff9', level: 8, move: '四连突刺横扫',
+    combo: ['pthrust', 'pthrust2', 'psweep', 'pthrust2'], ult: 'pierce', ultName: '鬼灯·穿魂',
     stats: { dmg: 1.02, reach: 1.12, push: 0.95, posture: 1 }, enemy: { reach: 1.15, dmg: 1 },
-    desc: '长枪：突刺距离极远，可一路戳穿再横扫；奥义是贯穿半场的突进「鬼灯·穿魂」。',
+    desc: '长枪：四连突刺横扫（突刺 → 长突 → 横扫 → 长突），突刺距离极远；奥义是贯穿半场的突进「鬼灯·穿魂」。',
   },
   rekkigan: {
     id: 'rekkigan', name: '裂岩', sub: '战斧', owner: '铁牛', glyph: 10, family: 'heavy', trait: 'heavy',
-    color: '#ffb060', color2: '#ffe7c4', level: 9,
-    combo: ['hchop', 'psweep', 'hchop', 'hslam', 'psweep'], ult: 'quake', ultName: '裂岩·崩山',
+    color: '#ffb060', color2: '#ffe7c4', level: 9, move: '四连劈砍',
+    combo: ['hchop', 'psweep', 'hslam', 'psweep'], ult: 'quake', ultName: '裂岩·崩山',
     stats: { dmg: 1.28, reach: 1.12, push: 1.25, posture: 1.45 }, enemy: { reach: 1.06, dmg: 1 },
-    desc: '战斧：大范围劈砍与崩地，破防、清架势都强。奥义「裂岩·崩山」。',
+    desc: '战斧：四连劈砍（重斩 → 横扫 → 崩地 → 横扫），大范围劈砍与崩地，破防、清架势都强。奥义「裂岩·崩山」。',
   },
   shimohane: {
     id: 'shimohane', name: '霜羽', sub: '长弓', owner: '白露', glyph: 11, family: 'ranged', trait: 'ranged',
-    color: '#bfe9ff', color2: '#ffffff', level: 10,
-    combo: ['shotA', 'shotA', 'shotB', 'shotA', 'shotC'], ult: 'volley', ultName: '霜羽·箭雨',
+    color: '#bfe9ff', color2: '#ffffff', level: 10, move: '四连箭',
+    combo: ['shotA', 'shotB', 'shotA', 'shotC'], ult: 'volley', ultName: '霜羽·箭雨',
     stats: { dmg: 1.02, reach: 1, push: 0.9, posture: 0.9 }, enemy: { reach: 1, dmg: 1 }, chill: true,
-    desc: '长弓：所有招式都是射箭（远程、可边退边打），命中附加冻缓；奥义「霜羽·箭雨」齐射。',
+    desc: '长弓：四连箭（单箭 → 双箭 → 单箭 → 三箭），全部远程、可边退边打，命中附加冻缓；奥义「霜羽·箭雨」齐射。',
   },
   yofukuro: {
     id: 'yofukuro', name: '夜枭', sub: '双镰', owner: '夜枭', glyph: 12, family: 'twin', trait: 'pull',
-    color: '#ff5a6e', color2: '#ffd7d7', level: 11,
-    combo: ['tslash', 'ssweep', 'tslash', 'scut', 'ssweep'], ult: 'reap', ultName: '夜枭·旋舞',
+    color: '#ff5a6e', color2: '#ffd7d7', level: 11, move: '四连双镰',
+    combo: ['tslash', 'ssweep', 'scut', 'ssweep'], ult: 'reap', ultName: '夜枭·旋舞',
     stats: { dmg: 1.0, reach: 1.08, push: 0.85, posture: 0.95 }, enemy: { reach: 1.05, dmg: 1 },
-    desc: '双镰：又快又远，扫中会把对手钩回来。奥义「夜枭·旋舞」。',
+    desc: '双镰：四连（速斩 → 横掠 → 钩斩 → 横掠），又快又远，扫中会把对手钩回来。奥义「夜枭·旋舞」。',
   },
   suzaku: {
     id: 'suzaku', name: '铜雀', sub: '连弩', owner: '铜雀', glyph: 13, family: 'ranged', trait: 'ranged',
-    color: '#7fe0b0', color2: '#f0fff5', level: 12,
+    color: '#7fe0b0', color2: '#f0fff5', level: 12, move: '五连弩箭',
     combo: ['shotA', 'shotB', 'shotA', 'shotC', 'shotB'], ult: 'volley', ultName: '铜雀·万箭',
     stats: { dmg: 1.06, reach: 1, push: 0.9, posture: 0.9 }, enemy: { reach: 1, dmg: 1.0 },
-    desc: '连弩：连珠箭压制，弹幕又密又快。奥义「铜雀·万箭」。',
+    desc: '连弩：五连弩箭（单箭 → 双箭 → 单箭 → 三箭 → 双箭），连珠箭压制，弹幕又密又快。奥义「铜雀·万箭」。',
   },
   ryusei: {
     id: 'ryusei', name: '陨星', sub: '方天戟', owner: '星陨', glyph: 14, family: 'polearm', trait: 'polearm',
-    color: '#c39bff', color2: '#f2e8ff', level: 13,
-    combo: ['pthrust2', 'psweep', 'pthrust2', 'psweep', 'hslam'], ult: 'pierce', ultName: '陨星·坠',
+    color: '#c39bff', color2: '#f2e8ff', level: 13, move: '四连戟击',
+    combo: ['pthrust2', 'psweep', 'pthrust2', 'hslam'], ult: 'pierce', ultName: '陨星·坠',
     stats: { dmg: 1.12, reach: 1.16, push: 1.05, posture: 1.2 }, enemy: { reach: 1.12, dmg: 1 },
-    desc: '方天戟：极长的横扫与突刺，末段还能落锤崩地。奥义「陨星·坠」。',
+    desc: '方天戟：四连戟击（长突 → 横扫 → 长突 → 落锤崩地），极长的横扫与突刺，末段还能落锤崩地。奥义「陨星·坠」。',
   },
   kyuyu: {
     id: 'kyuyu', name: '九幽', sub: '战锤', owner: '阎罗', glyph: 15, family: 'heavy', trait: 'heavy',
-    color: '#6ff2c8', color2: '#e9fff8', level: 14,
-    combo: ['hcut', 'hchop', 'hslam', 'hchop', 'hslam'], ult: 'quake', ultName: '九幽·震狱',
+    color: '#6ff2c8', color2: '#e9fff8', level: 14, move: '三连崩地',
+    combo: ['hchop', 'hslam', 'hslam'], ult: 'quake', ultName: '九幽·震狱',
     stats: { dmg: 1.42, reach: 1.16, push: 1.35, posture: 1.6 }, enemy: { reach: 1.08, dmg: 1.02 },
-    desc: '战锤：全场最重的武器，一砸崩地破防；慢，但每一下都值。奥义「九幽·震狱」。',
+    desc: '战锤：三连崩地（重斩 → 崩地 → 崩地），全场最重的武器，一砸崩地破防；慢，但每一下都值。奥义「九幽·震狱」。',
   },
   amaterasu: {
     id: 'amaterasu', name: '日轮', sub: '日轮神剑', owner: '天照', glyph: 16, family: 'blade', trait: 'sun',
-    color: '#ffe27a', color2: '#fffbe8', level: 15,
+    color: '#ffe27a', color2: '#fffbe8', level: 15, move: '五连日轮剑气',
     combo: ['cut', 'beam', 'hchop', 'psweep', 'beam'], ult: 'solar', ultName: '天照·日蚀',
     stats: { dmg: 1.22, reach: 1.12, push: 1.15, posture: 1.25 }, enemy: { reach: 1.06, dmg: 1.04 },
-    desc: '日轮神剑：终焉之刃——重斩与末段皆斩出灼热剑气，攻守兼备。奥义「天照·日蚀」。',
+    desc: '日轮神剑：五连日轮剑气（斩 → 剑气 → 重斩 → 横扫 → 剑气），终焉之刃——重斩与末段皆斩出灼热剑气，攻守兼备。奥义「天照·日蚀」。',
   },
 };
-const WEAPON_ORDER = ['katana', ...route.map((r) => r.weapon)];
+const STARTER_WEAPONS = ['katana', 'fan'];
+const WEAPON_ORDER = [...STARTER_WEAPONS, ...route.map((r) => r.weapon)];
 const WEAPON_BY_LEVEL = route.map((r) => r.weapon);
 function weaponForLevel(level) {
   return WEAPONS[WEAPON_BY_LEVEL[level]] || WEAPONS.katana;
 }
 
-// 难度档位：入口页可切换；普通 = 原始数值（测试基准）。
+// 难度档位：入口页可切换；幼儿园 = 最轻松，炼狱 = 最难；初出茅庐 = 原始数值（测试基准）。
 const DIFFICULTIES = {
   easy: {
     key: 'easy',
-    label: '简单',
-    hint: '轻松体验：敌人更慢更脆，弹反窗口更宽，精力更耐用。',
+    label: '幼儿园',
+    hint: '幼儿园难度：敌人更慢更脆，弹反窗口更宽，精力更耐用；先熟悉读招与反击。',
     hp: 0.8,
     power: 0.62,
     ai: 0.55,
@@ -763,8 +772,8 @@ const DIFFICULTIES = {
   },
   normal: {
     key: 'normal',
-    label: '普通',
-    hint: '标准手感：敌人按原本强度行动。',
+    label: '初出茅庐',
+    hint: '初出茅庐：标准手感，敌人按原本强度行动。',
     hp: 1,
     power: 1,
     ai: 1,
@@ -776,8 +785,8 @@ const DIFFICULTIES = {
   },
   hard: {
     key: 'hard',
-    label: '困难',
-    hint: '敌人更凶：连段更长、更会读招，伤害更高。',
+    label: '刀口舔血',
+    hint: '刀口舔血：敌人更凶，连段更长、更会读招，伤害更高。',
     hp: 1.12,
     power: 1.1,
     ai: 1.1,
@@ -789,8 +798,8 @@ const DIFFICULTIES = {
   },
   soul: {
     key: 'soul',
-    label: '魂',
-    hint: '魂系体验：读招、弹反、识破与架势缺一不可，失误代价极高。',
+    label: '修罗',
+    hint: '修罗：魂系体验，读招、弹反、识破、虚招与架势缺一不可，失误代价极高。',
     hp: 1.28,
     power: 1.24,
     ai: 1.24,
@@ -802,8 +811,8 @@ const DIFFICULTIES = {
   },
   shura: {
     key: 'shura',
-    label: '修罗',
-    hint: '极致难度：敌人更快更狠，一个失误就可能被连死。',
+    label: '炼狱',
+    hint: '炼狱：极致难度，敌人更快更狠，一个失误就可能被连死。',
     hp: 1.45,
     power: 1.42,
     ai: 1.4,
@@ -844,7 +853,18 @@ function hitStopFor(name, data) {
     if (d.key === 'chargeMax') return 0.16;
     if (d.key === 'hslam') return 0.15;
     if (d.key === 'cleave' || d.key === 'breaker' || d.key === 'hchop') return 0.13;
-    if (d.key === 'charge' || d.key === 'chop' || d.key === 'dive' || d.key === 'heavy' || d.key === 'beam' || d.key === 'psweep') return 0.12;
+    if (d.key === 'infernowave') return 0.14;
+    if (
+      d.key === 'charge' ||
+      d.key === 'chop' ||
+      d.key === 'dive' ||
+      d.key === 'heavy' ||
+      d.key === 'beam' ||
+      d.key === 'psweep' ||
+      d.key === 'fanthrow' ||
+      d.key === 'frostwave'
+    )
+      return 0.12;
     const dmg = Number(d.damage) || 5;
     if (d.grab) return 0.15;
     if (dmg >= 14) return 0.125;
@@ -1115,14 +1135,14 @@ function enrageBoss(d) {
   d.send('awaken', e, null, { final: true });
 }
 function readJourney(storage) {
-  const state = { cleared: 0, selected: 0, weapons: ['katana'], weapon: 'katana' };
+  const state = { cleared: 0, selected: 0, weapons: [...STARTER_WEAPONS], weapon: 'katana' };
   try {
     const saved = JSON.parse(storage.getItem('blade-route-v1'));
     if (Number.isInteger(saved?.cleared)) state.cleared = clamp(saved.cleared, 0, route.length);
     const last = Math.min(route.length - 1, state.cleared);
     state.selected = Number.isInteger(saved?.selected) ? clamp(saved.selected, 0, last) : last;
-    // 武器：击败过的关卡才解锁对应武器（旧存档没有 weapons 字段 → 只有太刀）。
-    const unlocked = new Set(['katana']);
+    // 武器：白夜的太刀与折扇始终可用；击败过的关卡才解锁对应兵器（旧存档没有 weapons 字段 → 初始两把）。
+    const unlocked = new Set(STARTER_WEAPONS);
     if (Array.isArray(saved?.weapons)) {
       for (const w of saved.weapons) {
         const def = WEAPONS[w];
@@ -1141,7 +1161,7 @@ function saveJourney(state, level, won) {
     // 击败该关敌人 → 夺其武器（自动装备，可在选关/战斗中切换）
     const w = route[level]?.weapon;
     if (w && WEAPONS[w] && !state.weapons.includes(w)) {
-      state.weapons = WEAPON_ORDER.filter((id) => id === 'katana' || state.weapons.includes(id) || id === w);
+      state.weapons = WEAPON_ORDER.filter((id) => STARTER_WEAPONS.includes(id) || state.weapons.includes(id) || id === w);
       state.weapon = w;
     }
   }

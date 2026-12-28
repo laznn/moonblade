@@ -176,6 +176,23 @@ const attacks = {
     wind: 0.2, live: 0.12, end: 0.56, reach: 150, step: 28, damage: 10, push: 220, stun: 0.36, pose: 5,
     shot: { kind: 'wave', count: 1, speed: 470, damage: 8, push: 160, stun: 0.3, delay: 0.08 },
   },
+  // 霜月：末段冰霜剑气
+  frostwave: {
+    wind: 0.18, live: 0.12, end: 0.56, reach: 152, step: 28, damage: 10, push: 230, stun: 0.36, pose: 5,
+    shot: { kind: 'wave', count: 1, speed: 480, damage: 8, push: 170, stun: 0.3, delay: 0.08 },
+  },
+  // 狱炎：末段双焰浪
+  infernowave: {
+    wind: 0.28, live: 0.15, end: 0.72, reach: 168, step: 34, damage: 13, push: 340, stun: 0.42, pose: 5, guardBreak: true,
+    shot: { kind: 'wave', count: 2, speed: 520, damage: 8, push: 190, stun: 0.32, delay: 0.12, gap: 0.14 },
+  },
+  // 扇子：三连击（扇击 → 回扇 → 飞扇）；第三击掷出飞扇，飞出去再飞回来（去/回各命中一次）
+  fanslash: { wind: 0.08, live: 0.085, end: 0.3, reach: 142, step: 20, damage: 5, push: 70, stun: 0.25, pose: 4 },
+  fanflick: { wind: 0.09, live: 0.09, end: 0.32, reach: 150, step: 22, damage: 6, push: 90, stun: 0.27, pose: 5 },
+  fanthrow: {
+    wind: 0.14, live: 0.12, end: 0.46, reach: 158, step: 24, damage: 8, push: 160, stun: 0.32, pose: 5,
+    fan: { count: 1, range: 360, speed: 560, damage: 9, push: 130, stun: 0.28, delay: 0.06 },
+  },
   // 奥义：长枪贯穿 / 战锤崩地 / 双镰回旋 / 箭雨齐射 / 日轮天罚
   pierce: { wind: 0.26, live: 0.22, end: 0.76, reach: 300, step: 190, damage: 24, push: 380, stun: 0.52, pose: 4, ult: true },
   quake: {
@@ -190,6 +207,11 @@ const attacks = {
   solar: {
     wind: 0.32, live: 0.24, end: 0.88, reach: 272, step: 126, damage: 22, push: 480, stun: 0.56, pose: 5, ult: true,
     shot: { kind: 'wave', count: 2, speed: 500, damage: 9, push: 220, stun: 0.34, delay: 0.1, gap: 0.12 },
+  },
+  // 扇子奥义：回风·千羽 —— 一记大扇斩 + 三把飞扇来回刮过战场
+  gale: {
+    wind: 0.26, live: 0.22, end: 0.78, reach: 210, step: 120, damage: 20, push: 460, stun: 0.52, pose: 5, ult: true,
+    fan: { count: 3, range: 430, speed: 640, damage: 8, push: 160, stun: 0.3, delay: 0.1, gap: 0.09 },
   },
   // —— 敌人 ——
   sweep: {
@@ -226,6 +248,7 @@ const attacks = {
     push: 488,
     stun: 0.36,
     pose: 4,
+    warn: '反',
   },
   heavy: {
     wind: 0.627,
@@ -370,6 +393,7 @@ const newFighter = (id) => ({
   locked: false,
   attack: null,
   hit: false,
+  swung: false,
   feint: false,
   walk: 0,
   weapon: null,
@@ -451,6 +475,7 @@ class Duel {
       dodges: 0,
       staggers: 0,
       executions: 0,
+      feints: 0,
     };
     this.slow = 0;
     this.enrage = false;
@@ -499,6 +524,7 @@ class Duel {
     f.move = 0;
     f.attack = null;
     f.hit = false;
+    f.swung = false;
     f.locked = false;
     f.feint = false;
     if (act !== 'block') f.guardWindow = 0;
@@ -517,7 +543,7 @@ class Duel {
     f.staminaDelay = 0.42;
     return true;
   }
-  attack(f, key) {
+  attack(f, key, comboIndex) {
     const a = attacks[key];
     // 反击斩 / 处决：自动转身面向对手（完美闪避穿到身后也能「乘胜追击」）
     if (key === 'counter' || key === 'execute') {
@@ -537,14 +563,51 @@ class Duel {
     if (a.warn) this.send('warning', f, null, { label: a.warn });
     if (!f.id) {
       const combo = this.pcombo();
-      const index = combo.indexOf(key);
+      // 连段位置由按键路径传入的 comboIndex 决定：同一招式在连段里重复出现（如 重斩→重斩、
+      // 单箭→双箭→单箭）时，indexOf 会永远命中第一次出现的位置，导致后段招式打不出来。
+      const index = Number.isInteger(comboIndex) ? comboIndex : combo.indexOf(key);
       f.chain = index >= 0 && index < combo.length - 1 ? index + 1 : 0;
       f.chainClock = a.end + 0.28;
       if (a.shot) this.spawnShots(f, a);
       if (a.volley) this.spawnVolley(f, a);
+      if (a.fan) this.spawnFanShots(f, a);
     } else if (a.volley) {
       this.spawnVolley(f, a);
     }
+  }
+  // 扇子：掷出飞扇，飞出去再飞回来；去程与回程各命中一次（见 tickShots）。
+  spawnFanShots(f, a) {
+    const cfg = a.fan;
+    const w = this.pweapon();
+    const n = cfg.count || 1;
+    for (let i = 0; i < n; i++) {
+      this.shots.push({
+        x: f.x + f.face * 36,
+        originX: f.x,
+        y: 54 + (i % 3) * 8,
+        dir: f.face,
+        delay: (cfg.delay || 0) + i * (cfg.gap || 0.09),
+        life: 2.6,
+        speed: cfg.speed || 560,
+        range: cfg.range || 360,
+        kind: 'fan',
+        boomerang: true,
+        returning: false,
+        pass: 0,
+        hitPass: -1,
+        spin: i * 1.7,
+        big: !!a.ult,
+        ult: !!a.ult,
+        damage: cfg.damage ?? 9,
+        push: cfg.push ?? 130,
+        stun: cfg.stun ?? 0.28,
+        weapon: w.id,
+        family: w.family,
+        color: w.color,
+        color2: w.color2,
+      });
+    }
+    this.send('fanout', f, null, { weapon: w.id, ult: !!a.ult });
   }
   // 白夜的飞行道具（箭矢 / 剑气）：延迟后向前飞，命中对手结算。
   spawnShots(f, a) {
@@ -553,12 +616,15 @@ class Duel {
     for (let i = 0; i < (sh.count || 1); i++) {
       this.shots.push({
         x: f.x + f.face * 46,
+        originX: f.x,
         y: 60 + (i % 3) * 12,
         dir: f.face,
         delay: (sh.delay || 0) + i * (sh.gap || 0.09),
         life: 1.3,
         speed: sh.speed || 560,
         kind: sh.kind || 'arrow',
+        big: !!a.ult || (sh.count || 1) > 1,
+        ult: !!a.ult,
         damage: sh.damage ?? Math.max(4, Math.round(a.damage * 0.8)),
         push: sh.push ?? 120,
         stun: sh.stun ?? 0.28,
@@ -617,13 +683,46 @@ class Duel {
   }
   tickShots(dt) {
     if (!this.shots.length) return;
-    const e = this.units[1];
+    const [p, e] = this.units;
     for (const s of this.shots) {
       if (s.delay > 0) {
         s.delay -= dt;
         continue;
       }
       s.life -= dt;
+      if (s.boomerang) {
+        // 飞扇：飞到最远处折返，回程追着白夜回来；去程与回程各允许命中一次。
+        s.spin = (s.spin || 0) + dt * (s.returning ? -26 : 26);
+        if (!s.returning) {
+          s.x += s.dir * s.speed * dt;
+          if ((s.x - s.originX) * s.dir >= s.range || s.x < 16 || s.x > WORLD_W - 16) {
+            s.returning = true;
+            s.pass = 1;
+            s.hitPass = -1;
+            s.dir = -s.dir;
+            s.x = Math.min(WORLD_W - 16, Math.max(16, s.x));
+          }
+        } else {
+          const home = p.x + 18 * (p.face || 1);
+          const d = home - s.x;
+          if (Math.abs(d) <= 30 || s.life <= 0) {
+            s.done = true;
+            continue;
+          }
+          s.x += Math.sign(d) * s.speed * 1.14 * dt;
+          if (s.x < 16 || s.x > WORLD_W - 16) {
+            s.done = true;
+            continue;
+          }
+        }
+        if (s.done || s.life <= 0) continue;
+        if (e.hp <= 0 || e.invul > 0 || e.y > 96) continue;
+        if (s.hitPass === s.pass) continue;
+        if (Math.abs(s.x - e.x) > 34) continue;
+        s.hitPass = s.pass;
+        this.shotHit(s);
+        continue;
+      }
       s.x += s.dir * s.speed * dt;
       if (s.hit || s.done || s.life <= 0) continue;
       if (s.x < 16 || s.x > WORLD_W - 16) {
@@ -636,11 +735,11 @@ class Duel {
       s.hit = true;
       this.shotHit(s);
     }
-    this.shots = this.shots.filter((s) => !s.hit && !s.done && s.life > 0);
+    this.shots = this.shots.filter((s) => !s.done && s.life > 0 && (s.boomerang || !s.hit));
   }
   shotHit(s) {
     const [p, e] = this.units;
-    const w = this.pweapon();
+    const w = WEAPONS[s.weapon] || this.pweapon();
     const wasStagger = e.staggered > 0;
     // 格挡中的敌人可以挡下箭矢/剑气（只掉一点血）
     if (!wasStagger && e.act === 'block' && e.face === -s.dir) {
@@ -683,10 +782,14 @@ class Duel {
       damage,
       armor,
       ult: false,
-      key: 'shot',
+      key: s.kind === 'fan' ? 'fan' : 'shot',
       shot: true,
+      shotKind: s.kind,
+      fan: s.kind === 'fan',
+      returning: !!s.returning,
       weapon: w.id,
       family: w.family,
+      trait: w.trait || '',
       grab: false,
       guardBreak: false,
       execute: false,
@@ -988,6 +1091,61 @@ class Duel {
       else this.set(f, 'idle');
       return;
     }
+    // 虚招：普通连段在刀锋落下前按 K 转入格挡、或按 L 垫步取消；可骗掉对手的弹反/闪避，
+    // 对手弹反进入 1.5 秒冷却后就是反击窗口。若恰好骗到对手的弹反窗口，还会回复少量剑气。
+    if (
+      active &&
+      a &&
+      !a.ult &&
+      !a.execute &&
+      !f.hit &&
+      this.pcombo().includes(f.attack) &&
+      f.age <= a.wind + a.live * 0.6
+    ) {
+      const wantBlock = held.has('block') || b.block;
+      const wantDash = b.dash;
+      if (wantBlock || wantDash) {
+        const foe = this.units[1 - f.id];
+        const bait = !!(foe && foe.id && foe.act === 'block' && foe.guardWindow > 0);
+        delete b.block;
+        delete b.dash;
+        delete b.slash;
+        f.chain = 0;
+        f.chainClock = 0;
+        f.charge = 0;
+        this.stats.feints++;
+        this.send('feint', f, foe, { bait });
+        if (bait) {
+          this.gain(f, 8);
+          // 骗出弹反后对手会陷入短暂的空窗：延长它收招后的停顿，给白夜一个清楚的惩罚窗口。
+          if (foe && foe.id) {
+            this.plan.delay = Math.max(this.plan.delay, 0.55);
+            this.plan.back = 0;
+          }
+        }
+        if (wantBlock) {
+          this.set(f, 'block');
+          if (!f.parryCD) {
+            f.guardWindow = 0.163;
+            f.parryCD = 0.44;
+          }
+        } else {
+          if (!this.cost(f, 24)) {
+            this.send('tired', f);
+            this.set(f, 'idle');
+            return;
+          }
+          const wantDir = dir || f.face;
+          this.set(f, 'dash', 0.239);
+          f.step = wantDir;
+          f.invul = 0.195;
+          f.dashCD = 0.81;
+          f.dodgeGrace = 0.2;
+          this.send('dash', f, null, { dir: wantDir, back: wantDir === -f.face });
+        }
+        return;
+      }
+    }
     if (active && !cancel) return;
     if (b.ult) {
       delete b.ult;
@@ -1065,7 +1223,8 @@ class Duel {
       }
       {
         const combo = this.pcombo();
-        this.attack(f, combo[f.chainClock > 0 ? Math.min(f.chain, combo.length - 1) : 0]);
+        const idx = f.chainClock > 0 ? Math.min(f.chain, combo.length - 1) : 0;
+        this.attack(f, combo[idx], idx);
       }
       return;
     }
@@ -1269,7 +1428,11 @@ class Duel {
     if (f.act === 'attack') {
       const a = attacks[f.attack],
         t = f.age - a.wind;
-      if (t >= 0 && t < dt) this.send('swing', f);
+      // 起手刀声只响一次：原先用 t ∈ [0, dt) 判定，顿帧后浮点误差会让同一刀触发两次 swing。
+      if (!f.swung && t >= 0) {
+        f.swung = true;
+        this.send('swing', f);
+      }
       const ease = (x) => 1 - (1 - clamp(0.39 + x / (a.live + 0.056), 0, 1)) ** 2;
       shift += (ease(t) - ease(t - dt)) * a.step * f.face;
     } else if (f.act === 'dash') {
@@ -1341,7 +1504,9 @@ class Duel {
     if (t.act === 'block' && t.face === -dir) {
       const perfect = t.guardWindow > 0 && !a.unparryable;
       if (perfect) {
-        this.set(f, 'stun', 0.86);
+        // 被敌人弹反时只硬直 0.30 秒（原先 0.86 秒完全无法应对）：对手的「反」追击约 0.34 秒后落下，
+        // 白夜可以按 K 弹反这一刀（再按 J 反打）或按 L 用无敌帧闪开；0.30 秒 + 0.13 秒输入缓冲足够反应。
+        this.set(f, 'stun', t.id ? 0.3 : 0.86);
         f.vx = -dir * 218;
         f.chain = 0;
         f.charge = 0;
@@ -1513,6 +1678,8 @@ class Duel {
       key: f.attack,
       weapon: f.weapon,
       family: f.weaponFamily,
+      trait: (WEAPONS[f.weapon] || {}).trait || '',
+      pull: !!a.pull,
       grab: !!a.unblockable,
       guardBreak: !!a.guardBreak,
       execute,

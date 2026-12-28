@@ -1425,7 +1425,7 @@ h1 {
   height: 1.25em;
   flex: none;
   background: url(assets/weapons.png) no-repeat;
-  background-size: calc(17 * 1.25em) 1.25em;
+  background-size: calc(18 * 1.25em) 1.25em;
   background-position: calc(var(--g, 0) * -1.25em) 0;
   image-rendering: pixelated;
   vertical-align: -0.2em;
