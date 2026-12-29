@@ -1,4 +1,4 @@
-@font-face {
+﻿@font-face {
   font-family: Pixel;
   src: url(assets/fonts/pixel.woff2) format('woff2');
   font-display: swap;
@@ -206,7 +206,7 @@ button:disabled {
 }
 .portrait div {
   inset: 9em;
-  background: url(assets/portraits.png) left center/200% 100%;
+  background: url(assets/portraits.webp) left center/200% 100%;
   z-index: 1;
 }
 .rival .portrait div {

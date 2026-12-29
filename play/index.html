@@ -5,17 +5,19 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <meta name="theme-color" content="#140b16" />
     <title>刃月 · 月下对决</title>
+    <script>window.MOONBLADE_BUILD = 'v12';</script>
     <link rel="icon" href="assets/crest.svg" />
-    <link rel="stylesheet" href="assets/fonts/brush.css" />
-    <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="campaign.css" />
-    <script src="audio.js" defer></script>
-    <script src="campaign.js" defer></script>
-    <script src="duel.js" defer></script>
-    <script src="scenes.js" defer></script>
-    <script src="stage.js" defer></script>
-    <script src="training.js" defer></script>
-    <script src="game.js" defer></script>
+    <link rel="stylesheet" href="assets/fonts/brush.css?v=12" />
+    <link rel="stylesheet" href="style.css?v=12" />
+    <link rel="stylesheet" href="campaign.css?v=12" />
+    <script src="assets/bgm/bgm-bank.js?v=12" defer></script>
+    <script src="audio.js?v=12" defer></script>
+    <script src="campaign.js?v=12" defer></script>
+    <script src="duel.js?v=12" defer></script>
+    <script src="scenes.js?v=12" defer></script>
+    <script src="stage.js?v=12" defer></script>
+    <script src="training.js?v=12" defer></script>
+    <script src="game.js?v=12" defer></script>
   </head>
   <body>
     <main id="game" aria-label="刃月，月下对决" data-phase="loading">
@@ -284,6 +286,9 @@
           </p>
           <p class="start-foot start-links">
             <a href="https://laznn.github.io/armor-division/" target="_blank" rel="noopener">另一款游戏：坦克大战 ARMOR DIVISION ↗</a>
+          </p>
+          <p class="start-foot start-links" style="opacity: 0.72">
+            <span>v12 · Suno 8-bit 循环配乐</span><span id="start-bgm" style="margin-left: 0.9em"></span>
           </p>
         </div>
         <div id="start-helpbox" class="start-helpbox" hidden>

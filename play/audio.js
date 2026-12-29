@@ -550,31 +550,59 @@ return !!(slot && this._bgmUrls && this._bgmUrls[slot] && !(this._bgmFailed && t
 _bgmTryLoad() {
 if (this._bgmUrls || this._bgmTried) return;
 this._bgmTried = true;
+// v12：index.html 的 bgm-bank.js defer 标签先于 audio.js 执行，构造时 window.BGM_BANK 已就绪，直接采用。
 try {
-if (typeof window !== 'undefined' && window.BGM_BANK && typeof window.BGM_BANK === 'object') {
-this._bgmUrls = window.BGM_BANK;
-this._bgmSwitch();
+if (typeof window !== 'undefined' && window.BGM_BANK && typeof window.BGM_BANK === 'object' && Object.keys(window.BGM_BANK).length) {
+this._bgmAdopt(window.BGM_BANK);
 return;
 }
 } catch {}
+// 回退：动态加载（带 ?v=12 强缓存；失败/超时换 r=N 重试 2 次）。
 if (typeof document === 'undefined' || !document.createElement) return;
-const s = document.createElement('script');
-s.src = ['assets', 'bgm', 'bgm-bank.js'].join('/');
-s.async = true;
-const adopt = () => {
+this._bgmLoadScript(0);
+}
+_bgmAdopt(bank) {
 try {
-if (typeof window !== 'undefined' && window.BGM_BANK && typeof window.BGM_BANK === 'object') {
-this._bgmUrls = window.BGM_BANK;
+if (!bank || typeof bank !== 'object' || !Object.keys(bank).length) return false;
+this._bgmUrls = bank;
 this._bgmFailed = {};
 this.bgmReady = false;
 this.bgmError = null;
 this._bgmSwitch();
+return true;
+} catch {
+return false;
 }
+}
+_bgmLoadScript(attempt) {
+if (this._bgmUrls) return;
+const query = '?v=12' + (attempt ? '&r=' + attempt : '');
+const s = document.createElement('script');
+s.src = ['assets', 'bgm', 'bgm-bank.js'].join('/') + query;
+s.async = true;
+let done = false;
+let timer = null;
+const finish = (loaded) => {
+if (done) return;
+done = true;
+if (timer) clearTimeout(timer);
+// 即使 onload 没来得及触发（超时），只要 BGM_BANK 已出现也直接采用。
+try {
+if (typeof window !== 'undefined' && window.BGM_BANK && typeof window.BGM_BANK === 'object' && Object.keys(window.BGM_BANK).length && this._bgmAdopt(window.BGM_BANK)) return;
 } catch {}
+try { s.remove(); } catch {}
+if (attempt < 2) {
+this._bgmLoadScript(attempt + 1);
+return;
+}
+this.bgmError = 'bgm bank load failed (' + (attempt + 1) + ' attempts)';
+// 保持旧合成 BGM 兜底；当前曲目/模式不变，不打断玩家。
+if (this.debug) console.log('[sound] BGM bank failed:', this.bgmError);
 };
-s.onload = adopt;
-s.onerror = () => {};
-try { (document.head || document.documentElement).appendChild(s); } catch {}
+timer = setTimeout(() => finish(false), 7000);
+s.onload = () => finish(true);
+s.onerror = () => finish(false);
+try { (document.head || document.documentElement).appendChild(s); } catch { finish(false); }
 }
 _bgmSwitch() {
 const slot = this._bgmSlotFor();
@@ -675,6 +703,7 @@ try { oldSrc.disconnect(); if (oldG) oldG.disconnect(); } catch {}
 }
 this.bgmReady = true;
 this.bgmError = null;
+if (this.debug) console.log('[sound] BGM loop:', slot);
 };
 const cached = this._bgmBuffers[slot];
 if (cached) {
@@ -2091,6 +2120,11 @@ if (!this.ctx || (typeof document !== 'undefined' && document.hidden)) return;
 if (this.ctx.state !== 'running') {
 const p = this.ctx.resume();
 if (p && p.catch) p.catch(() => {});
+}
+// v12：切回前台时，若当前是 Suno 样本循环（无合成 track），确保样本声部还在。
+if (!this.muted && this._bgmKey && !this.track) {
+this._bgmEnsureActive();
+return;
 }
 if (!this.muted && this.track) {
 this.nextTime = this.ctx.currentTime + 0.07;

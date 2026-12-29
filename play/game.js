@@ -46,6 +46,121 @@ function toggleSound() {
   refreshButtons();
   if (atHome) refreshStart();
 }
+// ── v12：Suno 循环配乐状态（开始页底部 / 暂停菜单）与构建版本检测 ──
+const BGM_TRACK_NAMES = {
+  menu: '月下启程·Suno',
+  training: '竹影小试·Suno',
+  field: '荒原·Suno',
+  tense: '迫近·Suno',
+  final: '赤月·Suno',
+  sanzu: '三途·Suno',
+  kurogane: '黑铁·Suno',
+  kyuyu: '终焉·Suno',
+};
+function bgmStatusText() {
+  if (sound.mode === 'theme' && (sound.themeName === 'win' || sound.themeName === 'lose')) return '配乐：胜负短句';
+  let slot = sound._bgmKey;
+  if (!slot && typeof sound._bgmSlotFor === 'function') {
+    try {
+      slot = sound._bgmSlotFor();
+    } catch {}
+  }
+  if (!sound.bgmReady) return '配乐：旧曲兜底（Suno 循环加载中/失败）';
+  return '配乐：' + (BGM_TRACK_NAMES[slot] || 'Suno 循环');
+}
+function pauseBgmLine() {
+  return '<br><span id="pause-bgm" style="opacity: 0.72; font-size: 0.86em; color: #c9bda6">' + bgmStatusText() + '</span>';
+}
+// 暂停菜单：当前武器「名称/类型」· 连招（combo 键 → 中文）· 奥义；训练模式不显示。
+const COMBO_NAMES = {
+  cut: '斩',
+  thrust: '突刺',
+  chop: '重斩',
+  rise: '上挑',
+  cleave: '裂空斩',
+  fanslash: '扇击',
+  fanflick: '回扇',
+  fanthrow: '飞扇',
+  hcut: '重劈',
+  hchop: '重斩',
+  hslam: '崩地',
+  tslash: '速斩',
+  tstab: '突刺',
+  tsweep: '横扫',
+  frostwave: '霜月波',
+  infernowave: '双焰浪',
+  beam: '剑气',
+  scut: '钩斩',
+  ssweep: '横掠',
+  pthrust: '突刺',
+  pthrust2: '长突',
+  psweep: '横扫',
+  shotA: '单箭',
+  shotB: '双箭',
+  shotC: '三箭',
+};
+function weaponStatusText() {
+  if (!duel || duel.practice) return '';
+  const w = WEAPONS[duel.weaponId] || WEAPONS.katana;
+  const combo = (w.combo || []).map((k) => COMBO_NAMES[k] || k).join('→');
+  return '当前武器：' + w.name + '「' + w.sub + '」· 连招 ' + combo + ' · 奥义 ' + w.ultName;
+}
+function pauseWeaponLine() {
+  if (!duel || duel.practice) return '';
+  return '<br><span id="pause-weapon" style="opacity: 0.92; font-size: 0.9em; color: #ffe2b0">' + weaponStatusText() + '</span>';
+}
+function updateWeaponStatus() {
+  const el = document.getElementById('pause-weapon');
+  if (!el) return;
+  const t = weaponStatusText();
+  if (t && el.textContent !== t) el.textContent = t;
+}
+function updateBgmStatus() {
+  const text = bgmStatusText();
+  const s = document.getElementById('start-bgm');
+  if (s) {
+    const t = ' · ' + text;
+    if (s.textContent !== t) s.textContent = t;
+  }
+  if (paused) {
+    const p = document.getElementById('pause-bgm');
+    if (p && p.textContent !== text) p.textContent = text;
+  }
+}
+function checkBuildVersion() {
+  if (typeof fetch !== 'function' || (typeof location !== 'undefined' && location.protocol === 'file:')) return;
+  fetch('assets/build.json', { cache: 'no-store' })
+    .then((r) => (r && r.ok ? r.json() : null))
+    .then((info) => {
+      if (!info || !info.v || info.v === window.MOONBLADE_BUILD) return;
+      if (document.getElementById('build-notice')) return;
+      const box = document.createElement('div');
+      box.id = 'build-notice';
+      box.setAttribute('role', 'status');
+      box.style.cssText =
+        'position:fixed;right:14px;bottom:14px;z-index:9999;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 13px;border:1px solid #ffcd76;border-radius:4px;background:#1b0e1cf2;color:#ffe6ae;font:13px/1.4 system-ui,"Microsoft YaHei",sans-serif;box-shadow:0 6px 22px #000b;';
+      const go = document.createElement('span');
+      go.textContent = '发现新版本，点击刷新';
+      go.style.cssText = 'cursor:pointer;text-decoration:underline;text-underline-offset:2px;';
+      go.addEventListener('click', () => location.reload());
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.textContent = '×';
+      x.setAttribute('aria-label', '关闭');
+      x.style.cssText = 'border:0;background:none;color:#c9b08a;font-size:18px;line-height:1;cursor:pointer;padding:0 4px;';
+      x.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        box.remove();
+      });
+      box.append(go, x);
+      document.body.appendChild(box);
+    })
+    .catch(() => {});
+}
+setInterval(() => {
+  updateBgmStatus();
+  updateWeaponStatus();
+}, 600);
 function refreshWeapons() {
   const pw = WEAPONS[duel && duel.practice ? 'katana' : journey.weapon] || WEAPONS.katana;
   const hw = $('#hero-weapon');
@@ -74,6 +189,7 @@ function equipWeapon(id, opts = {}) {
     );
   } catch {}
   refreshWeapons();
+  updateWeaponStatus();
   if (opts.announce && duel) {
     const w = WEAPONS[id];
     stage.label(duel.units[0], '武器 · ' + w.name + ' · ' + (w.move || ''), w.color, 1.0);
@@ -203,7 +319,7 @@ function showMenu(end) {
     $('#headline').textContent = '暂停';
     $('#score').textContent = '训练场 · 木桩陪练';
     $('#tips').innerHTML =
-      '按 Esc 或点「继续训练」回到训练<br>训练中不会死亡，木桩会自动回满<br>基础教学全部完成后，可返回主页或直接去闯关';
+      '按 Esc 或点「继续训练」回到训练<br>训练中不会死亡，木桩会自动回满<br>基础教学全部完成后，可返回主页或直接去闯关' + pauseBgmLine();
     $('#go').textContent = '继续训练';
     $('#restart').hidden = true;
     $('#go').focus({ preventScroll: true });
@@ -211,8 +327,8 @@ function showMenu(end) {
   }
   $('#score').innerHTML = '白夜<strong>' + duel.wins[0] + '  -  ' + duel.wins[1] + '</strong>赤鬼';
   $('#tips').innerHTML = end
-    ? statsMarkup() + '<br>' + (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。')
-    : '三局两胜，时间耗尽时血量高者获胜<br>J 连段（太刀五连斩 / 扇子三连击 + 飞扇往返）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开';
+    ? statsMarkup() + '<br>' + (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。') + pauseBgmLine()
+    : '三局两胜，时间耗尽时血量高者获胜<br>J 连段（太刀五连斩 / 扇子三连击 + 飞扇往返）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开' + pauseWeaponLine() + pauseBgmLine();
   $('#go').textContent = end ? '再战一场' : duel.phase === 'ready' ? '开始对战' : '继续对战';
   $('#restart').hidden = end || duel.phase === 'ready';
   if (duel.encounter) {
@@ -250,13 +366,16 @@ function showMenu(end) {
           ? '十六关尽破，日月归位。'
           : won
             ? '下一关 · ' + route[duel.level + 1].place + '　' + route[duel.level + 1].name
-            : level.tip);
+            : level.tip) +
+        pauseBgmLine();
       $('#go').textContent = complete ? '再闯十六关' : won ? '下一关' : '重试本关';
     } else {
       $('#tips').innerHTML =
         '<span>' +
         level.tip +
-        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；破势后按 J 处决<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已夺得的武器（每把兵器连段/特效不同）';
+        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；破势后按 J 处决<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已夺得的武器（每把兵器连段/特效不同）' +
+        pauseWeaponLine() +
+        pauseBgmLine();
     }
   } else {
     $('#subtitle').textContent = end ? '对战结束' : '刃 月 · 月 下 对 决';
@@ -304,6 +423,7 @@ function refreshStart() {
   $('#start-helpbox').hidden = !helpOpen;
   const helpBtn = $('#start-help');
   if (helpBtn) helpBtn.textContent = helpOpen ? '关闭说明' : '操作说明';
+  updateBgmStatus();
 }
 function selectLevel(i, start = false, practice = false) {
   if (i < -1 || i >= route.length || i > journey.cleared) return;
@@ -759,6 +879,8 @@ async function boot() {
     $('#arena').inert = $('#deck').inert = $('#touchpad').inert = true;
     refreshStart();
     if (sound.theme) sound.theme('menu');
+    updateBgmStatus();
+    setTimeout(checkBuildVersion, 900);
     requestAnimationFrame(frame);
   } catch (err) {
     console.error(err);

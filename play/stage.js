@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 const $ = (selector) => document.querySelector(selector);
 const rnd = (a, b) => a + (b - a) * Math.random();
@@ -253,27 +253,1919 @@ function weaponPalette(w) {
   const wc2 = (w && w.color2) || '#ffffff';
   return [rgba(wc, 0.5), rgba(wc, 0.82), wc2];
 }
+// ============================================================================
+// v12 武器视觉 / 动作 / 特效系统（只改 stage.js）
+// 1) 每个角色按 f.weapon 在手中绘制对应武器道具（assets/weapon-props.png，缺图时程序化回退）；
+// 2) 每个招式按「攻击 key + 武器形态」映射到不同的挥砍类型（横斩/重劈/上挑/突刺/横扫/回旋/钩拉/
+//    飞扇/射击/剑气/重砸/奥义），不再是统一的向下月牙；
+// 3) 18 把武器 + 16 个 Boss 共用同一套「招式 → 动作/特效」映射，按武器 id / 家族 / 特性出专属轨迹与粒子；
+// 4) 飞行道具（箭/弩矢/飞扇/剑气/焰浪/震波/日轮）按武器画出不同样子。判定逻辑完全不变。
+// ============================================================================
+const PROP_URL = 'assets/weapon-props.png';
+const PROP_W = 192;
+const PROP_H = 64;
+const PROP_GX = 24; // 握点（道具格内坐标）
+const PROP_GY = 32;
+const TAU = Math.PI * 2;
+
+// 每把武器在画面上的目标长度（从握点到武器尖端，脚底局部像素；再乘角色体量系数）与握持微调。
+const WEAPON_VIEW = {
+  katana: { len: 88, da: 0 },
+  fan: { len: 80, dx: 2, dy: -2, da: 0, down: 1.02 },
+  onimaru: { len: 110 },
+  karasu: { len: 66, dy: -1 },
+  shimotsuki: { len: 92 },
+  raikiri: { len: 94 },
+  gokuen: { len: 106 },
+  eclipse: { len: 98 },
+  meiyaku: { len: 108 },
+  eclipseTrue: { len: 112 },
+  onibi: { len: 140 },
+  rekkigan: { len: 102 },
+  shimohane: { len: 112, dy: -2, down: 1.1 },
+  yofukuro: { len: 76 },
+  suzaku: { len: 100, dy: -1, down: 1.1 },
+  ryusei: { len: 144 },
+  kyuyu: { len: 108 },
+  amaterasu: { len: 104 },
+};
+// 角色体量系数（武器随角色大小缩放；锚点本身已按各角色原图握点换算）。
+const BODY_K = [1, 1.03, 1.06, 1.1, 1.16];
+
+// 每角色 × 9 帧的握点锚点 [x, y, 角度]（相对脚底；x 朝面向为正，y 向上为负；角度 0=向前平指，负=上扬）。
+// 由各角色旧持刀姿势的握点/刀尖推导：0 待机 / 1、2 跑(2 跳) / 3 举械 / 4 突刺 / 5 下劈 / 6 格挡 / 7 受击 / 8 倒地。
+const GRIP = [
+  // ronin 白夜
+  [
+    [10.3, -57.6, -0.78],
+    [-25.4, -62.9, 2.83],
+    [-20.6, -64.3, 2.87],
+    [12.9, -113.1, -3.13],
+    [55.2, -72.7, -0.07],
+    [-11.9, -25, 0.2],
+    [10.3, -74.6, -1.6],
+    [-16.7, -59.6, 2.38],
+    [59.9, -72.3, 1.57],
+  ],
+  // oni 赤鬼系
+  [
+    [4.8, -60, -0.63],
+    [-30.2, -73.1, 2.92],
+    [-21.9, -58.3, 2.96],
+    [14.9, -126.1, 3.0],
+    [65.7, -78, 0.01],
+    [10.9, -28.9, 0.23],
+    [14, -81.5, -1.59],
+    [-21, -68.3, 2.39],
+    [42.9, -84.5, 1.57],
+  ],
+  // raven 影鸦系
+  [
+    [-1.3, -65.6, -0.62],
+    [-32.8, -68.7, 2.72],
+    [-29.6, -65.6, 2.76],
+    [8.1, -131.6, 3.11],
+    [72.7, -82.6, 0.05],
+    [2.2, -39.5, 0.31],
+    [10.3, -83.5, -1.57],
+    [-26.5, -68.7, 2.34],
+    [48.9, -66, 1.57],
+  ],
+  // fox 霜牙/夜叉系
+  [
+    [29.6, -73.1, -0.8],
+    [-17.2, -77, 2.76],
+    [-22, -72.2, 2.76],
+    [6.7, -148.2, 3.03],
+    [84.1, -90.8, 0],
+    [-6.2, -42.1, 0.31],
+    [16.7, -92.5, -1.56],
+    [-37.3, -73.6, 0.83],
+    [48.8, -75, 1.57],
+  ],
+  // emperor 蚀日/铜雀/星陨系
+  [
+    [22.9, -74.6, -0.65],
+    [-52.8, -73, 2.84],
+    [-46.9, -67.7, 2.97],
+    [-2.7, -146, 3.04],
+    [91.1, -88.5, -0.12],
+    [6.4, -24.5, 0.16],
+    [17.1, -89.5, -1.57],
+    [-29.3, -82.6, 0.81],
+    [54.4, -82.1, 1.57],
+  ],
+];
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = (t) => 1 - (1 - clamp(t, 0, 1)) ** 2;
+const easeIn = (t) => clamp(t, 0, 1) ** 2;
+const easeInOut = (t) => {
+  t = clamp(t, 0, 1);
+  return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+};
+
+// —— 招式 → 挥砍类型 ——（同一 key 在不同武器形态下可以是不同动作）
+// 可用类型：slash 横/斜斩、overhead 重劈、smash 重砸、uppercut 上挑、thrust 突刺、sweep 横扫、
+// twin* 双持连斩、hook* 钩镰、fan* 飞扇、shoot* 射击、wave 剑气/波、spin* 回旋、ult* 奥义、grab 擒拿、dive 下劈。
+function moveOf(f, a) {
+  const w = WEAPONS[f.weapon] || WEAPONS.katana;
+  const k = f.attack;
+  const fam = w.family;
+  const twin = fam === 'twin';
+  const pole = fam === 'polearm';
+  const scy = fam === 'scythe';
+  const heavy = fam === 'heavy';
+  const ranged = fam === 'ranged';
+  // 奥义
+  if (k === 'moon') return { kind: 'ultslash', moon: true };
+  if (k === 'gale') return { kind: 'fanult' };
+  if (k === 'pierce') return { kind: 'thrustult' };
+  if (k === 'quake') return { kind: 'smashult' };
+  if (k === 'reap') return { kind: 'spinult' };
+  if (k === 'volley') return { kind: 'shootult' };
+  if (k === 'solar' || k === 'judgment') return { kind: 'solarult' };
+  if (k === 'inferno') return { kind: 'smashult', fire: true };
+  if (k === 'tempest') return { kind: 'spinult' };
+  if (k === 'glacier') return scy ? { kind: 'spinult', ice: true } : { kind: 'ultslash', ice: true };
+  if (k === 'grab') return { kind: 'grab' };
+  if (k === 'dive') return { kind: 'dive' };
+  // 敌人用弓/弩时：近战键全部表现成「射击」——保持近战判定位置，但画面是弓弦/弩机/箭形轨迹。
+  if (ranged && f.id) {
+    if (k === 'heavy' || k === 'breaker') return { kind: 'shootbig' };
+    if (k === 'sweep') return { kind: 'shoot', multi: 3 };
+    return { kind: 'shoot', multi: 1 };
+  }
+  if (k === 'shotA' || k === 'shotB' || k === 'shotC') return { kind: 'shoot', real: true };
+  if (k === 'fanslash' || k === 'fanflick') return { kind: 'fan' };
+  if (k === 'fanthrow') return { kind: 'fanthrow' };
+  if (k === 'beam' || k === 'frostwave' || k === 'infernowave') return { kind: 'wave', key: k };
+  if (k === 'tslash') return twin ? { kind: 'twin' } : { kind: 'slash', fast: true };
+  if (k === 'tstab') return twin ? { kind: 'twinthrust' } : { kind: 'thrust' };
+  if (k === 'tsweep') return twin ? { kind: 'twinsweep' } : { kind: 'slash' };
+  if (k === 'scut') return twin ? { kind: 'twinhook' } : { kind: 'hook', pull: true };
+  if (k === 'ssweep') return twin ? { kind: 'twinsweep', pull: true } : scy ? { kind: 'hooksweep', pull: true } : { kind: 'sweep' };
+  if (k === 'cut') return { kind: 'slash' };
+  // 重武器连段：hcut 重横斩 → hchop 重劈 → hslam 崩地（避免三连全是下劈）。
+  if (k === 'hcut') return { kind: 'slash', heavy: true, wide: true };
+  if (k === 'chop') return { kind: 'overhead' };
+  if (k === 'hchop') return { kind: 'overhead', heavy: true };
+  // hslam 是多数重武器连段的收尾；kyuyu 的「崩地→崩地」用最终段强化（双震环+更大弧）。
+  if (k === 'hslam') return { kind: 'smash', final: !f.chain };
+  if (k === 'cleave') return { kind: 'sweep', wide: true };
+  if (k === 'rise') return { kind: 'uppercut', heavy, twin };
+  if (k === 'thrust' || k === 'stab' || k === 'lunge' || k === 'pthrust' || k === 'pthrust2' || k === 'blink') return { kind: 'thrust', long: pole || k === 'pthrust2', blink: k === 'blink' };
+  if (k === 'execute') return { kind: 'thrust', execute: true };
+  if (k === 'counter' || k === 'riposte') return { kind: 'slash', counter: true };
+  if (k === 'heavy' || k === 'breaker') {
+    if (twin) return { kind: 'twin', big: true };
+    if (scy) return { kind: 'hooksweep', big: true };
+    if (pole) return { kind: 'smash', heavy: true };
+    return { kind: 'overhead', heavy: true, guard: k === 'breaker' };
+  }
+  if (k === 'sweep' || k === 'psweep') {
+    if (pole) return { kind: 'sweep', long: true };
+    if (heavy) return { kind: 'sweep', heavy: true };
+    return { kind: 'slash' };
+  }
+  if (k === 'charge' || k === 'chargeMax') return { kind: 'overhead', heavy: true, charge: k === 'chargeMax' };
+  return { kind: 'slash' };
+}
+
+// 动作进行到 live 段时换用的身体帧（只影响画面；不改 atlas / 判定）。
+function visualPose(f) {
+  const base = pose(f);
+  const a = attacks[f.attack];
+  if (!a || f.act !== 'attack') return base;
+  const mv = moveOf(f, a);
+  const k = mv.kind;
+  if (k === 'shoot' || k === 'shootbig' || k === 'shootult') return 4; // 弓/弩：全程平举瞄准
+  if (f.age < a.wind) return base;
+  if (f.age > a.wind + a.live + 0.055) return base;
+  if (
+    k === 'slash' ||
+    k === 'twin' ||
+    k === 'hook' ||
+    k === 'twinhook' ||
+    k === 'spin' ||
+    k === 'spinult' ||
+    k === 'thrust' ||
+    k === 'twinthrust' ||
+    k === 'thrustult'
+  )
+    return 4;
+  if (k === 'wave') return f.attack === 'infernowave' ? 5 : 4;
+  return base;
+}
+
+// —— 小工具：调色 / 粒子 / 弧线 ——
+function wxTone(w, key) {
+  if (key === 'frost') return ['#d8fbff', '#7fe6ff', '#ffffff'];
+  if (key === 'lightning') return ['#e8d4ff', '#b47bff', '#ffffff'];
+  if (key === 'fire') return ['#ffd27a', '#ff6a2a', '#fff3c8'];
+  if (key === 'void') return ['#b58bff', '#7a3bd0', '#fff0b8'];
+  if (key === 'ghost') return ['#b8fff4', '#7fffe0', '#ffffff'];
+  if (key === 'rock') return ['#ffe0b0', '#c98b5a', '#fff4d6'];
+  if (key === 'sun') return ['#fff6c8', '#ffd25a', '#ffae37'];
+  if (key === 'feather') return ['#ffd7d7', '#ff5a6e', '#ffffff'];
+  if (key === 'chain') return ['#ffe9c2', '#ffb15c', '#fff6e0'];
+  if (key === 'star') return ['#f2e8ff', '#c39bff', '#ffffff'];
+  return [(w && w.color) || '#8ee8ff', (w && w.color) || '#8ee8ff', (w && w.color2) || '#ffffff'];
+}
+
+function fxGlow(c, x, y, r, color, a = 1) {
+  if (r <= 0) return;
+  c.save();
+  c.globalAlpha = a;
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g;
+  c.fillRect(x - r, y - r, r * 2, r * 2);
+  c.restore();
+}
+function fxSpark(c, x, y, r, color) {
+  if (r <= 0) return;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(x, y - r);
+  c.quadraticCurveTo(x + r * 0.14, y - r * 0.14, x + r, y);
+  c.quadraticCurveTo(x + r * 0.14, y + r * 0.14, x, y + r);
+  c.quadraticCurveTo(x - r * 0.14, y + r * 0.14, x - r, y);
+  c.quadraticCurveTo(x - r * 0.14, y - r * 0.14, x, y - r);
+  c.fill();
+  c.restore();
+}
+function fxLine(c, x1, y1, x2, y2, color, lw, alpha = 1) {
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  c.strokeStyle = color;
+  c.lineWidth = lw;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x1, y1);
+  c.lineTo(x2, y2);
+  c.stroke();
+  c.restore();
+}
+function fxZig(c, x1, y1, x2, y2, color, lw = 2, amp = 9, seed = 1, n = 6) {
+  const dx = x2 - x1,
+    dy = y2 - y1,
+    len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len,
+    ny = dx / len;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  for (const [col, w] of [
+    [color, lw],
+    ['#ffffff', lw * 0.42],
+  ]) {
+    c.strokeStyle = col;
+    c.lineWidth = w;
+    c.beginPath();
+    c.moveTo(x1, y1);
+    for (let i = 1; i < n; i++) {
+      const v = i / n;
+      const off = Math.sin(seed * 5.7 + i * 2.3) * amp * Math.sin(v * Math.PI);
+      c.lineTo(x1 + dx * v + nx * off, y1 + dy * v + ny * off);
+    }
+    c.lineTo(x2, y2);
+    c.stroke();
+  }
+  c.restore();
+}
+function fxDiamond(c, x, y, r, color, rot = 0, alpha = 1) {
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(x, y);
+  c.rotate(rot);
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(0, -r * 1.5);
+  c.lineTo(r * 0.62, 0);
+  c.lineTo(0, r * 1.5);
+  c.lineTo(-r * 0.62, 0);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+function fxFeather(c, x, y, len, rot, color, alpha = 1) {
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(x, y);
+  c.rotate(rot);
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(-len * 0.5, 0);
+  c.quadraticCurveTo(0, -len * 0.36, len * 0.5, 0);
+  c.quadraticCurveTo(0, len * 0.24, -len * 0.5, 0);
+  c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.45)';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(-len * 0.45, 0);
+  c.lineTo(len * 0.45, 0);
+  c.stroke();
+  c.restore();
+}
+function fxRingLocal(c, x, y, rx, ry, color, lw = 3, alpha = 1) {
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  c.strokeStyle = color;
+  c.lineWidth = lw;
+  c.beginPath();
+  c.ellipse(x, y, Math.max(1, rx), Math.max(1, ry), 0, 0, TAU);
+  c.stroke();
+  c.restore();
+}
+function fxSunRays(c, x, y, r, n, color, alpha = 0.9, rot = 0) {
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  c.strokeStyle = color;
+  c.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = rot + (i / n) * TAU;
+    const r0 = r * 0.42,
+      r1 = r * (i % 2 ? 0.95 : 1.25);
+    c.lineWidth = i % 2 ? 2 : 3.4;
+    c.beginPath();
+    c.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0 * 0.92);
+    c.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1 * 0.92);
+    c.stroke();
+  }
+  c.restore();
+}
+function fxMist(c, x, y, r, color, alpha = 0.6) {
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.ellipse(x, y, r, r * 0.55, 0, 0, TAU);
+  c.fill();
+  c.restore();
+}
+
+// —— 通用月牙弧：a0→a1 为挥砍方向（-π/2 上、0 前、+π/2 下、π 后）；p 为 live 进度 ——
+function fxArc(c, o) {
+  const {
+    cx = 0,
+    cy = -64,
+    r = 150,
+    hh = 50,
+    a0 = -1.2,
+    a1 = 0.8,
+    thick = 44,
+    tilt = 0,
+    pal = ['#ffffff', '#ffffff', '#ffffff'],
+    p = 1,
+    alpha = 1,
+    grow = 3.0,
+    tail = 0.22,
+    sharp = 1,
+  } = o;
+  const span = a1 - a0;
+  const head = a0 + span * clamp(p * grow, 0, 1);
+  const tailA = a0 + span * clamp((p - tail) / (1 - tail), 0, 1);
+  if (Math.abs(head - tailA) < 0.025) return { head, hx: cx + Math.cos(head) * r, hy: cy + hh * Math.sin(head), pts: [] };
+  const diff = head - tailA;
+  const N = 26;
+  c.save();
+  c.translate(cx, cy);
+  c.rotate(tilt);
+  c.globalCompositeOperation = 'lighter';
+  const A = clamp(2.4 * (1 - p), 0, 1) * alpha;
+  c.globalAlpha = A;
+  for (let j = 0; j < 3; j++) {
+    c.fillStyle = pal[j];
+    c.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const v = i / N,
+        th = tailA + diff * v;
+      c.lineTo(Math.round(Math.cos(th) * r), Math.round(hh * Math.sin(th)));
+    }
+    const T = [thick, thick * 0.46, thick * 0.15][j];
+    for (let i = N; i >= 0; i--) {
+      const v = i / N,
+        th = tailA + diff * v;
+      const th2 = T * Math.pow(Math.sin(v * Math.PI), 0.85) * Math.min(1, Math.abs(diff) * 0.8) * sharp;
+      c.lineTo(Math.round(Math.cos(th) * (r - th2)), Math.round((hh - th2 * 0.72) * Math.sin(th)));
+    }
+    c.closePath();
+    c.fill();
+  }
+  // 刃口高光
+  c.strokeStyle = pal[2];
+  c.lineWidth = 2.4;
+  c.globalAlpha = A * 0.92;
+  c.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const v = i / N,
+      th = tailA + diff * v;
+    const rr = r - 1.5;
+    if (i) c.lineTo(Math.cos(th) * rr, hh * Math.sin(th) * 0.975);
+    else c.moveTo(Math.cos(th) * rr, hh * Math.sin(th) * 0.975);
+  }
+  c.stroke();
+  c.restore();
+  // 轨迹采样点（供武器特效挂点）
+  const pts = [];
+  const ct = Math.cos(tilt),
+    st = Math.sin(tilt);
+  for (let i = 0; i <= 8; i++) {
+    const v = i / 8,
+      th = tailA + diff * v;
+    const dx = Math.cos(th) * r * 0.9,
+      dy = hh * Math.sin(th) * 0.9;
+    pts.push([cx + ct * dx - st * dy, cy + st * dx + ct * dy]);
+  }
+  // 注意：刀尖点要应用与弧线相同的倾角，否则闪光会落到地面附近。
+  const hdx = Math.cos(head) * r * 0.93,
+    hdy = hh * Math.sin(head) * 0.93;
+  return {
+    head,
+    tail: tailA,
+    pts,
+    hx: cx + ct * hdx - st * hdy,
+    hy: cy + st * hdx + ct * hdy,
+  };
+}
+
+// 地面落点冲击：尘环 + 冲击环 + 裂纹（重劈/重砸用）。
+function fxGround(c, x, p, w, o = {}) {
+  if (p < 0.42) return;
+  const big = o.big || 1;
+  const q = clamp((p - 0.42) / 0.58, 0, 1);
+  const c1 = w.color || '#ffd27a',
+    c2 = w.color2 || '#ffffff';
+  const heavy = w.family === 'heavy' || w.family === 'polearm';
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = clamp(1.25 - q, 0, 1);
+  const rx = 26 + (heavy ? 112 : 82) * q * big,
+    ry = 5 + (heavy ? 16 : 11) * q;
+  c.strokeStyle = c1;
+  c.lineWidth = (heavy ? 5 : 3.5) * (1 - q * 0.6);
+  c.beginPath();
+  c.ellipse(x, 0, rx, ry, 0, 0, TAU);
+  c.stroke();
+  c.strokeStyle = c2;
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.ellipse(x, 0, rx * 0.64, ry * 0.64, 0, 0, TAU);
+  c.stroke();
+  // 裂纹
+  c.strokeStyle = c1;
+  c.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const dx = (i - 2) * 22 * big;
+    c.lineWidth = 2.2 - (i % 2) * 0.8;
+    c.beginPath();
+    c.moveTo(x + dx * 0.25, -1);
+    c.lineTo(x + dx * 0.8, -4 - (i % 3) * 2.5);
+    c.lineTo(x + dx * 1.35, -2 - (i % 2) * 4);
+    c.stroke();
+  }
+  c.restore();
+  // 尘土 / 碎屑
+  for (let i = 0; i < 7; i++) {
+    const v = i / 6;
+    const dx = x + (v - 0.5) * (heavy ? 150 : 110) * big * (0.4 + q * 0.8);
+    const dy = -4 - Math.abs(Math.sin(i * 2.3 + 0.7)) * (16 + 18 * q) * (heavy ? 1.25 : 1);
+    const rr = 4 + (i % 3) * 2.4 + q * 5;
+    c.save();
+    c.globalAlpha = clamp(0.5 - q * 0.35, 0, 1) * 0.9;
+    c.fillStyle = i % 2 ? '#c9a27a' : '#8a6a4a';
+    c.beginPath();
+    c.arc(dx, dy, rr, 0, TAU);
+    c.fill();
+    c.restore();
+  }
+}
+
+// 通用：弧线轨迹上的武器风格粒子（按武器 id 区分：干净银弧/冰晶/电弧/火焰/虚空/鬼火/星屑/金环…）。
+// pts 为轨迹采样点（从尾到头），head 为当前刀尖位置；调用方已处于「角色局部坐标」。
+function fxAccent(c, w, o) {
+  const { kind = 'arc', pts = [], head = [0, -60], p = 1, arc = null, big = 1 } = o;
+  const id = w.id;
+  const c1 = w.color || '#8ee8ff',
+    c2 = w.color2 || '#ffffff';
+  const fade = clamp(2.6 * (1 - p), 0, 1);
+  const pick = (i) => pts[Math.min(pts.length - 1, Math.max(0, i))] || head;
+  // 通用刀尖闪光
+  if (head) {
+    fxGlow(c, head[0], head[1], 26 + 18 * (1 - p), c1 + 'cc');
+    fxSpark(c, head[0], head[1], (10 + 9 * (1 - p)) * Math.min(1.6, big), c2);
+  }
+  // 低动态模式：只保留主弧与刀尖闪光，跳过武器专属粒子（不报错、少闪烁）。
+  if (lowMotion) return;
+  const n = pts.length;
+  if (id === 'katana') {
+    // 干净银弧：细白刃线 + 少量速度线
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = pick(1 + i * 2);
+      fxLine(c, x - 34, y + 6, x + 12, y - 3, c2, 1.6, 0.55 * fade);
+    }
+  } else if (id === 'shimotsuki' || w.trait === 'frost') {
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = pick(1 + i);
+      fxDiamond(c, x + Math.sin(i * 4.1) * 14, y + Math.cos(i * 2.7) * 12, 3 + (i % 3), i % 2 ? '#eaffff' : '#8feaff', i * 0.7 + p * 2, 0.85 * fade);
+    }
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pick(i + 2);
+      c.save();
+      c.globalAlpha = 0.75 * fade;
+      c.fillStyle = '#ffffff';
+      c.fillRect(x + Math.sin(i * 3.3) * 22, y + Math.cos(i * 1.7) * 16, 2, 2);
+      c.restore();
+    }
+    fxMist(c, head[0], head[1], 46, '#9fefff66', 0.5 * fade);
+  } else if (id === 'raikiri' || w.trait === 'lightning') {
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = pick(2 + i * 2);
+      fxZig(c, head[0], head[1], x, y, i ? '#b47bff' : '#f0e2ff', 2.4 - i * 0.4, 10, i + 2, 6);
+    }
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = pick(i + 3);
+      fxSpark(c, x + Math.sin(i * 5) * 10, y + Math.cos(i * 4) * 9, 5 + (i % 2) * 3, i % 2 ? '#ffffff' : '#d9b8ff');
+    }
+  } else if (id === 'gokuen' || id === 'onimaru' || (w.trait === 'heavy' && id !== 'kyuyu' && id !== 'rekkigan')) {
+    // 火焰重劈 / 厚红金
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = pick(1 + i);
+      const fl = 10 + (i % 3) * 6;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.8 * fade;
+      c.fillStyle = i % 2 ? '#ffb347' : '#ff6a2a';
+      c.beginPath();
+      c.moveTo(x - fl * 0.5, y + 4);
+      c.quadraticCurveTo(x + 2, y - fl * 1.4, x + fl * 0.7, y - fl * 0.2);
+      c.quadraticCurveTo(x + 2, y + 2, x - fl * 0.5, y + 4);
+      c.fill();
+      c.restore();
+    }
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pick(i + 2);
+      c.save();
+      c.globalAlpha = 0.75 * fade;
+      c.fillStyle = '#ffe08a';
+      c.fillRect(x + Math.sin(i * 7) * 24, y - 10 - (i % 3) * 8, 2, 2);
+      c.restore();
+    }
+    if (id === 'onimaru') {
+      fxRingLocal(c, head[0] * 0.55, head[1] * 0.55 - 8, 26 + 26 * (1 - p), 18 + 16 * (1 - p), c2, 2.4, 0.5 * fade);
+    }
+  } else if (id === 'eclipse' || id === 'eclipseTrue') {
+    // 蚀日：暗紫虚空 + 金弧；真·蚀日：黑金双层弧 + 蚀日环
+    const gold = id === 'eclipseTrue' ? '#ffe08a' : '#ffd98a';
+    if (arc && kind !== 'thrust' && kind !== 'line') {
+      const dark = { ...arc, r: (arc.r || 150) * 0.82, hh: (arc.hh || 50) * 0.82, thick: (arc.thick || 44) * 0.7, pal: ['rgba(120,66,220,0.35)', 'rgba(150,90,255,0.6)', '#e6ccff'], p: clamp(p + 0.06, 0, 1), tilt: (arc.tilt || 0) - 0.12 };
+      fxArc(c, dark);
+    }
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = pick(1 + i);
+      fxDiamond(c, x + Math.sin(i * 3.1) * 16, y + Math.cos(i * 2.3) * 14, 2.6 + (i % 2), i % 2 ? '#c9a3ff' : '#ffd27a', i + p * 3, 0.8 * fade);
+    }
+    if (id === 'eclipseTrue') {
+      fxRingLocal(c, head[0] * 0.75, head[1] * 0.62, 18 + 22 * (1 - p), 18 + 22 * (1 - p), gold, 3, 0.75 * fade);
+      fxRingLocal(c, head[0] * 0.75, head[1] * 0.62, 10 + 12 * (1 - p), 10 + 12 * (1 - p), '#9a6cff', 2, 0.7 * fade);
+      fxSunRays(c, head[0] * 0.75, head[1] * 0.62, 26 + 16 * (1 - p), 8, gold, 0.6 * fade, p * 2);
+    } else {
+      fxRingLocal(c, head[0] * 0.8, head[1] * 0.66, 14 + 16 * (1 - p), 14 + 16 * (1 - p), '#ffd98a', 2.4, 0.6 * fade);
+    }
+  } else if (id === 'amaterasu' || w.trait === 'sun') {
+    fxSunRays(c, head[0] * 0.8, head[1] * 0.75, 30 + 22 * (1 - p), 10, '#ffe27a', 0.75 * fade, p * 2.4);
+    fxRingLocal(c, head[0] * 0.8, head[1] * 0.75, 18 + 20 * (1 - p), 18 + 20 * (1 - p), '#fff6c8', 2.6, 0.7 * fade);
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pick(1 + i);
+      fxSpark(c, x, y, 6 + (i % 2) * 4, '#fff3c0');
+    }
+  } else if (id === 'meiyaku') {
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pick(1 + i);
+      fxGlow(c, x, y, 16, '#ffb15c99', 0.7 * fade);
+    }
+  } else if (id === 'onibi') {
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = pick(1 + i);
+      const r = 12 + (i % 3) * 5;
+      fxGlow(c, x, y - 4, r * 2, '#7fffe088', 0.8 * fade);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.85 * fade;
+      c.fillStyle = i % 2 ? '#d6fff8' : '#7fffe0';
+      c.beginPath();
+      c.moveTo(x - r * 0.4, y + 2);
+      c.quadraticCurveTo(x, y - r * 1.3, x + r * 0.45, y + 2);
+      c.quadraticCurveTo(x, y, x - r * 0.4, y + 2);
+      c.fill();
+      c.restore();
+    }
+  } else if (id === 'rekkigan') {
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = pick(1 + i);
+      fxDiamond(c, x + Math.sin(i * 4.4) * 18, y + Math.cos(i * 2.1) * 14, 3 + (i % 3) * 1.4, i % 2 ? '#ffe0b0' : '#c98b5a', i * 0.8 + p * 2, 0.9 * fade);
+    }
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pick(i + 3);
+      c.save();
+      c.globalAlpha = 0.55 * fade;
+      c.fillStyle = '#c9a27a';
+      c.fillRect(x + (i - 2) * 14, y + 10 + (i % 3) * 8, 3, 3);
+      c.restore();
+    }
+  } else if (id === 'kyuyu') {
+    // 战锤：震波 + 碎岩
+    fxRingLocal(c, head[0] * 0.7, head[1] * 0.75, 30 + 34 * (1 - p), 20 + 22 * (1 - p), '#9fffe8', 3, 0.65 * fade);
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = pick(1 + i);
+      fxDiamond(c, x + Math.sin(i * 5.1) * 20, y + Math.cos(i * 2.9) * 16, 3 + (i % 3) * 1.6, i % 2 ? '#c9fff2' : '#5fd6bb', i + p * 2, 0.85 * fade);
+    }
+  } else if (id === 'ryusei') {
+    for (let i = 0; i < 7; i++) {
+      const [x, y] = pick(1 + i);
+      fxSpark(c, x + Math.sin(i * 3.7) * 16, y + Math.cos(i * 2.3) * 12, 5 + (i % 3) * 3, i % 2 ? '#f2e8ff' : '#c39bff');
+    }
+    fxGlow(c, head[0], head[1], 40, '#c39bffaa', 0.7 * fade);
+  } else if (id === 'karasu') {
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pick(1 + i);
+      fxFeather(c, x + Math.sin(i * 4.3) * 18, y + Math.cos(i * 2.6) * 14, 14 + (i % 2) * 4, i * 0.9 + p * 2.4, i % 2 ? '#0e1b14' : '#53ffba', 0.85 * fade);
+    }
+  } else if (id === 'yofukuro') {
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pick(1 + i);
+      fxFeather(c, x + Math.sin(i * 4.3) * 18, y + Math.cos(i * 2.6) * 14, 15 + (i % 2) * 5, i * 0.9 + p * 2.4, i % 2 ? '#2a0a12' : '#ff8a98', 0.85 * fade);
+    }
+  } else if (id === 'suzaku') {
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = pick(1 + i);
+      fxRingLocal(c, x, y, 8 + (i % 2) * 4, 8 + (i % 2) * 4, '#a8ffe0', 2, 0.7 * fade);
+    }
+  } else if (id === 'fan') {
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pick(1 + i);
+      fxFeather(c, x + Math.sin(i * 3.9) * 18, y + Math.cos(i * 2.2) * 12, 12 + (i % 2) * 4, i * 0.8 + p * 3, i % 2 ? '#fff3c8' : '#ffd76c', 0.85 * fade);
+    }
+  } else {
+    // 兜底：少量速度线 + 火星
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = pick(1 + i);
+      fxSpark(c, x, y, 4 + (i % 2) * 3, c2);
+    }
+  }
+}
+
+// —— 程序化回退武器道具（assets/weapon-props.png 未到位/解码失败时使用；18 把造型各异，握点 (24,32)）——
+function propWhite(cv) {
+  const w = document.createElement('canvas');
+  w.width = cv.width;
+  w.height = cv.height;
+  const s = w.getContext('2d');
+  s.drawImage(cv, 0, 0);
+  s.globalCompositeOperation = 'source-in';
+  s.fillStyle = '#fff3d7';
+  s.fillRect(0, 0, w.width, w.height);
+  return w;
+}
+function fallbackProp(id, w) {
+  const cv = document.createElement('canvas');
+  cv.width = PROP_W;
+  cv.height = PROP_H;
+  const c = cv.getContext('2d');
+  const L = WEAPON_VIEW[id] ? WEAPON_VIEW[id].len : 90;
+  const c1 = w.color || '#8ee8ff',
+    c2 = w.color2 || '#ffffff';
+  const OUT = '#160f1c';
+  const GOLD = '#e8b955',
+    GOLD_D = '#99661f',
+    STEEL = '#e9eef6',
+    STEEL_D = '#8d99ad',
+    WOOD = '#3a2723',
+    DARK = '#241a2c';
+  const rect = (x, y, ww, hh, col) => {
+    c.fillStyle = col;
+    c.fillRect(x, y, ww, hh);
+  };
+  const poly = (pts, fill, stroke = OUT, lw = 2.6) => {
+    c.beginPath();
+    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.closePath();
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill();
+    }
+    if (stroke) {
+      c.strokeStyle = stroke;
+      c.lineWidth = lw;
+      c.lineJoin = 'round';
+      c.stroke();
+    }
+  };
+  const line = (pts, col, lw = 2, alpha = 1) => {
+    c.save();
+    c.globalAlpha = alpha;
+    c.strokeStyle = col;
+    c.lineWidth = lw;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.stroke();
+    c.restore();
+  };
+  const grad = (x0, y0, x1, y1, a, b, d) => {
+    const g = c.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, a);
+    if (d) g.addColorStop(0.5, d);
+    g.addColorStop(1, b);
+    return g;
+  };
+  const glow = (x, y, r, col) => {
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, col);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.fillRect(x - r, y - r, 2 * r, 2 * r);
+  };
+  const hilt = (x0, x1, col = DARK, wrap = GOLD) => {
+    rect(x0, 29, x1 - x0, 7, col);
+    rect(x0, 29, x1 - x0, 2, 'rgba(255,255,255,0.16)');
+    for (let x = x0 + 4; x < x1 - 2; x += 8) rect(x, 30, 3, 5, wrap);
+    c.strokeStyle = OUT;
+    c.lineWidth = 1.6;
+    c.strokeRect(x0, 29, x1 - x0, 7);
+  };
+  const guard = (x, ry = 10, col = GOLD) => {
+    rect(x - 2, 32 - ry, 5, ry * 2, col);
+    rect(x - 1, 32 - ry, 2, ry * 2, '#fff2c0');
+    c.strokeStyle = OUT;
+    c.lineWidth = 1.4;
+    c.strokeRect(x - 2, 32 - ry, 5, ry * 2);
+  };
+  // 通用银刃（可加弧度/颜色）
+  const blade = (x0, x1, curve, top, col1, col2, edge = '#ffffff') => {
+    const hw = top;
+    const pts = [
+      [x0, 32 - hw * 0.45],
+      [x0 + (x1 - x0) * 0.55, 32 - hw * 0.45 - curve * 0.5],
+      [x1, 32 - hw * 0.45 - curve],
+      [x1, 32 - hw * 0.05 - curve],
+      [x0 + (x1 - x0) * 0.55, 32 + hw * 0.55 - curve * 0.5],
+      [x0, 32 + hw * 0.55],
+    ];
+    poly(pts, grad(x0, 32 - hw, x1, 32, col1, col2, col2), OUT, 2.4);
+    line(
+      [
+        [x0 + 3, 32 - hw * 0.38],
+        [x0 + (x1 - x0) * 0.55, 32 - hw * 0.38 - curve * 0.5],
+        [x1 - 2, 32 - hw * 0.4 - curve],
+      ],
+      edge,
+      1.6,
+      0.9,
+    );
+  };
+
+  if (id === 'katana') {
+    hilt(2, 28, '#1c2438', '#3fa9b8');
+    guard(29, 9);
+    blade(32, 24 + L, 11, 8, '#f4f8ff', '#b9c9dd', '#ffffff');
+    c.fillStyle = '#7fe6f7';
+    c.fillRect(32, 26, 3, 2);
+  } else if (id === 'fan') {
+    // 折扇：握点在手，扇面朝前展开
+    rect(0, 30, 34, 5, '#5a1b28');
+    rect(0, 30, 34, 1, '#ffe7a8');
+    rect(22, 29, 5, 7, GOLD);
+    const R = L + 6;
+    for (let j = 0; j < 3; j++) {
+      const a = 0.86 - j * 0.08;
+      c.beginPath();
+      c.moveTo(30, 32);
+      c.arc(30, 32, R - j * 7, -a, a);
+      c.closePath();
+      c.fillStyle = ['#b3402f', '#f3d27a', '#fff4d0'][j];
+      c.fill();
+    }
+    for (let i = -4; i <= 4; i++) {
+      const a = (i / 4) * 0.82;
+      line(
+        [
+          [30, 32],
+          [30 + Math.cos(a) * R, 32 + Math.sin(a) * R],
+        ],
+        i % 2 ? '#7a2a1e' : GOLD_D,
+        1.4,
+        0.85,
+      );
+    }
+    c.beginPath();
+    c.arc(30, 32, R, -0.86, 0.86);
+    c.strokeStyle = '#7a2a1e';
+    c.lineWidth = 2.4;
+    c.stroke();
+    c.beginPath();
+    c.arc(30, 32, 4.5, 0, TAU);
+    c.fillStyle = GOLD;
+    c.fill();
+  } else if (id === 'onimaru') {
+    hilt(0, 34, '#3a1418', '#e8b955');
+    guard(35, 13);
+    // 大太刀：厚、宽、红金
+    poly(
+      [
+        [38, 23],
+        [38 + L * 0.55, 12],
+        [38 + L, 4],
+        [38 + L + 2, 15],
+        [38 + L * 0.58, 30],
+        [38, 37],
+      ],
+      grad(38, 8, 38 + L, 32, '#ffd9a0', '#ff7654', '#b32a22'),
+      OUT,
+      3,
+    );
+    line(
+      [
+        [42, 24],
+        [38 + L * 0.55, 14],
+        [38 + L - 2, 8],
+      ],
+      '#fff2d0',
+      2.2,
+      0.9,
+    );
+    for (let i = 0; i < 4; i++) line([[52 + i * 18, 24 - i * 2.4], [56 + i * 18, 31 - i * 2.4]], '#5a1a12', 2, 0.8);
+    glow(38 + L * 0.8, 14, 16, '#ff765455');
+  } else if (id === 'karasu') {
+    hilt(0, 30, '#16302a', '#53ffba');
+    rect(28, 28, 4, 8, '#b9ffdf');
+    // 双短刃：上下两把，从同一握点向前散开
+    for (const dir of [-1, 1]) {
+      const yy = 32 + dir * 7;
+      poly(
+        [
+          [32, yy - 3],
+          [32 + L * 0.7, yy - 4 - dir * 7],
+          [32 + L, yy - dir * 12],
+          [32 + L * 0.72, yy + 2 - dir * 6],
+          [32, yy + 3],
+        ],
+        grad(32, yy - 8, 32 + L, yy, '#d6ffe9', '#53ffba', '#1d8a62'),
+        OUT,
+        2.4,
+      );
+      line(
+        [
+          [36, yy - 2],
+          [32 + L * 0.72, yy - 6 - dir * 7],
+        ],
+        '#ffffff',
+        1.4,
+        0.85,
+      );
+    }
+    c.beginPath();
+    c.arc(30, 32, 5, 0, TAU);
+    c.fillStyle = '#53ffba';
+    c.fill();
+  } else if (id === 'shimotsuki') {
+    hilt(2, 28, '#22304a', '#8feaff');
+    guard(29, 10, '#bfefff');
+    blade(32, 24 + L, 12, 8.5, '#f4feff', '#8fdcff', '#ffffff');
+    // 冰晶棱面
+    for (let i = 0; i < 4; i++) {
+      const x = 44 + i * 16;
+      fxDiamond(c, x, 29 - i * 2.4, 3.2, i % 2 ? '#d8fbff' : '#7fe6ff', 0.4, 0.9);
+    }
+    glow(24 + L, 12, 15, '#80eaff66');
+  } else if (id === 'raikiri') {
+    hilt(2, 28, '#241a3a', '#cf9aff');
+    guard(29, 10, '#cf9aff');
+    // 锯齿雷刃
+    const pts = [[32, 27]];
+    for (let i = 0; i < 5; i++) {
+      pts.push([40 + i * 14, 25 - i * 1.8]);
+      pts.push([44 + i * 14, 19 - i * 2.2]);
+    }
+    pts.push([24 + L, 8], [24 + L, 15], [38, 37]);
+    poly(pts, grad(32, 16, 24 + L, 30, '#f6ecff', '#cf9aff', '#7b4bd6'), OUT, 2.4);
+    line(
+      [
+        [36, 27],
+        [24 + L - 8, 12],
+      ],
+      '#ffffff',
+      1.6,
+      0.9,
+    );
+    for (let i = 0; i < 3; i++) {
+      fxZig(c, 42 + i * 18, 26 - i * 2, 82 + i * 12, 16 - i * 2, '#e8d4ff', 1.6, 5, i + 1, 5);
+    }
+    glow(24 + L, 11, 16, '#cf9aff66');
+  } else if (id === 'gokuen') {
+    // 鬼金棒：粗铁棒 + 金钉 + 赤热前端
+    hilt(0, 26, '#2a1418', '#ff9248');
+    poly(
+      [
+        [26, 24],
+        [26 + L * 0.72, 20],
+        [26 + L, 15],
+        [26 + L + 2, 32],
+        [26 + L, 49],
+        [26 + L * 0.72, 44],
+        [26, 40],
+      ],
+      grad(30, 20, 26 + L, 48, '#7a4a42', '#40262a', '#241418'),
+      OUT,
+      3,
+    );
+    for (let i = 0; i < 8; i++) {
+      const x = 38 + i * ((L - 18) / 8);
+      const yy = 32 - Math.min(9, i * 0.3);
+      c.fillStyle = i >= 6 ? '#ffd27a' : GOLD;
+      c.beginPath();
+      c.arc(x, yy - 8 + (i % 2) * 2, 2.6, 0, TAU);
+      c.fill();
+      c.beginPath();
+      c.arc(x, yy + 8 - (i % 2) * 2, 2.6, 0, TAU);
+      c.fill();
+    }
+    glow(26 + L, 32, 22, '#ff924888');
+    rect(24 + L - 10, 28, 12, 8, '#ffb15c');
+  } else if (id === 'eclipse') {
+    hilt(0, 28, '#2a1a38', '#ffc559');
+    // 蚀日轮
+    c.beginPath();
+    c.arc(38, 32, 13, 0, TAU);
+    c.fillStyle = '#241638';
+    c.fill();
+    c.strokeStyle = '#ffc559';
+    c.lineWidth = 3;
+    c.stroke();
+    c.beginPath();
+    c.arc(38, 32, 13, -1.2, 1.2);
+    c.strokeStyle = '#fff4d6';
+    c.lineWidth = 1.6;
+    c.stroke();
+    // 金紫阔剑
+    poly(
+      [
+        [46, 24],
+        [46 + L * 0.62, 13],
+        [46 + L, 6],
+        [46 + L + 2, 17],
+        [46 + L * 0.64, 32],
+        [46, 40],
+      ],
+      grad(46, 8, 46 + L, 34, '#fff4d6', '#ffc559', '#7a3bd0'),
+      OUT,
+      2.6,
+    );
+    line(
+      [
+        [50, 24],
+        [46 + L - 6, 9],
+      ],
+      '#ffffff',
+      2,
+      0.9,
+    );
+    c.fillStyle = '#7a3bd0';
+    c.fillRect(52, 30, L - 26, 3);
+    glow(46 + L, 11, 16, '#ffc55977');
+  } else if (id === 'meiyaku') {
+    // 锁镰：短柄 + 锁链 + 弯钩刃
+    hilt(0, 44, '#2a1c16', '#ffb15c');
+    for (let i = 0; i < 6; i++) {
+      const x = 46 + i * 7,
+        y = 32 + Math.sin(i * 1.1) * 5 - i * 0.8;
+      c.beginPath();
+      c.ellipse(x, y, 4, 2.6, 0.4, 0, TAU);
+      c.strokeStyle = i % 2 ? '#ffb15c' : '#ffe9c2';
+      c.lineWidth = 1.8;
+      c.stroke();
+    }
+    poly(
+      [
+        [86, 24],
+        [98, 8],
+        [24 + L, 14],
+        [24 + L - 4, 26],
+        [104, 28],
+        [96, 27],
+      ],
+      grad(88, 10, 24 + L, 28, '#fff2d6', '#ffb15c', '#a85a1c'),
+      OUT,
+      2.6,
+    );
+    line(
+      [
+        [92, 22],
+        [100, 10],
+        [24 + L - 4, 16],
+      ],
+      '#ffffff',
+      1.8,
+      0.9,
+    );
+    glow(24 + L, 18, 14, '#ffb15c77');
+  } else if (id === 'eclipseTrue') {
+    hilt(0, 30, '#1a1226', '#ffe08a');
+    // 黑金终焉神剑 + 蚀日环
+    c.beginPath();
+    c.arc(40, 32, 14, 0, TAU);
+    c.fillStyle = '#120c1e';
+    c.fill();
+    c.strokeStyle = '#ffe08a';
+    c.lineWidth = 3.4;
+    c.stroke();
+    c.beginPath();
+    c.arc(40, 32, 14, -1.1, 1.1);
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 1.6;
+    c.stroke();
+    poly(
+      [
+        [48, 22],
+        [48 + L * 0.58, 10],
+        [48 + L, 2],
+        [48 + L + 3, 15],
+        [48 + L * 0.6, 32],
+        [48, 42],
+      ],
+      grad(48, 6, 48 + L, 36, '#5b3a8f', '#1a1027', '#0d0916', '#ffe08a'),
+      '#ffe08a',
+      2.2,
+    );
+    poly(
+      [
+        [52, 25],
+        [48 + L * 0.62, 14],
+        [48 + L - 6, 8],
+        [48 + L * 0.64, 21],
+        [52, 33],
+      ],
+      grad(52, 12, 48 + L, 32, '#fff4d6', '#ffe08a', '#b98a3c'),
+      '#2a1a10',
+      1.6,
+    );
+    glow(48 + L, 10, 18, '#ffe08a88');
+    fxDiamond(c, 48 + L * 0.45, 28, 3, '#9a6cff', 0.6, 0.9);
+  } else if (id === 'onibi') {
+    // 长枪：长杆 + 苍白鬼火枪头
+    rect(0, 30, 16, 5, '#183a38');
+    rect(16, 30, 24 + 118, 5, grad(16, 30, 150, 35, '#4a8a84', '#1d3a3a', '#7fffe0'));
+    for (let i = 0; i < 6; i++) rect(30 + i * 18, 30, 4, 5, '#eafff9');
+    poly(
+      [
+        [24 + L - 28, 32],
+        [24 + L - 10, 22],
+        [24 + L, 32],
+        [24 + L - 10, 42],
+      ],
+      grad(24 + L - 28, 22, 24 + L, 42, '#eafff9', '#7fffe0', '#1d8a7a'),
+      OUT,
+      2.4,
+    );
+    line(
+      [
+        [24 + L - 24, 32],
+        [24 + L - 4, 32],
+      ],
+      '#ffffff',
+      1.8,
+      0.9,
+    );
+    rect(24 + L - 34, 28, 8, 8, GOLD);
+    glow(24 + L - 6, 32, 20, '#7fffe088');
+    for (let i = 0; i < 3; i++) {
+      fxGlow(c, 24 + L - 30 + i * 8, 20 - i * 4, 10, '#b8fff488', 0.9);
+    }
+  } else if (id === 'rekkigan') {
+    // 战斧：木铁长柄 + 宽斧刃
+    hilt(0, 46, '#2a1e18', '#ffb060');
+    rect(46, 30, 44, 5, grad(46, 30, 90, 35, '#8a6a4a', '#4a3424'));
+    c.strokeStyle = OUT;
+    c.lineWidth = 1.6;
+    c.strokeRect(46, 30, 44, 5);
+    // 主斧刃
+    poly(
+      [
+        [84, 27],
+        [100, 10],
+        [118, 6],
+        [24 + L - 2, 30],
+        [118, 54],
+        [100, 50],
+        [84, 37],
+      ],
+      grad(86, 8, 24 + L, 54, '#ffe7c4', '#ffb060', '#a35a1c'),
+      OUT,
+      3,
+    );
+    line(
+      [
+        [102, 12],
+        [118, 9],
+        [24 + L - 6, 30],
+      ],
+      '#fff6e0',
+      2,
+      0.9,
+    );
+    // 后小刃
+    poly(
+      [
+        [84, 27],
+        [74, 20],
+        [78, 32],
+        [74, 44],
+        [84, 37],
+      ],
+      '#c98b5a',
+      OUT,
+      2,
+    );
+    rect(84, 29, 6, 9, GOLD);
+  } else if (id === 'shimohane') {
+    // 长弓：握把 + 冰蓝弓臂 + 弓弦
+    rect(0, 30, 24, 5, '#22303a');
+    rect(18, 28, 8, 9, GOLD);
+    const BX = 40,
+      R = L + 12;
+    c.save();
+    c.strokeStyle = '#1b3a4a';
+    c.lineWidth = 10;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(BX + 8, 6);
+    c.quadraticCurveTo(BX + R * 0.82, 8, BX + R * 0.78, 32);
+    c.quadraticCurveTo(BX + R * 0.82, 56, BX + 8, 58);
+    c.stroke();
+    c.strokeStyle = grad(BX, 6, BX + R, 58, '#f4feff', '#bfe9ff', '#5fb4e8');
+    c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(BX + 8, 6);
+    c.quadraticCurveTo(BX + R * 0.82, 8, BX + R * 0.78, 32);
+    c.quadraticCurveTo(BX + R * 0.82, 56, BX + 8, 58);
+    c.stroke();
+    c.restore();
+    // 弓弦
+    line(
+      [
+        [BX + 8, 6],
+        [BX + 8, 58],
+      ],
+      '#e8f6ff',
+      1.6,
+      0.9,
+    );
+    // 弓梢冰晶
+    fxDiamond(c, BX + 8, 5, 3.4, '#d8fbff', 0.3, 0.95);
+    fxDiamond(c, BX + 8, 59, 3.4, '#d8fbff', -0.3, 0.95);
+    // 雪花
+    for (let i = 0; i < 3; i++) fxSpark(c, 26 + i * 8, 42 + i * 4, 4, '#bfe9ff');
+    glow(BX + R * 0.7, 32, 16, '#bfe9ff55');
+  } else if (id === 'yofukuro') {
+    // 双镰：两把弯镰从握点向前探出
+    hilt(0, 30, '#2a1016', '#ff5a6e');
+    for (const dir of [-1, 1]) {
+      const ys = 32 + dir * 8;
+      poly(
+        [
+          [30, ys - 3],
+          [30 + L * 0.55, ys - 6 - dir * 5],
+          [30 + L, ys - dir * 18],
+          [30 + L - 8, ys - dir * 8],
+          [30 + L * 0.56, ys + 3 - dir * 5],
+          [30, ys + 3],
+        ],
+        grad(30, ys - 10, 30 + L, ys + 8, '#ffd7d7', '#ff5a6e', '#8f1d2c'),
+        OUT,
+        2.6,
+      );
+      line(
+        [
+          [34, ys - 2],
+          [30 + L * 0.6, ys - 5 - dir * 5],
+          [30 + L - 4, ys - dir * 16],
+        ],
+        '#ffffff',
+        1.6,
+        0.85,
+      );
+      c.beginPath();
+      c.arc(30 + L * 0.58, ys - dir * 5, 3, 0, TAU);
+      c.fillStyle = GOLD;
+      c.fill();
+    }
+  } else if (id === 'suzaku') {
+    // 连弩：弩身 + 弓臂 + 弦 + 箭槽 + 铜齿轮
+    rect(0, 29, 26, 7, WOOD);
+    rect(24, 27, 62, 11, grad(24, 27, 86, 38, '#8a6a4a', '#3a2a20'));
+    c.strokeStyle = OUT;
+    c.lineWidth = 1.6;
+    c.strokeRect(24, 27, 62, 11);
+    rect(44, 25, 26, 4, '#7fe0b0');
+    rect(44, 37, 26, 4, '#7fe0b0');
+    // 弓臂
+    c.save();
+    c.strokeStyle = '#3a2a20';
+    c.lineWidth = 9;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(84, 8);
+    c.quadraticCurveTo(24 + L * 0.82, 10, 24 + L * 0.78, 32);
+    c.quadraticCurveTo(24 + L * 0.82, 54, 84, 56);
+    c.stroke();
+    c.strokeStyle = grad(84, 8, 24 + L, 56, '#f0fff5', '#7fe0b0', '#2a7a5a');
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(84, 8);
+    c.quadraticCurveTo(24 + L * 0.82, 10, 24 + L * 0.78, 32);
+    c.quadraticCurveTo(24 + L * 0.82, 54, 84, 56);
+    c.stroke();
+    c.restore();
+    // 弦
+    line(
+      [
+        [84, 8],
+        [78, 32],
+        [84, 56],
+      ],
+      '#f0fff5',
+      1.6,
+      0.9,
+    );
+    // 弩箭
+    line(
+      [
+        [44, 32],
+        [24 + L + 6, 32],
+      ],
+      '#d8ffe8',
+      3,
+      0.95,
+    );
+    poly(
+      [
+        [24 + L + 16, 32],
+        [24 + L + 4, 27],
+        [24 + L + 6, 32],
+        [24 + L + 4, 37],
+      ],
+      '#7fe0b0',
+      OUT,
+      1.8,
+    );
+    // 铜齿轮
+    c.beginPath();
+    c.arc(52, 38, 8, 0, TAU);
+    c.fillStyle = GOLD;
+    c.fill();
+    c.strokeStyle = OUT;
+    c.lineWidth = 2;
+    c.stroke();
+    c.beginPath();
+    c.arc(52, 38, 3.2, 0, TAU);
+    c.fillStyle = '#3a2a20';
+    c.fill();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      rect(52 + Math.cos(a) * 9 - 1.5, 38 + Math.sin(a) * 9 - 1.5, 3, 3, GOLD);
+    }
+  } else if (id === 'ryusei') {
+    // 方天戟：长杆 + 月牙侧刃 + 星芒枪头
+    hilt(0, 30, '#2a2038', '#c39bff');
+    rect(30, 30, 112, 5, grad(30, 30, 142, 35, '#5a4a7a', '#2a2038', '#c39bff'));
+    for (let i = 0; i < 5; i++) rect(44 + i * 20, 30, 4, 5, GOLD);
+    // 侧月牙
+    poly(
+      [
+        [24 + L - 42, 26],
+        [24 + L - 30, 8],
+        [24 + L - 14, 4],
+        [24 + L - 24, 24],
+        [24 + L - 16, 40],
+        [24 + L - 32, 46],
+        [24 + L - 42, 34],
+      ],
+      grad(24 + L - 44, 6, 24 + L - 12, 46, '#f2e8ff', '#c39bff', '#5a3a9a'),
+      OUT,
+      2.4,
+    );
+    // 枪头
+    poly(
+      [
+        [24 + L - 14, 32],
+        [24 + L + 2, 20],
+        [24 + L + 20, 32],
+        [24 + L + 2, 44],
+      ],
+      grad(24 + L - 14, 20, 24 + L + 20, 44, '#ffffff', '#c39bff', '#6a48b8'),
+      OUT,
+      2.4,
+    );
+    line(
+      [
+        [24 + L - 10, 32],
+        [24 + L + 14, 32],
+      ],
+      '#ffffff',
+      2,
+      0.9,
+    );
+    rect(24 + L - 20, 28, 7, 8, GOLD);
+    glow(24 + L + 6, 32, 20, '#c39bff88');
+    for (let i = 0; i < 3; i++) fxSpark(c, 24 + L - 24 + i * 12, 18 - i * 4, 4, '#f2e8ff');
+  } else if (id === 'kyuyu') {
+    // 战锤：长柄 + 巨型方锤头
+    hilt(0, 40, '#1e2a2a', '#6ff2c8');
+    rect(40, 30, 48, 5, grad(40, 30, 88, 35, '#4a6a62', '#20302e', '#6ff2c8'));
+    for (let i = 0; i < 4; i++) rect(48 + i * 10, 30, 3, 5, GOLD);
+    poly(
+      [
+        [82, 22],
+        [96, 8],
+        [24 + L - 10, 6],
+        [24 + L + 2, 18],
+        [24 + L + 2, 46],
+        [24 + L - 10, 58],
+        [96, 56],
+        [82, 42],
+      ],
+      grad(88, 6, 24 + L, 58, '#d6fff4', '#3a8a7a', '#12201f', '#6ff2c8'),
+      OUT,
+      3.2,
+    );
+    rect(24 + L - 26, 6, 8, 52, GOLD);
+    for (let i = 0; i < 3; i++) {
+      rect(24 + L - 18, 8 + i * 4, 14, 2, 'rgba(255,255,255,0.55)');
+      rect(24 + L - 18, 48 + i * 2, 14, 2, 'rgba(0,0,0,0.3)');
+    }
+    fxDiamond(c, 24 + L + 4, 32, 5, '#c9fff2', 0, 0.95);
+    fxDiamond(c, 90, 10, 4, '#c9fff2', 0.2, 0.9);
+    fxDiamond(c, 90, 54, 4, '#c9fff2', -0.2, 0.9);
+    glow(24 + L - 22, 32, 22, '#6ff2c866');
+  } else if (id === 'amaterasu') {
+    // 日轮神剑：金白刃 + 日轮 + 日辉
+    hilt(0, 26, '#2a1e1a', '#ffe27a');
+    // 日轮
+    glow(40, 32, 24, '#ffe27a88');
+    c.beginPath();
+    c.arc(40, 32, 12, 0, TAU);
+    c.fillStyle = '#ffd25a';
+    c.fill();
+    c.strokeStyle = '#fffbe8';
+    c.lineWidth = 2.4;
+    c.stroke();
+    fxSunRays(c, 40, 32, 18, 10, '#ffe27a', 0.95, 0.2);
+    c.beginPath();
+    c.arc(40, 32, 6, 0, TAU);
+    c.fillStyle = '#fffbe8';
+    c.fill();
+    // 神剑
+    poly(
+      [
+        [50, 22],
+        [50 + L * 0.58, 10],
+        [50 + L, 3],
+        [50 + L + 2, 15],
+        [50 + L * 0.6, 32],
+        [50, 42],
+      ],
+      grad(50, 4, 50 + L, 36, '#fffbe8', '#ffe27a', '#d98a1f'),
+      OUT,
+      2.8,
+    );
+    line(
+      [
+        [54, 23],
+        [50 + L - 6, 7],
+      ],
+      '#ffffff',
+      2.2,
+      0.95,
+    );
+    for (let i = 0; i < 3; i++) fxSpark(c, 70 + i * 16, 20 - i * 3, 5, '#fff6c8');
+    glow(50 + L, 9, 20, '#ffe27a99');
+  }
+  // 统一加一圈极淡的环境边光，让道具在暗底上更亮
+  c.save();
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = 'rgba(255,240,210,0.06)';
+  c.fillRect(0, 0, PROP_W, PROP_H);
+  c.restore();
+  return { canvas: cv, white: propWhite(cv), len: L, real: false };
+}
+
+function buildFallbackProps() {
+  const map = {};
+  for (const id of WEAPON_ORDER) {
+    const w = WEAPONS[id];
+    if (w) map[id] = fallbackProp(id, w);
+  }
+  return map;
+}
+
+// 读取 assets/weapon-props.png（单行 18 格 × 192×64，顺序 = WEAPON_ORDER）；缺图/解码失败 → 程序化回退。
+async function loadWeaponProps() {
+  try {
+    const img = new Image();
+    img.src = PROP_URL;
+    await img.decode();
+    const n = WEAPON_ORDER.length;
+    if (img.naturalWidth >= n * 64 && img.naturalHeight >= 32) {
+      const cw = img.naturalWidth / n;
+      const map = {};
+      for (let i = 0; i < n; i++) {
+        const id = WEAPON_ORDER[i];
+        const cv = document.createElement('canvas');
+        cv.width = PROP_W;
+        cv.height = PROP_H;
+        const c = cv.getContext('2d');
+        c.imageSmoothingEnabled = false;
+        c.drawImage(img, cw * i, 0, cw, img.naturalHeight, 0, 0, PROP_W, PROP_H);
+        let maxX = PROP_GX + 10,
+          minX = PROP_GX,
+          has = false;
+        try {
+          const d = c.getImageData(0, 0, PROP_W, PROP_H).data;
+          for (let y = 0; y < PROP_H; y++)
+            for (let x = 0; x < PROP_W; x++)
+              if (d[(y * PROP_W + x) * 4 + 3] > 26) {
+                has = true;
+                if (x > maxX) maxX = x;
+                if (x < minX) minX = x;
+              }
+        } catch {}
+        map[id] = { canvas: cv, white: propWhite(cv), len: Math.max(20, has ? maxX - PROP_GX : 100), real: true };
+      }
+      return map;
+    }
+  } catch {}
+  return null;
+}
+
+// 武器道具的握持长度（脚底局部像素）
+function propLength(wp) {
+  return wp ? wp.target : 0;
+}
+
+// 计算某帧的武器姿态：锚点 / 角度 / 缩放 / 隐藏 / 残影数量。
+// 基础锚点来自 GRIP（9 帧姿势），出招时在 live 段按动作类型驱动武器挥动方向。
+function weaponPose(stage, f, frame, a) {
+  const w = WEAPONS[f.weapon] || WEAPONS.katana;
+  if (!w || (f.id && stage.practice)) return null;
+  const v = WEAPON_VIEW[w.id] || WEAPON_VIEW.katana;
+  const unit = BODY_K[f.id] ?? 1;
+  const g = (GRIP[f.id] || GRIP[0])[frame] || [0, -60, 0];
+  let x = g[0] + (v.dx || 0) * unit;
+  let y = g[1] + (v.dy || 0) * unit;
+  let ang = g[2] + (v.da || 0);
+  let lenK = 1;
+  let hide = false;
+  let ghosts = 0;
+  let flash = 0;
+  const mv = a && f.act === 'attack' ? moveOf(f, a) : null;
+  // 倒地时武器杵地；扇/弓/弩放低
+  if (frame === 8) ang = v.down || 1.52;
+  if (mv) {
+    const kind = mv.kind;
+    const t = f.age - a.wind;
+    const live = Math.max(0.04, a.live);
+    const q = clamp(t / live, 0, 1);
+    const e = easeOut(q);
+    const active = t >= -0.02 && t <= live + 0.05;
+    const pW = clamp(f.age / Math.max(0.01, a.wind), 0, 1);
+    if (kind === 'shoot' || kind === 'shootbig' || kind === 'shootult') {
+      // 弓/弩：全程平举瞄准；蓄力略后拉，释放后坐
+      if (f.age < a.wind) {
+        x -= 5 * pW * unit;
+        ang = -0.06 - 0.05 * pW;
+      } else {
+        const kick = Math.sin(clamp(q * 5, 0, 1) * Math.PI);
+        x += 4 * unit * kick - 2 * q;
+        ang = -0.06 + 0.1 * kick - 0.05 * q;
+      }
+    } else if (active && (kind === 'slash' || kind === 'twin')) {
+      // 横斩 / 斜斩：手前伸，武器从斜上扫到前下
+      x += 7 * unit * e;
+      y += -2 + 3 * e;
+      ang = lerp(-1.24, 0.44, e);
+    } else if (active && (kind === 'sweep' || kind === 'twinsweep' || kind === 'hooksweep')) {
+      // 横扫：压低重心，武器低而宽地扫过
+      x += 4 * unit * e;
+      y -= 22 * unit;
+      ang = lerp(-1.04, 0.34, e);
+    } else if (active && kind === 'uppercut') {
+      // 上挑：由低到高
+      x += 6 * unit * e;
+      y = lerp(g[1] - 8 * unit, g[1] - 25 * unit, e);
+      ang = lerp(0.58, -1.26, e);
+    } else if (active && (kind === 'overhead' || kind === 'smash' || kind === 'smashult' || kind === 'solarult' || kind === 'ultslash')) {
+      // 重劈 / 重砸 / 大奥义斩：高举→砸下；live 段从举高角度扫到落点
+      if (frame === 4) {
+        x += 6 * unit * e;
+        ang = lerp(-1.36, 0.5, e);
+      } else {
+        x += 3 * unit * e;
+        y = lerp(g[1] - 6 * unit, g[1], e);
+        ang = lerp(-1.4, kind === 'smash' || kind === 'smashult' ? 0.26 : 0.2, e);
+      }
+    } else if (active && (kind === 'thrust' || kind === 'twinthrust' || kind === 'thrustult')) {
+      // 突刺：平推；长枪/长戟推得更远
+      const push = (kind === 'thrustult' ? 28 : kind === 'twinthrust' ? 12 : 16) * unit;
+      x += push * e;
+      y += (mv.execute ? 0 : 0);
+      ang = lerp(-0.07, 0.02, e);
+    } else if (active && (kind === 'hook' || kind === 'twinhook')) {
+      x += 5 * unit * e;
+      y += -2;
+      ang = lerp(-0.98, 0.44, e);
+    } else if (active && (kind === 'fan' || kind === 'fanthrow' || kind === 'fanult')) {
+      x += 6 * unit * e;
+      if (frame === 5) y -= 14 * unit;
+      ang = lerp(-1.04, 0.5, e);
+      if ((kind === 'fanthrow' || kind === 'fanult') && t > 0.05) hide = true;
+    } else if (active && kind === 'wave') {
+      if (f.attack === 'infernowave') {
+        y = lerp(g[1] - 6 * unit, g[1], e);
+        ang = lerp(-1.36, 0.24, e);
+      } else {
+        x += 8 * unit * e;
+        ang = lerp(-1.18, 0.42, e);
+      }
+    } else if (active && (kind === 'spin' || kind === 'spinult')) {
+      // 回旋：整圈甩动（live 段转满 360°），带残影
+      const rot = easeInOut(clamp(t / (live + 0.06), 0, 1));
+      const sa = -1.35 + TAU * rot;
+      x = 16 * unit + Math.sin(sa) * 7 * unit;
+      y = -66 * unit + Math.cos(sa) * 5 * unit;
+      ang = sa;
+      ghosts = 4;
+    } else if (active && kind === 'dive') {
+      x += 6 * unit * e;
+      y -= 8 * unit;
+      ang = lerp(0.72, 1.18, e);
+    } else if (active && kind === 'grab') {
+      x += 6 * unit * e;
+      y -= 2;
+      ang = lerp(0.1, 0.32, e);
+    }
+  }
+  // 目标长度与地面限位（武器尖不深插入地面；倒地/下劈时略收）
+  let target = (v.len || 90) * unit * lenK;
+  const tipY = y + Math.sin(ang) * target;
+  if (tipY > 14 && Math.sin(ang) > 0.22) {
+    const lim = (14 - y) / Math.sin(ang);
+    if (lim > 0) target = Math.max(target * 0.42, Math.min(target, lim));
+  }
+  return { id: w.id, x, y, ang, target, hide, ghosts, frame };
+}
+
+// 在给定局部变换（角色脚底原点、面向已镜像）中画武器道具（含白闪剪影）。
+function drawWeaponLocal(stage, c, wp, flash = 0) {
+  if (!wp || wp.hide) return;
+  const prop = stage.props[wp.id] || stage.props.katana;
+  if (!prop) return;
+  const s = wp.target / Math.max(12, prop.len);
+  c.save();
+  c.translate(wp.x, wp.y);
+  c.rotate(wp.ang);
+  c.drawImage(prop.canvas, -PROP_GX * s, -PROP_GY * s, PROP_W * s, PROP_H * s);
+  if (flash > 0) {
+    c.globalAlpha = Math.min(1, flash);
+    c.drawImage(prop.white, -PROP_GX * s, -PROP_GY * s, PROP_W * s, PROP_H * s);
+  }
+  c.restore();
+}
+
+// —— 通用特效片段：尘、光刃、锁链、扇面、箭矢 ——
+function fxDust(c, x, p, color, n = 6, spread = 80) {
+  if (lowMotion) return;
+  for (let i = 0; i < n; i++) {
+    const v = i / Math.max(1, n - 1);
+    const dx = x + (v - 0.5) * spread + (p - 0.5) * 18 * (i % 2 ? 1 : -1);
+    const dy = -4 - Math.abs(Math.sin(i * 2.1 + 0.5)) * (8 + 16 * p);
+    c.save();
+    c.globalAlpha = clamp(0.55 - p * 0.32, 0, 1) * 0.9;
+    c.fillStyle = i % 2 ? '#c9a27a' : '#8a6a4a';
+    c.beginPath();
+    c.arc(dx, dy, 3 + (i % 3) * 2 + p * 3, 0, TAU);
+    c.fill();
+    c.restore();
+  }
+}
+function fxBeam(c, x1, y1, x2, y2, col1, col2, thick = 6, alpha = 1, tip = true) {
+  if (Math.hypot(x2 - x1, y2 - y1) < 2) return;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.lineCap = 'round';
+  for (const [col, w, a] of [
+    [col1, thick * 3.4, 0.22],
+    [col1, thick * 1.9, 0.5],
+    [col2, thick * 0.95, 0.9],
+    ['#ffffff', Math.max(1.4, thick * 0.38), 1],
+  ]) {
+    c.strokeStyle = col;
+    c.globalAlpha = alpha * a;
+    c.lineWidth = w;
+    c.beginPath();
+    c.moveTo(x1, y1);
+    c.lineTo(x2, y2);
+    c.stroke();
+  }
+  c.restore();
+  if (tip) {
+    fxGlow(c, x2, y2, 28 + thick * 1.6, col1 + 'cc', alpha);
+    fxSpark(c, x2, y2, 14 + thick * 0.9, '#ffffff');
+  }
+}
+function fxChain(c, x1, y1, x2, y2, col, col2, alpha = 1, sag = 18, links = 9) {
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  let px = x1,
+    py = y1;
+  for (let i = 1; i <= links; i++) {
+    const v = i / links;
+    const x = lerp(x1, x2, v),
+      y = lerp(y1, y2, v) + Math.sin(v * Math.PI) * sag;
+    const len = Math.hypot(x - px, y - py) || 1;
+    c.strokeStyle = i % 2 ? col2 : col;
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.ellipse((px + x) / 2, (py + y) / 2, len * 0.56, 2.8, Math.atan2(y - py, x - px), 0, TAU);
+    c.stroke();
+    px = x;
+    py = y;
+  }
+  c.restore();
+}
+// 半透明折扇扇面：内淡外浓的径向渐变 + 金扇骨 + 外缘描边 + 扇面纹路（不遮住角色）。
+function fxFanWedge(c, x, y, R, a0, a1, pal, alpha = 1, ribs = 6) {
+  if (R <= 2 || Math.abs(a1 - a0) < 0.05) return;
+  c.save();
+  c.translate(x, y);
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  // 扇面：靠近手的位置几乎透明，越靠外缘越亮
+  const g = c.createRadialGradient(0, 0, R * 0.16, 0, 0, R);
+  g.addColorStop(0, pal[0]);
+  g.addColorStop(0.55, pal[1]);
+  g.addColorStop(1, pal[2]);
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.arc(0, 0, R, a0, a1);
+  c.closePath();
+  c.fill();
+  // 扇面内圈纹路
+  c.strokeStyle = 'rgba(255,244,214,0.5)';
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.arc(0, 0, R * 0.86, a0 + 0.1, a1 - 0.1);
+  c.stroke();
+  // 金色扇骨
+  c.strokeStyle = 'rgba(255,238,190,0.85)';
+  c.lineWidth = 1.7;
+  for (let i = 0; i <= ribs; i++) {
+    const aa = lerp(a0, a1, i / ribs);
+    c.beginPath();
+    c.moveTo(Math.cos(aa) * R * 0.12, Math.sin(aa) * R * 0.12);
+    c.lineTo(Math.cos(aa) * R, Math.sin(aa) * R);
+    c.stroke();
+  }
+  // 外缘金边
+  c.strokeStyle = '#ffe9a8';
+  c.lineWidth = 2.8;
+  c.beginPath();
+  c.arc(0, 0, R, a0, a1);
+  c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.75)';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.arc(0, 0, R - 4, a0 + 0.06, a1 - 0.06);
+  c.stroke();
+  c.restore();
+}
+// 扇面配色：半透明金（由武器色推导），不再用整块不透明 color2。
+function fanPalette(w) {
+  const c1 = (w && w.color) || '#ffe08a',
+    c2 = (w && w.color2) || '#fff8d8';
+  return [rgba(c1, 0.1), rgba(c1, 0.34), rgba(c2, 0.72)];
+}
+// 箭矢 / 弩矢（尖端在 x, y，朝 +x）
+function fxArrow(c, x, y, w, o = {}) {
+  const { big = false, kind = 'arrow', alpha = 1, trail = 0 } = o;
+  const c1 = w.color || '#bfe9ff',
+    c2 = w.color2 || '#ffffff';
+  const b = big ? 1.55 : 1;
+  const bolt = kind === 'bolt' || w.id === 'suzaku';
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  if (trail > 0) {
+    const g = c.createLinearGradient(x - trail, 0, x, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, c1 + 'dd');
+    c.strokeStyle = g;
+    c.lineWidth = 5 * b;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(x - trail, y);
+    c.lineTo(x - 2, y);
+    c.stroke();
+    fxGlow(c, x, y, 26 * b, c1 + '99');
+  }
+  c.restore();
+  c.save();
+  c.globalAlpha = alpha;
+  const shaftLen = bolt ? 34 * b : 62 * b;
+  c.strokeStyle = bolt ? '#3a2a1c' : '#e8f6ff';
+  c.lineWidth = (bolt ? 3.6 : 2.6) * b;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x - shaftLen, y);
+  c.lineTo(x - 8 * b, y);
+  c.stroke();
+  c.strokeStyle = c1;
+  c.lineWidth = 1.4 * b;
+  c.beginPath();
+  c.moveTo(x - shaftLen * 0.8, y);
+  c.lineTo(x - 10 * b, y);
+  c.stroke();
+  c.fillStyle = c2;
+  c.beginPath();
+  if (bolt) {
+    c.moveTo(x + 13 * b, y);
+    c.lineTo(x - 2 * b, y - 5.4 * b);
+    c.lineTo(x + 2 * b, y);
+    c.lineTo(x - 2 * b, y + 5.4 * b);
+  } else {
+    c.moveTo(x + 15 * b, y);
+    c.lineTo(x, y - 5.8 * b);
+    c.lineTo(x + 4 * b, y);
+    c.lineTo(x, y + 5.8 * b);
+  }
+  c.closePath();
+  c.fill();
+  c.fillStyle = c1;
+  c.beginPath();
+  c.moveTo(x + 7 * b, y);
+  c.lineTo(x + 1 * b, y - 2.4 * b);
+  c.lineTo(x + 1 * b, y + 2.4 * b);
+  c.closePath();
+  c.fill();
+  c.fillStyle = bolt ? '#7fe0b0' : c1;
+  for (const s of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(x - shaftLen + 6 * b, y);
+    c.lineTo(x - shaftLen - 7 * b, y + s * 7.5 * b);
+    c.lineTo(x - shaftLen + 14 * b, y + s * 1.6 * b);
+    c.closePath();
+    c.fill();
+  }
+  if (bolt) {
+    c.fillStyle = '#e8b955';
+    c.beginPath();
+    c.moveTo(x - shaftLen - 2 * b, y);
+    c.lineTo(x - shaftLen + 8 * b, y - 5 * b);
+    c.lineTo(x - shaftLen + 8 * b, y + 5 * b);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = c1;
+    c.lineWidth = 1.6;
+    c.globalAlpha = alpha * 0.7;
+    c.beginPath();
+    c.arc(x - shaftLen * 0.55, y, 7 * b, 0, TAU);
+    c.stroke();
+  }
+  if (w.id === 'shimohane' && trail > 0) {
+    for (let i = 0; i < 4; i++)
+      fxDiamond(c, x - shaftLen * (0.3 + i * 0.2), y + Math.sin(i * 3.1 + x * 0.12) * 7, 2.4 + (i % 2), i % 2 ? '#eaffff' : '#bfe9ff', x * 0.02 + i, 0.8);
+  }
+  c.restore();
+}
+
+// 静态月牙（飞行道具用；与 fxArc 同一几何，但整段显示、不随进度淡出）。
+function fxCrescent(c, x, y, r, hh, pal, thick = 28, alpha = 1, tilt = 0, a0 = -1.28, a1 = 1.28) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(tilt);
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  for (let j = 0; j < 3; j++) {
+    c.fillStyle = pal[j];
+    c.beginPath();
+    for (let i = 0; i <= 20; i++) {
+      const th = lerp(a0, a1, i / 20);
+      c.lineTo(Math.cos(th) * r, Math.sin(th) * hh);
+    }
+    const T = [thick, thick * 0.46, thick * 0.15][j];
+    for (let i = 20; i >= 0; i--) {
+      const th = lerp(a0, a1, i / 20);
+      const t2 = T * Math.pow(Math.sin((i / 20) * Math.PI), 0.8);
+      c.lineTo(Math.cos(th) * (r - t2), (hh - t2 * 0.72) * Math.sin(th));
+    }
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+}
+
+// 命中时按武器补一点小差异（不改变原 hit 的闪白/速度线/冲击星/法阵/伤害逻辑）。
+function weaponHitFlavor(stage, wid, f, source, sx, sy, wc, wc2, data) {
+  const fy = FLOOR;
+  switch (wid) {
+    case 'raikiri':
+      stage.bolt(sx - 26, sy - 30, sx + 24, sy + 22, '#e8d4ff', 0.16);
+      stage.burst(sx, sy, 8, ['#ffffff', '#e8d4ff'], 1.3);
+      break;
+    case 'gokuen':
+    case 'onimaru':
+    case 'rekkigan':
+    case 'kyuyu':
+      stage.burst(sx, sy, 8, ['#ffe0b0', '#c98b5a'], 0.9, 'shard');
+      stage.burst(f.x, fy - 2, 8, ['#c9a27a', '#8a6a4a'], 0.5);
+      break;
+    case 'eclipse':
+    case 'eclipseTrue':
+      stage.ring(sx, sy, '#9a6cff', 86, 0.3, 3);
+      stage.burst(sx, sy, 8, ['#c9a3ff', '#ffe08a'], 1.1, 'shard');
+      break;
+    case 'amaterasu':
+      stage.ring(sx, sy, '#ffe27a', 132, 0.36, 4);
+      stage.burst(sx, sy, 9, ['#fff6c8', '#ffd25a'], 1.1, 'shard');
+      break;
+    case 'onibi':
+      stage.ring(sx, sy, '#7fffe0', 88, 0.3, 3);
+      stage.burst(sx, sy, 8, ['#d6fff8', '#7fffe0'], 0.9);
+      break;
+    case 'karasu':
+      stage.burst(sx, sy, 8, ['#0e1b14', '#53ffba'], 1.1, 'shard');
+      break;
+    case 'yofukuro':
+      stage.burst(sx, sy, 8, ['#2a0a12', '#ff8a98'], 1.1, 'shard');
+      break;
+    case 'shimohane':
+      stage.burst(sx, sy, 8, ['#eaffff', '#bfe9ff'], 1.0);
+      break;
+    case 'suzaku':
+      stage.ring(sx, sy, '#e8b955', 76, 0.26, 3);
+      stage.burst(sx, sy, 8, ['#d8ffe8', '#e8b955'], 1.1, 'shard');
+      break;
+    case 'ryusei':
+      stage.burst(sx, sy, 8, ['#f2e8ff', '#c39bff'], 1.2, 'shard');
+      break;
+    case 'fan':
+      stage.burst(sx, sy, 8, ['#fff3c8', '#ffd76c'], 1.0, 'shard');
+      break;
+    default:
+      break;
+  }
+}
+
+// 重武器/长兵判定：横扫更大更重
+function heavyish(w) {
+  return w.family === 'heavy' || w.family === 'polearm';
+}
+
 const SPRITE_URLS = {
-  ronin: 'assets/ronin.png',
-  oni: 'assets/oni.png',
-  raven: 'assets/raven.png',
-  fox: 'assets/fox.png',
-  emperor: 'assets/emperor.png',
+  ronin: 'assets/ronin.webp',
+  oni: 'assets/oni.webp',
+  raven: 'assets/raven.webp',
+  fox: 'assets/fox.webp',
+  emperor: 'assets/emperor.webp',
 };
 // 派生角色立绘（保持与底图相同的 3×3 布局；单文件构建时会被内联）
 const CHAR_URLS = {
-  raven_thunder: 'assets/chars/raven_thunder.png',
-  oni_hell: 'assets/chars/oni_hell.png',
-  fox_yaksha: 'assets/chars/fox_yaksha.png',
-  emperor_true: 'assets/chars/emperor_true.png',
-  fox_onibi: 'assets/chars/fox_onibi.png',
-  oni_rekkigan: 'assets/chars/oni_rekkigan.png',
-  raven_shimohane: 'assets/chars/raven_shimohane.png',
-  raven_yofukuro: 'assets/chars/raven_yofukuro.png',
-  emperor_suzaku: 'assets/chars/emperor_suzaku.png',
-  emperor_ryusei: 'assets/chars/emperor_ryusei.png',
-  oni_kyuyu: 'assets/chars/oni_kyuyu.png',
-  fox_amaterasu: 'assets/chars/fox_amaterasu.png',
+  raven_thunder: 'assets/chars/raven_thunder.webp',
+  oni_hell: 'assets/chars/oni_hell.webp',
+  fox_yaksha: 'assets/chars/fox_yaksha.webp',
+  emperor_true: 'assets/chars/emperor_true.webp',
+  fox_onibi: 'assets/chars/fox_onibi.webp',
+  oni_rekkigan: 'assets/chars/oni_rekkigan.webp',
+  raven_shimohane: 'assets/chars/raven_shimohane.webp',
+  raven_yofukuro: 'assets/chars/raven_yofukuro.webp',
+  emperor_suzaku: 'assets/chars/emperor_suzaku.webp',
+  emperor_ryusei: 'assets/chars/emperor_ryusei.webp',
+  oni_kyuyu: 'assets/chars/oni_kyuyu.webp',
+  fox_amaterasu: 'assets/chars/fox_amaterasu.webp',
 };
 // 敌方头像裁切（按底图；派生角色沿用底图布局）
 const PORTRAIT = {
@@ -382,10 +2274,14 @@ class Stage {
   }
   async load() {
     this.scenery = new Scenery();
-    const [base] = await Promise.all([
+    const [base, , loadedProps] = await Promise.all([
       Promise.all(Object.keys(frames).map((name) => loadSprites(name, frames[name]))),
       this.scenery.load(),
+      loadWeaponProps(),
     ]);
+    // 武器道具：优先 assets/weapon-props.png；缺图/解码失败时用程序化回退（18 把造型各异）。
+    this.props = loadedProps || buildFallbackProps();
+    this.props.loaded = !!loadedProps;
     this.library = base;
     this.hero = base[0];
     this.art = [this.hero, base[1]];
@@ -415,6 +2311,7 @@ class Stage {
   }
   enter(d) {
     this.id = d.level;
+    this.practice = !!d.practice;
     this.level = d.encounter || route[0];
     this.scenery.paintWide($('#landscape'), d.level);
     const lv = d.level >= 0 ? d.level : 0;
@@ -510,7 +2407,14 @@ class Stage {
     this.bolts.push({ pts, color, life, t: 0 });
   }
   echo(f) {
-    this.trails.push({ x: f.x, y: f.y, art: this.art[f.id][pose(f)], dir: f.face, t: 0.148 });
+    const frame = visualPose(f);
+    const a = attacks[f.attack];
+    const wp = weaponPose(this, f, frame, a);
+    if (wp) {
+      wp.ghosts = 0;
+      wp.hide = false;
+    }
+    this.trails.push({ x: f.x, y: f.y, art: this.art[f.id][frame], dir: f.face, t: 0.148, wp });
   }
   impactStar(x, y, color, size = 40) {
     this.stars.push({ x, y, color, size, t: 0, life: 0.2, rot: rnd(0, Math.PI) });
@@ -597,6 +2501,8 @@ class Stage {
         }
         if (trait === 'fan') this.burst(sx, sy, 10, ['#fff6d8', '#ffd76c', '#ffeaa8'], 1.15, 'shard');
         if (data.pull) this.bolt(source.x + 16 * source.face, FLOOR - (source.y || 0) - 62 * this.sy, sx, sy, wc, 0.2);
+        // v12：按武器补一点命中差异（不改变原有闪白/速度线/冲击星/法阵逻辑）
+        weaponHitFlavor(this, data.weapon || wp.id || 'katana', f, source, sx, sy, wc, wc2, data);
         this.label(
           f,
           (data.execute ? '处决 −' : data.grab ? '擒 −' : '−') + data.damage,
@@ -696,6 +2602,17 @@ class Stage {
         this.zoom = Math.max(this.zoom, 0.03);
         this.impactStar(f.x, sy - 6, '#ffd9a0', 44);
         this.speedLines(f.x, sy - 6, 10, '#ffe4bd', 0.2);
+        {
+          // v12：重武器落地额外震波（战锤/战斧/大太刀/长戟）
+          const sw = WEAPONS[f.weapon] || WEAPONS.katana;
+          if (sw.family === 'heavy' || sw.family === 'polearm') {
+            this.ring(f.x, FLOOR, sw.color, 168, 0.36, 6);
+            this.ring(f.x, FLOOR, sw.color2 || '#ffffff', 104, 0.26, 3);
+            this.burst(f.x, FLOOR - 4, 12, [sw.color, sw.color2 || '#ffffff'], 0.8);
+            this.shake = Math.max(this.shake, 12);
+            this.zoom = Math.max(this.zoom, 0.03);
+          }
+        }
         break;
       }
       case 'jump':
@@ -983,9 +2900,10 @@ class Stage {
   }
   actor(f) {
     const c = this.ctx,
-      t = this.clock,
-      frame = pose(f),
-      art = this.art[f.id][frame];
+      t = this.clock;
+    const a = attacks[f.attack];
+    const frame = visualPose(f);
+    const art = this.art[f.id][frame];
     const breath = frame === 0 ? Math.round(Math.sin(t * 3.9 + f.id * 3) * 1.6) : 0;
     const hop = f.act === 'run' && !f.y ? Math.round(4 * Math.abs(Math.sin(f.walk * 28))) : 0;
     c.save();
@@ -997,7 +2915,6 @@ class Stage {
     if (f.id && this.awake) this.scenery.aura(this, f);
     if (f.act === 'dash') c.globalAlpha = 0.62;
     if (f.act === 'stun') c.translate(Math.sin(f.age * 32) * 2, 0);
-    const a = attacks[f.attack];
     if (a && f.age < a.wind && (a.armor || a.ult || a.unblockable)) {
       const power = f.age / a.wind;
       this.glow(0, -61, 87, wc + 'ea');
@@ -1029,11 +2946,48 @@ class Stage {
       c.drawImage(art.white, -art.x, -art.y);
       c.globalAlpha = 1;
     }
+    // —— v12：手持武器道具（玩家当前武器 / 各 Boss 本关武器；训练木桩不画）——
+    const wp = weaponPose(this, f, frame, a);
+    if (wp) {
+      if (frame === 0) wp.y += breath;
+      if (wp.ghosts) {
+        for (let g = wp.ghosts; g >= 1; g--) {
+          const gh = { ...wp, ang: wp.ang - g * 0.46, ghosts: 0 };
+          c.save();
+          c.globalAlpha = (0.22 * (wp.ghosts - g + 1)) / wp.ghosts;
+          drawWeaponLocal(this, c, gh, 0);
+          c.restore();
+        }
+      }
+      drawWeaponLocal(this, c, wp, f.glow > 0 ? Math.min(1, f.glow * 6) : 0);
+      // 弓/弩蓄力：搭箭微光 + 拉满提示（玩家与 Boss 共用）
+      if (a && f.act === 'attack' && f.age < a.wind) {
+        const mv = moveOf(f, a);
+        if (mv.kind === 'shoot' || mv.kind === 'shootbig' || mv.kind === 'shootult') {
+          const k = clamp(f.age / Math.max(0.01, a.wind), 0, 1);
+          const u = BODY_K[f.id] ?? 1;
+          const hx = 58 * u,
+            hy = -76 * u;
+          this.glow(hx + 14, hy, 14 + 22 * k, wc + 'cc');
+          if (k > 0.32 || a.ult || mv.kind === 'shootbig') {
+            fxArrow(c, hx + 20 + 8 * k, hy, w, { big: mv.kind === 'shootbig' || !!a.ult, kind: w.id === 'suzaku' ? 'bolt' : 'arrow', alpha: 0.5 + 0.45 * k, trail: 18 + 34 * k });
+          }
+          this.glow(hx + 12, hy, 30 + 34 * k, wc2 + '99');
+          if (k > 0.5 && (mv.kind === 'shootbig' || a.ult)) fxRingLocal(c, hx + 10, hy, 18 + 40 * k, 18 + 40 * k, wc2, 2.4, (k - 0.5) * 1.4);
+        }
+      }
+    }
+    // 待机时武器流光（沿武器尖端移动）
     if (frame === 0 && (!f.id || this.id <= 0)) {
       const u = (t * 0.46 + f.id * 0.56) % 1,
         shine = 1 - Math.abs(u * 2 - 1);
-      const x = f.id ? 25 + 64 * u : 24 + 55 * u;
-      const y = f.id ? -62 - 52 * u + Math.sin(u * Math.PI) * 4 : -60 - 51 * u + Math.sin(u * Math.PI) * 2;
+      let x = f.id ? 25 + 64 * u : 24 + 55 * u;
+      let y = f.id ? -62 - 52 * u + Math.sin(u * Math.PI) * 4 : -60 - 51 * u + Math.sin(u * Math.PI) * 2;
+      if (wp) {
+        const L = wp.target;
+        x = lerp(wp.x, wp.x + Math.cos(wp.ang) * L * 0.86, u);
+        y = lerp(wp.y, wp.y + Math.sin(wp.ang) * L * 0.86, u);
+      }
       c.globalCompositeOperation = 'lighter';
       this.glow(x, y + breath, 12, wc + '8a');
       if (shine > 0.48) {
@@ -1042,15 +2996,23 @@ class Stage {
         c.fillRect(Math.round(x - len), Math.round(y + breath), len * 2 + 1, 1);
         c.fillRect(Math.round(x), Math.round(y + breath - len), 1, len * 2 + 1);
       }
+      c.globalCompositeOperation = 'source-over';
     }
     if (f.act === 'block' && f.guardWindow > 0) this.glow(17, -65, 44, '#6affffac');
     if (f.id && a && f.age < a.wind && !lowMotion) {
-      // 起手刀光：快招从第一帧就亮，慢招在落下前约 0.3 秒出现，方便读招。
+      // 起手刀光：落在武器尖端，方便读招（快招从第一帧就亮，慢招在落下前约 0.3 秒出现）。
       const left = a.wind - f.age;
       const lead = Math.min(0.2, a.wind * 0.8);
       const size = Math.round(15 * Math.max(0, 1 - Math.abs(left - lead) * 11));
       if (size > 0) {
-        const [x, y] = frame === 3 ? [-16, -131] : [22, -114];
+        let x = frame === 3 ? -16 : 22,
+          y = frame === 3 ? -131 : -114;
+        if (wp) {
+          x = wp.x + Math.cos(wp.ang) * wp.target * 0.92;
+          y = wp.y + Math.sin(wp.ang) * wp.target * 0.92;
+          if (y > -22) y = -22;
+          if (y < -160) y = -160;
+        }
         const glint = a.warn === '突' ? '#5ad8ff' : a.warn ? '#ff5a2e' : '#ffae37';
         this.glow(x, y, size * 2, glint + 'f7');
         c.fillStyle = a.warn === '突' ? '#e6f8ff' : a.warn ? '#ffe6cc' : '#fffcd6';
@@ -1063,45 +3025,487 @@ class Stage {
     }
     c.restore();
   }
+// —— 每个招式的挥砍 / 轨迹 / 冲击。actor 已把坐标系设为「脚底原点、面向镜像」——
   slash(f, a, p) {
-    const c = this.ctx;
-    if (a.melee === false) return;
-    const w = WEAPONS[f.weapon] || WEAPONS.katana;
-    const st = SLASH[f.attack] || {};
-    if (st.skip) return;
-    const pal = weaponPalette(w);
-    const boost = (a.ult ? 1.4 : 1) * (w.family === 'heavy' ? 1.08 : 1);
-    const dir = st.dir || (a.pose === 4 ? -1 : 1);
-    const r = st.r || (a.pose === 4 ? 142 : 126);
-    const hh = st.h || 79;
-    const span = st.span || 2.62;
-    const depth = (st.thick || 39) / 39;
-    const start0 = -span * 0.64;
-    const end = start0 + span * Math.min(1, p * 2.8);
-    const start = start0 + span * Math.max(0, (p - 0.19) / 0.81);
-    c.save();
-    c.translate(0, -64);
-    c.scale(boost, dir * boost);
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = Math.min(1, 2.3 * (1 - p));
-    for (let j = 0; j < 3; j++) {
-      c.fillStyle = pal[j];
-      c.beginPath();
-      for (let i = 0; i <= 34; i++) {
-        const v = i / 34,
-          theta = start + (end - start) * v;
-        c.lineTo(Math.round(Math.cos(theta) * r), Math.round(hh * Math.sin(theta)));
+  const c = this.ctx;
+  const w = WEAPONS[f.weapon] || WEAPONS.katana;
+  const pal = weaponPalette(w);
+  const c1 = w.color || '#8ee8ff',
+    c2 = w.color2 || '#ffffff';
+  const mv = moveOf(f, a);
+  const kind = mv.kind;
+  const fam = w.family;
+  const big = a.ult ? 1.26 : 1;
+  const unit = BODY_K[f.id] ?? 1;
+  const u = unit;
+  const arcFx = (o, pp = p) => {
+    const opt = { ...o, p: pp, pal: o.pal || pal };
+    const res = fxArc(c, opt);
+    if (res && res.pts && res.pts.length)
+      fxAccent(c, w, { kind, p: pp, pts: res.pts, head: [res.hx, res.hy], arc: opt, big: big * (o.big || 1) });
+    return res;
+  };
+
+  if (kind === 'slash' || kind === 'twin') {
+    const isTwin = kind === 'twin';
+    // 重横斩（hcut）/大斜斩：更宽、更厚、带地面尘与气环；普通横斩保持干净利落。
+    const heavySlash = !isTwin && (!!mv.heavy || (fam === 'heavy' && !mv.counter));
+    const r = isTwin ? 140 : mv.counter ? 174 : mv.wide ? 178 : heavySlash ? 166 : 154;
+    const base = {
+      cx: 0,
+      cy: -62,
+      r,
+      hh: isTwin ? 64 : mv.counter ? 76 : mv.wide ? 72 : heavySlash ? 64 : 58,
+      a0: -1.08,
+      a1: 0.82,
+      thick: isTwin ? 36 : mv.counter ? 58 : mv.wide ? 60 : heavySlash ? 54 : 46,
+      tilt: -0.3,
+    };
+    if (isTwin) {
+      arcFx(base);
+      const a2 = { ...base, a0: 0.98, a1: -0.82, hh: 52, r: r - 18, thick: 30, tilt: 0.22 };
+      arcFx(a2, clamp(p * 1.12 - 0.06, 0, 1));
+    } else {
+      arcFx(base);
+      if (mv.counter) {
+        arcFx(
+          { ...base, r: r + 16, hh: base.hh + 8, thick: 14, a0: -1.26, a1: 0.96, tilt: -0.38, pal: [rgba('#ffffff', 0.35), rgba('#ffffff', 0.78), '#ffffff'] },
+          clamp(p * 1.05, 0, 1),
+        );
+        fxRingLocal(c, 42, -64, 36 + 62 * p, 30 + 48 * p, '#ffffff', 3, clamp(1.4 - p * 1.2, 0, 1));
+        for (let i = 0; i < 5; i++) fxLine(c, -34 - i * 8, -98 + i * 13, 42 + i * 7, -98 + i * 13, c2, 1.6, 0.5 * (1 - p));
       }
-      for (let i = 34; i >= 0; i--) {
-        const v = i / 34,
-          theta = start + (end - start) * v,
-          thick = [39, 17, 5][j] * depth * Math.sin(v * Math.PI) * Math.min(1, (end - start) * 0.68);
-        c.lineTo(Math.round(Math.cos(theta) * (r - thick)), Math.round((hh - thick * 0.7) * Math.sin(theta)));
-      }
-      c.fill();
     }
-    if (st.bar || a.pose === 4) c.fillRect(21, -8, st.bar || 131, 3);
+    if (mv.fast) {
+      for (let i = 0; i < 3; i++) fxLine(c, -6 - i * 8, -84 + i * 16, 68 + i * 10, -84 + i * 16, c2, 1.6, 0.45 * (1 - p));
+    }
+    if (heavySlash || mv.wide) {
+      // 重横斩：地面被刀风带起的尘与前方气环，和「重劈」的竖向落点冲击区分开。
+      fxDust(c, 74 * u, p, c1, heavySlash ? 7 : 6, 130);
+      if (p > 0.45) {
+        const q = clamp((p - 0.45) / 0.55, 0, 1);
+        fxRingLocal(c, 92 * u, -38, 18 + 64 * q, 12 + 38 * q, c2, 2.8, clamp(1.35 - p * 1.25, 0, 1));
+        fxRingLocal(c, 92 * u, -38, 10 + 38 * q, 8 + 22 * q, c1, 2, clamp(1.2 - p * 1.2, 0, 1));
+      }
+      for (let i = 0; i < 4; i++) fxLine(c, 30 + i * 12, -96 + i * 12, 116 + i * 10, -84 + i * 12, c2, 2, 0.42 * (1 - p));
+    }
+  } else if (kind === 'overhead') {
+    const heavy = !!mv.heavy;
+    const arc = { cx: 0, cy: -62, r: heavy ? 168 : 150, hh: heavy ? 98 : 88, a0: -1.96, a1: 1.22, thick: heavy ? 58 : 46, tilt: -0.06 };
+    arcFx(arc);
+    if (heavy || mv.charge) fxGround(c, 76 * u, p, w, { big: mv.charge ? 1.24 : 1 });
+    else if (p > 0.7) fxDust(c, 62, p, c1, 5, 70);
+    if (mv.charge) {
+      fxRingLocal(c, 28, -64, 50 + 86 * p, 44 + 74 * p, c2, 3, 0.8 * (1 - p));
+      for (let i = 0; i < 4; i++) fxLine(c, 38 + i * 8, -108 + i * 10, 88 + i * 8, -108 + i * 10, c2, 2, 0.5 * (1 - p));
+    }
+    if (w.id === 'eclipseTrue' || w.id === 'amaterasu') {
+      const q = clamp((p - 0.45) / 0.55, 0, 1);
+      if (q > 0) fxSunRays(c, 82, -14, 34 + 28 * q, 10, c2, 0.7 * (1 - q * 0.6), p * 2);
+    }
+  } else if (kind === 'smash' || kind === 'smashult') {
+    const ult = kind === 'smashult';
+    const fin = !ult && !!mv.final; // 连段收尾的「崩地」：更大弧 + 双震环
+    const arc = { cx: 0, cy: -64, r: ult ? 206 : fin ? 194 : 178, hh: ult ? 104 : fin ? 100 : 94, a0: -2.05, a1: 1.26, thick: ult ? 74 : fin ? 68 : 60, tilt: -0.05 };
+    arcFx(arc, clamp(p * 1.02, 0, 1));
+    if (ult || fin) arcFx({ ...arc, r: fin ? 164 : 176, hh: fin ? 82 : 86, thick: 34, tilt: 0.12, a0: -1.7, a1: 1.1, alpha: 0.9 }, clamp(p * 1.18 - 0.1, 0, 1));
+    const gx = (ult ? 92 : fin ? 86 : 78) * u;
+    fxGround(c, gx, p, w, { big: ult ? 1.55 : fin ? 1.36 : 1.18 });
+    if (p > 0.48) {
+      const q = clamp((p - 0.48) / 0.52, 0, 1);
+      fxRingLocal(c, gx, -4, 22 + 108 * q, 8 + 28 * q, c1, 4, clamp(1.25 - q, 0, 1));
+      fxRingLocal(c, gx, -4, 14 + 66 * q, 5 + 16 * q, c2, 2.4, clamp(1.1 - q, 0, 1));
+      if (ult || fin) {
+        fxRingLocal(c, gx, -4, 40 + 160 * q, 12 + 44 * q, c1, 3, clamp(1.1 - q, 0, 1) * 0.8);
+        for (let i = 0; i < 6; i++) {
+          const aa = -2.7 + i * 0.5;
+          fxLine(c, gx + Math.cos(aa) * 26, -6, gx + Math.cos(aa) * (58 + 60 * q), -8 + Math.sin(aa) * 16, c2, 2.4, 0.55 * clamp(1.2 - q, 0, 1));
+        }
+      }
+    }
+    if (mv.fire || w.id === 'gokuen' || w.id === 'onimaru') {
+      for (let i = 0; i < 7; i++) {
+        const fx0 = gx + (i - 3) * 15 * u,
+          fl = 16 + (i % 3) * 10;
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = clamp(1.2 - p, 0, 1) * 0.85;
+        c.fillStyle = i % 2 ? '#ffb347' : '#ff6a2a';
+        c.beginPath();
+        c.moveTo(fx0 - fl * 0.5, 2);
+        c.quadraticCurveTo(fx0 + 2, -fl * 1.8, fx0 + fl * 0.7, -fl * 0.2);
+        c.quadraticCurveTo(fx0 + 2, 2, fx0 - fl * 0.5, 2);
+        c.fill();
+        c.restore();
+      }
+    }
+    if (w.id === 'kyuyu') {
+      for (let i = 0; i < 6; i++) {
+        const aa = -2.6 + i * 0.55;
+        fxDiamond(c, gx + Math.cos(aa) * (40 + 40 * p), -6 + Math.sin(aa) * (10 + 8 * p), 4 + (i % 2) * 2, i % 2 ? '#c9fff2' : '#6ff2c8', aa, 0.85 * (1 - p * 0.7));
+      }
+    }
+    if (w.id === 'rekkigan') {
+      for (let i = 0; i < 7; i++) {
+        const aa = -2.8 + i * 0.45;
+        fxDiamond(c, gx + Math.cos(aa) * (36 + 36 * p), -8 + Math.sin(aa) * (8 + 7 * p), 4 + (i % 3), i % 2 ? '#ffe0b0' : '#c98b5a', aa, 0.85 * (1 - p * 0.7));
+      }
+    }
+  } else if (kind === 'uppercut') {
+    const arc = { cx: 0, cy: -58, r: fam === 'polearm' ? 174 : 148, hh: 92, a0: 1.02, a1: -1.22, thick: 46, tilt: -0.16 };
+    arcFx(arc);
+    fxDust(c, 46 * u, Math.min(0.9, 0.35 + p * 0.6), c1, 6, 76);
+    for (let i = 0; i < 5; i++) fxLine(c, 20 + i * 9, -6, 34 + i * 11, -88 - i * 10, c2, 1.8, 0.55 * (1 - p));
+    fxRingLocal(c, 44, -74, 14 + 26 * p, 40 + 40 * p, c2, 2.4, clamp(1.2 - p, 0, 1) * 0.65);
+    for (let i = 0; i < 3; i++) fxSpark(c, 62 + i * 14, -96 - i * 22, 6 + (i % 2) * 3, i % 2 ? c2 : c1);
+  } else if (kind === 'sweep' || kind === 'twinsweep' || kind === 'hooksweep') {
+    const twin = kind === 'twinsweep';
+    const hook = kind === 'hooksweep';
+    const r = twin ? 178 : mv.long ? 208 : mv.wide ? 198 : heavyish(w) ? 192 : 184;
+    const base = { cx: 0, cy: -42, r, hh: 38, a0: -1.08, a1: 1.0, thick: 44, tilt: 0.02 };
+    if (twin) {
+      arcFx({ ...base, hh: 50, tilt: -0.16 });
+      arcFx({ ...base, hh: 42, r: r - 18, a0: 0.85, a1: -1.0, tilt: 0.26 }, clamp(p * 1.15 - 0.08, 0, 1));
+    } else {
+      arcFx({ ...base, hh: fam === 'heavy' || mv.heavy ? 48 : 38 });
+      if (hook) fxChain(c, 26 * u, -52, 148 * u, -46, '#ffb15c', '#ffe9c2', 0.85 * clamp(1.5 - p * 1.2, 0, 1), 14, 11);
+      if (mv.long) {
+        for (let i = 0; i < 3; i++) fxLine(c, 34 * u, -58 + i * 12, r * 0.94, -52 + i * 10, c2, 1.8, 0.5 * (1 - p));
+      }
+      if (p > 0.32) fxDust(c, r * 0.52, p, c1, mv.heavy ? 8 : 5, r * 0.86);
+      if (mv.wide || mv.heavy || mv.big) {
+        if (p > 0.5) fxRingLocal(c, r * 0.68, -40, 20 + 60 * (p - 0.5), 14 + 42 * (p - 0.5), c2, 2.6, clamp(1.4 - p * 1.3, 0, 1));
+      }
+      if (hook) {
+        // 钩镰末端弯刃
+        const hx = 148 * u + 14;
+        fxArc(c, { cx: hx, cy: -48, r: 40, hh: 40, a0: -1.15, a1: 0.95, thick: 22, tilt: -0.28, pal, p: clamp(p * 1.25, 0, 1), grow: 3.4 });
+      }
+    }
+  } else if (kind === 'hook' || kind === 'twinhook') {
+    const twin = kind === 'twinhook';
+    const base = { cx: 0, cy: -60, r: 150, hh: 64, a0: -0.98, a1: 0.86, thick: 40, tilt: -0.22 };
+    if (twin) {
+      arcFx(base);
+      arcFx({ ...base, a0: 0.95, a1: -0.8, hh: 52, tilt: 0.2, r: 136 }, clamp(p * 1.15 - 0.06, 0, 1));
+      for (let i = 0; i < 3; i++) fxLine(c, 30, -78 + i * 15, 140, -74 + i * 13, c2, 1.6, 0.45 * (1 - p));
+    } else {
+      arcFx(base);
+      fxChain(c, 24 * u, -64, 130 * u, -58, '#ffb15c', '#ffe9c2', 0.9 * clamp(1.5 - p * 1.1, 0, 1), 22, 11);
+      fxArc(c, { cx: 140 * u, cy: -58, r: 48, hh: 46, a0: -1.2, a1: 1.0, thick: 26, tilt: -0.3, pal, p: clamp(p * 1.3, 0, 1), grow: 3.6 });
+      if (p > 0.55) fxRingLocal(c, 140 * u, -58, 14 + 34 * (p - 0.55), 14 + 34 * (p - 0.55), c2, 2.4, clamp(1.4 - p * 1.2, 0, 1));
+    }
+  } else if (kind === 'fan' || kind === 'fanthrow' || kind === 'fanult') {
+    if (kind === 'fanult') {
+      const fpal = fanPalette(w);
+      const bx = 6 * u,
+        by = -48 * u;
+      for (let k = 0; k < 3; k++) {
+        const pp = clamp(p * 1.35 - k * 0.14, 0, 1);
+        if (pp <= 0) continue;
+        const R = (98 + 60 * easeOut(pp)) * u;
+        fxFanWedge(c, bx + k * 8, by - k * 6, R, -0.96 + k * 0.17 - pp * 0.34, 0.56 + k * 0.15 - pp * 0.2, fpal, clamp(1.45 - pp * 1.1, 0, 1) * 0.78);
+      }
+      fxRingLocal(c, 24 * u, -56 * u, 28 + 112 * p, 24 + 96 * p, c2, 3.6, clamp(1.25 - p, 0, 1));
+      fxRingLocal(c, 24 * u, -56 * u, 40 + 152 * p, 34 + 122 * p, c1, 2.4, clamp(1.05 - p, 0, 1));
+      for (let i = 0; i < 12; i++) {
+        const aa = -2.2 + i * 0.42 + p * 1.4;
+        const rr = 40 + (i % 4) * 26 + 64 * p;
+        fxFeather(c, 24 * u + Math.cos(aa) * rr, -58 * u + Math.sin(aa) * rr * 0.62, 14 + (i % 3) * 4, aa + 0.9, i % 2 ? '#fff3c8' : '#ffd76c', clamp(1.2 - p, 0, 1) * 0.9);
+      }
+      fxDust(c, 84 * u, p, c1, 7, 150);
+    } else {
+      const fpal = fanPalette(w);
+      const pose4 = a.pose === 4;
+      const bx = (pose4 ? 42 : 4) * u,
+        by = (pose4 ? -72 : -46) * u;
+      // 扇面缩小到约 0.8 倍并半透明：角色始终可见；fanthrow 的扇面更小，主要靠飞出去的扇道具表现。
+      const R = (kind === 'fanthrow' ? 92 : pose4 ? 100 : 112) * u * (0.62 + 0.38 * easeOut(clamp(p * 1.6, 0, 1)));
+      const aa0 = -0.96 + p * 0.2,
+        aa1 = 0.64 + p * 0.14;
+      fxFanWedge(c, bx, by, R, aa0, aa1, fpal, clamp(1.55 - p * 1.35, 0, 1) * 0.82);
+      fxFanWedge(c, bx, by, R * 0.62, aa0 + 0.12, aa1 - 0.08, [fpal[0], fpal[1], fpal[2]], clamp(1.35 - p * 1.35, 0, 1) * 0.7);
+      // 羽
+      for (let i = 0; i < 5; i++) {
+        const aa = lerp(aa0, aa1, (i + 0.5) / 5);
+        const rr = R * (0.72 + 0.2 * ((i * 3) % 2));
+        fxFeather(c, bx + Math.cos(aa) * rr, by + Math.sin(aa) * rr, 13 + (i % 2) * 5, aa + 0.8 + p, i % 2 ? '#fff3c8' : '#ffd76c', clamp(1.3 - p * 1.2, 0, 1) * 0.9);
+      }
+      if (kind === 'fanthrow') {
+        // 掷出的扇：离手残影 + 金色风痕（真实飞扇由 drawShots 用扇道具旋转绘制）
+        const q = clamp(p * 1.5, 0, 1);
+        fxFanWedge(c, bx + 90 + 110 * q, by - 4 + 8 * q, (26 + 12 * q) * u, -0.9, 0.9, fpal, clamp(1.2 - p, 0, 1) * 0.8, 4);
+        fxRingLocal(c, bx + 30 + 40 * q, by, 22 + 30 * q, 22 + 30 * q, c2, 2.4, clamp(1.2 - p, 0, 1) * 0.8);
+      }
+      fxRingLocal(c, bx + 18, by, 18 + 34 * p, 18 + 34 * p, c2, 2.4, clamp(1.25 - p, 0, 1) * 0.65);
+      if (p > 0.65) fxDust(c, 72 * u, p, c1, 4, 70);
+    }
+  } else if (kind === 'thrust' || kind === 'twinthrust' || kind === 'thrustult') {
+    if (kind === 'thrustult') {
+      const L = clamp((a.reach || 250) * 1.04, 200, 360) * u;
+      const done = easeOut(clamp(p * 2.1, 0, 1));
+      const y0 = -68 * u;
+      fxBeam(c, 30 * u, y0, 30 * u + L * done, y0, c1, c2, fam === 'polearm' ? 11 : 9, 1, true);
+      fxBeam(c, 30 * u, y0 - 8 * u, 30 * u + L * done * 0.96, y0 - 8 * u, c2, '#ffffff', 2.4, 0.6, false);
+      fxBeam(c, 30 * u, y0 + 8 * u, 30 * u + L * done * 0.96, y0 + 8 * u, c1, c2, 2.4, 0.5, false);
+      for (let i = 0; i < 4; i++) {
+        const xx = 60 * u + i * 54 * u;
+        if (xx < 30 * u + L * done) fxRingLocal(c, xx, y0, 14 + 8 * Math.sin(p * 6 + i), 30 + 12 * Math.sin(p * 5 + i), c2, 2.6, 0.75 * (1 - p * 0.7));
+      }
+      for (let i = 0; i < 8; i++) fxLine(c, 16 - i * 6, -112 + i * 11, 60 + L * done * 0.72, -112 + i * 11, c2, 1.8, 0.38 * (1 - p));
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const v = i / 8;
+        pts.push([30 * u + L * done * v, y0 + (i % 2 ? -5 : 5)]);
+      }
+      fxAccent(c, w, { kind, p, pts, head: [30 * u + L * done, y0], big: 1.7 });
+      fxGround(c, Math.min(130, 30 + L * done * 0.42), p, w, { big: 1.2 });
+      fxRingLocal(c, 30 * u, y0, 28 + 64 * p, 28 + 64 * p, c2, 3, clamp(1.2 - p, 0, 1));
+      fxDust(c, 84 * u, p, c1, 8, 160);
+    } else {
+      const twin = kind === 'twinthrust';
+      const L = clamp((a.reach || 160) * (twin ? 0.82 : 0.98) + (a.step || 0) * 0.34, 110, 270) * (mv.long ? 1.08 : 1);
+      const done = easeOut(clamp(p * 2.35, 0, 1));
+      const y0 = -70 * u;
+      const x0 = 36 * u;
+      const x1 = x0 + L * done;
+      if (twin) {
+        fxBeam(c, x0, y0 - 9, x1 - 6, y0 - 9, c1, c2, 5.5, 1, true);
+        fxBeam(c, x0, y0 + 9, x1, y0 + 9, c1, c2, 5.5, 1, true);
+      } else {
+        fxBeam(c, x0, y0, x1, y0, c1, c2, mv.long ? 8 : mv.execute ? 9 : fam === 'heavy' ? 8 : 6, 1, true);
+      }
+      // 速度线
+      for (let i = 0; i < 5; i++) fxLine(c, 8 - i * 5, -108 + i * 12, x0 + L * done * 0.62, -108 + i * 12, c2, 1.6, 0.36 * (1 - p));
+      // 突刺根部的气环
+      fxRingLocal(c, x0 + 6, y0, 14 + 24 * p, 22 + 34 * p, c2, 2.4, clamp(1.3 - p, 0, 1) * 0.8);
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const v = i / 8;
+        pts.push([x0 + L * done * v, y0 + (twin ? (i % 2 ? -9 : 9) : 0)]);
+      }
+      fxAccent(c, w, { kind, p, pts, head: [x1, y0], big: mv.execute ? 1.5 : 1.15 });
+      if (mv.blink) {
+        for (let i = 0; i < 4; i++) fxLine(c, -46 - i * 10, -92 + i * 10, 20, -92 + i * 10, '#c9a3ff', 2, 0.55 * (1 - p));
+        fxGlow(c, 10, -62, 44, '#b48cff88', 0.8 * (1 - p));
+      }
+      if (mv.execute) {
+        fxArc(c, { cx: 8, cy: -68, r: 176, hh: 62, a0: -0.92, a1: 0.92, thick: 30, tilt: -0.52, pal: ['rgba(255,220,150,0.4)', 'rgba(255,190,90,0.8)', '#fff8e0'], p, grow: 4 });
+        fxArc(c, { cx: 8, cy: -68, r: 168, hh: 58, a0: 0.92, a1: -0.92, thick: 26, tilt: 0.52, pal: ['rgba(255,220,150,0.35)', 'rgba(255,190,90,0.7)', '#fff8e0'], p: clamp(p * 1.05, 0, 1), grow: 4 });
+        fxRingLocal(c, x0 + L * done * 0.72, -70, 62 + 44 * p, 48 + 34 * p, '#ffe9b0', 4, clamp(1.25 - p, 0, 1));
+      }
+    }
+  } else if (kind === 'wave') {
+    if (f.attack === 'infernowave') {
+      arcFx({ cx: 0, cy: -62, r: 176, hh: 100, a0: -1.98, a1: 1.22, thick: 60, tilt: -0.05 });
+      fxGround(c, 86 * u, p, w, { big: 1.26 });
+      const q = easeOut(clamp(p * 1.7, 0, 1));
+      for (let k = 0; k < 2; k++) {
+        const qq = clamp(q - k * 0.16, 0, 1);
+        if (qq <= 0) continue;
+        fxArc(c, { cx: 84 + (30 + 70 * qq) * k, cy: -54 - k * 8, r: 52 + 26 * qq, hh: 62 + 24 * qq, a0: -1.1, a1: 1.1, thick: 32, tilt: -0.1, pal: ['rgba(255,150,60,0.4)', 'rgba(255,140,60,0.85)', '#fff0c8'], p: clamp(qq * 1.05, 0, 1), grow: 2.2 });
+      }
+      for (let i = 0; i < 7; i++) {
+        const aa = -2.4 + i * 0.42;
+        fxLine(c, 84 * u, -20, 84 * u + Math.cos(aa) * (70 + 50 * p), -20 + Math.sin(aa) * (34 + 22 * p), '#ffb347', 2.6, 0.55 * (1 - p));
+      }
+      fxRingLocal(c, 90 * u, -50, 26 + 78 * p, 22 + 62 * p, '#ffb347', 3.4, clamp(1.25 - p, 0, 1));
+    } else {
+      arcFx({ cx: 0, cy: -62, r: 160, hh: 62, a0: -1.12, a1: 0.84, thick: 48, tilt: -0.28 });
+      const q = easeOut(clamp(p * 1.8, 0, 1));
+      const wx = 100 * u + 34 * q,
+        wy = -64 * u;
+      fxRingLocal(c, wx, wy, 16 + 34 * q, 28 + 42 * q, c2, 3, clamp(1.4 - p, 0, 1));
+      fxSpark(c, wx + 16, wy, 12 + 10 * q, c2);
+      if (f.attack === 'frostwave' || w.trait === 'frost') {
+        for (let i = 0; i < 7; i++) {
+          const aa = -1.2 + i * 0.36;
+          fxDiamond(c, wx + Math.cos(aa) * (26 + 24 * q), wy + Math.sin(aa) * (34 + 20 * q), 3.4 + (i % 2) * 2, i % 2 ? '#eaffff' : '#8feaff', aa + p, 0.9 * clamp(1.3 - p, 0, 1));
+        }
+        fxMist(c, wx, wy, 54, '#9fefff77', 0.7 * clamp(1.2 - p, 0, 1));
+      } else if (w.id === 'amaterasu' || w.trait === 'sun') {
+        fxSunRays(c, wx, wy, 38 + 16 * q, 10, '#ffe27a', 0.85 * clamp(1.3 - p, 0, 1), p * 2.4);
+      } else if (w.id === 'eclipse' || w.id === 'eclipseTrue') {
+        fxRingLocal(c, wx + 8, wy, 20 + 24 * q, 20 + 24 * q, '#9a6cff', 2.6, 0.8 * clamp(1.3 - p, 0, 1));
+        for (let i = 0; i < 5; i++) fxDiamond(c, wx + Math.sin(i * 3.1) * 26, wy + Math.cos(i * 2.3) * 24, 3 + (i % 2), i % 2 ? '#c9a3ff' : '#ffd98a', i + p * 2, 0.85 * clamp(1.3 - p, 0, 1));
+      } else {
+        fxArc(c, { cx: wx, cy: wy, r: 46, hh: 44, a0: -1.2, a1: 1.2, thick: 26, tilt: 0, pal, p: clamp(q * 1.1, 0, 1), grow: 2.2 });
+      }
+    }
+  } else if (kind === 'shoot' || kind === 'shootbig' || kind === 'shootult') {
+    const hx = 58 * u,
+      hy = -76 * u;
+    const bolt = w.id === 'suzaku';
+    const q = easeOut(clamp(p * 2.4, 0, 1));
+    // 松弦 / 机括闪光
+    if (bolt) {
+      fxRingLocal(c, hx + 8, hy, 14 + 20 * q, 14 + 20 * q, '#7fe0b0', 2.6, clamp(1.4 - p * 1.3, 0, 1));
+      fxRingLocal(c, hx + 8, hy, 24 + 26 * q, 24 + 26 * q, '#e8b955', 2, clamp(1.2 - p * 1.2, 0, 1) * 0.8);
+      for (let i = 0; i < 4; i++) fxSpark(c, hx + 16 + i * 8, hy + Math.sin(i * 2.2 + p * 5) * 10, 4 + (i % 2) * 2, '#d8ffe8');
+    } else {
+      fxRingLocal(c, hx + 10, hy, 12 + 22 * q, 20 + 30 * q, c2, 2.4, clamp(1.4 - p * 1.3, 0, 1));
+      fxSpark(c, hx + 26, hy, 9 + 8 * q, c2);
+      for (let i = 0; i < 5; i++) fxDiamond(c, hx + 20 + i * 12, hy + Math.sin(i * 2.6) * 12, 2.6 + (i % 2), i % 2 ? '#eaffff' : '#bfe9ff', i + p * 2, 0.85 * clamp(1.3 - p, 0, 1));
+    }
+    if (f.id) {
+      // 敌方弓/弩：在近战判定范围内画箭/弩矢轨迹（视觉箭，不参与判定）；箭雨奥义则画一排箭。
+      const multi = mv.multi || (kind === 'shootult' ? (bolt ? 5 : 4) : 1);
+      const travel = kind === 'shootult' ? 210 : (a.reach || 150) * 0.76;
+      for (let i = 0; i < multi; i++) {
+        const pp = clamp(p * 1.9 - i * 0.16, 0, 1);
+        if (pp <= 0) continue;
+        const x = hx + 10 + travel * easeOut(pp);
+        const y = hy + (multi > 1 ? (i - (multi - 1) / 2) * 13 : 0) - (f.attack === 'rise' ? 12 : 0);
+        fxArrow(c, x, y, w, { big: kind === 'shootbig', kind: bolt ? 'bolt' : 'arrow', alpha: clamp(1.6 - pp * 1.3, 0, 1), trail: 30 + 46 * pp });
+      }
+      if (kind === 'shootbig' || kind === 'shootult') {
+        fxRingLocal(c, hx + 6, hy, 22 + 40 * q, 22 + 40 * q, c2, 3, clamp(1.3 - p, 0, 1));
+        fxGlow(c, hx + 20, hy, 42, c1 + 'aa', 0.8 * clamp(1.4 - p, 0, 1));
+        for (let i = 0; i < 6; i++) fxLine(c, hx - 10 - i * 6, -112 + i * 12, hx + 40, -112 + i * 12, c2, 1.6, 0.4 * (1 - p));
+      }
+      if (kind === 'shootult' && bolt) {
+        for (let i = 0; i < 5; i++) fxRingLocal(c, hx + 34 + i * 30, hy - 10 + i * 6, 12 + i * 2, 12 + i * 2, '#e8b955', 2, 0.6 * clamp(1.2 - p, 0, 1));
+      }
+    } else {
+      // 玩家：真正箭矢由 drawShots 绘制；这里画蓄力/松弦/后坐。
+      if (kind === 'shootult') {
+        fxRingLocal(c, hx + 10, hy, 30 + 80 * p, 30 + 80 * p, c2, 3.4, clamp(1.3 - p, 0, 1));
+        fxRingLocal(c, hx + 10, hy, 22 + 54 * p, 22 + 54 * p, c1, 3, clamp(1.15 - p, 0, 1));
+        fxGlow(c, hx + 16, hy, 56, c1 + 'aa', 0.9 * clamp(1.4 - p, 0, 1));
+        for (let i = 0; i < 7; i++) fxLine(c, hx - 16 - i * 5, -114 + i * 12, hx + 50, -114 + i * 12, c2, 1.8, 0.42 * (1 - p));
+      } else if (a.shot && (a.shot.count || 1) > 1) {
+        fxRingLocal(c, hx + 8, hy, 16 + 34 * q, 22 + 36 * q, c2, 2.4, clamp(1.3 - p, 0, 1) * 0.85);
+      }
+    }
+  } else if (kind === 'grab') {
+    const gpal = ['rgba(255,155,106,0.35)', 'rgba(255,140,90,0.75)', '#fff2dc'];
+    fxArc(c, { cx: 0, cy: -52, r: 98, hh: 58, a0: -0.84, a1: 0.78, thick: 34, tilt: -0.1, pal: gpal, p, grow: 3.2 });
+    fxGlow(c, 46, -58, 34, '#ff9b6aaa', 0.9 * (1 - p * 0.6));
+    for (let i = 0; i < 3; i++) {
+      const a2 = -0.5 + i * 0.5;
+      fxLine(c, 20, -58, 20 + Math.cos(a2) * 80, -58 + Math.sin(a2) * 56, '#ffd0ae', 2.6, 0.8 * (1 - p));
+    }
+    if (w.id === 'shimohane' || w.id === 'suzaku') {
+      fxChain(c, 30, -62, 110, -56, '#ffd6a8', '#ff9b6a', 0.85 * (1 - p * 0.6), -8);
+      fxRingLocal(c, 116, -56, 15, 15, '#ffd6a8', 2.4, 0.85 * (1 - p * 0.6));
+    } else if (fam === 'scythe') {
+      fxChain(c, 30, -62, 112, -60, '#ffb15c', '#ffe9c2', 0.85 * (1 - p * 0.5), 12);
+      fxArc(c, { cx: 100, cy: -60, r: 38, hh: 36, a0: -1.2, a1: 1.0, thick: 20, tilt: -0.2, pal: gpal, p: clamp(p * 1.3, 0, 1), grow: 3.4 });
+    }
+    fxRingLocal(c, 56, -56, 22 + 32 * p, 20 + 26 * p, '#ff9b6a', 3, clamp(1.3 - p * 1.2, 0, 1));
+  } else if (kind === 'dive') {
+    arcFx({ cx: 0, cy: -54, r: 128, hh: 86, a0: -1.7, a1: 1.0, thick: 46, tilt: -0.08 });
+    for (let i = 0; i < 4; i++) fxLine(c, -8 + i * 12, -112, 12 + i * 15, 0, c2, 2, 0.42 * (1 - p));
+    if (f.y < 34) fxGround(c, 66 * u, Math.max(0.55, p), w, { big: 0.92 });
+  } else if (kind === 'ultslash') {
+    const arc = { cx: 0, cy: -64, r: 216, hh: 88, a0: -1.56, a1: 1.12, thick: 74, tilt: -0.32 };
+    arcFx(arc, clamp(p * 1.04, 0, 1));
+    arcFx({ ...arc, r: 184, hh: 74, a0: -1.2, a1: 0.96, thick: 34, tilt: -0.22, alpha: 0.9 }, clamp(p * 1.22 - 0.08, 0, 1));
+    const hx = 30,
+      hy = -74;
+    fxRingLocal(c, hx, hy, 46 + 86 * p, 40 + 68 * p, c2, 3.6, clamp(1.25 - p, 0, 1));
+    fxRingLocal(c, hx, hy, 66 + 104 * p, 56 + 86 * p, c1, 2.6, clamp(1.05 - p, 0, 1) * 0.8);
+    fxGlow(c, hx, hy, 96, c1 + '88', 0.65 * (1 - p * 0.5));
+    if (mv.moon) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.85 * (1 - p * 0.55);
+      c.fillStyle = c2;
+      c.beginPath();
+      c.arc(26, -80, 25, 0.5, Math.PI * 2 - 0.5);
+      c.arc(39, -84, 21, Math.PI * 2 - 0.5, 0.5, true);
+      c.fill();
+      c.restore();
+      fxSunRays(c, 26, -80, 40, 8, c2, 0.5 * (1 - p), p * 1.6);
+    }
+    if (mv.ice || w.id === 'shimotsuki') {
+      fxMist(c, 40, -70, 120, '#9fefff66', 0.65 * (1 - p * 0.6));
+      for (let i = 0; i < 9; i++) {
+        const aa = -2.5 + i * 0.52;
+        fxDiamond(c, 40 + Math.cos(aa) * (76 + 46 * p), -68 + Math.sin(aa) * (54 + 34 * p), 4 + (i % 3), i % 2 ? '#eaffff' : '#8feaff', aa + p, 0.85 * clamp(1.2 - p, 0, 1));
+      }
+    }
+    if (w.id === 'raikiri') {
+      for (let i = 0; i < 5; i++) fxZig(c, 64 + i * 26, -152 + i * 10, 94 + i * 24, -36 + i * 9, '#e8d4ff', 2.6, 13, i + 3, 6);
+    }
+    fxDust(c, 96, p, c1, 8, 150);
+    if (p > 0.55) fxRingLocal(c, 70, -4, 30 + 90 * (p - 0.55), 8 + 22 * (p - 0.55), c1, 3, clamp(1.4 - p * 1.3, 0, 1));
+  } else if (kind === 'solarult') {
+    const arc = { cx: 0, cy: -64, r: 220, hh: 92, a0: -1.62, a1: 1.14, thick: 78, tilt: -0.28 };
+    arcFx(arc, clamp(p * 1.03, 0, 1));
+    arcFx({ ...arc, r: 186, hh: 78, thick: 36, tilt: -0.18, a0: -1.3, a1: 0.98, alpha: 0.9 }, clamp(p * 1.22 - 0.08, 0, 1));
+    const hx = 46,
+      hy = -80;
+    const dark = w.id === 'eclipseTrue';
+    fxGlow(c, hx, hy, 76, c1 + 'aa', 0.85 * (1 - p * 0.5));
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = clamp(1.35 - p, 0, 1);
+    c.fillStyle = c2;
+    c.beginPath();
+    c.arc(hx, hy, 22 + 12 * (1 - p), 0, TAU);
+    c.fill();
     c.restore();
+    c.save();
+    c.globalAlpha = clamp(1.35 - p, 0, 1);
+    c.fillStyle = dark ? '#241638' : '#fff6c8';
+    c.beginPath();
+    c.arc(hx, hy, 12 + 7 * (1 - p), 0, TAU);
+    c.fill();
+    c.restore();
+    fxSunRays(c, hx, hy, 48 + 26 * (1 - p), 16, c2, 0.9 * clamp(1.45 - p, 0, 1), p * 2.2);
+    fxRingLocal(c, hx, hy, 42 + 64 * p, 36 + 54 * p, dark ? '#ffe08a' : c2, 3.8, clamp(1.35 - p, 0, 1));
+    fxRingLocal(c, hx, hy, 68 + 74 * p, 60 + 64 * p, dark ? '#9a6cff' : '#ffe08a', 2.6, clamp(1.15 - p, 0, 1) * (dark ? 0.95 : 0.55));
+    for (let i = 0; i < 10; i++) {
+      const a2 = -2.6 + i * 0.42;
+      fxLine(c, hx + Math.cos(a2) * 30, hy + Math.sin(a2) * 28, hx + Math.cos(a2) * (66 + 32 * p), hy + Math.sin(a2) * (60 + 28 * p), c2, 2.2, 0.55 * (1 - p));
+    }
+    for (let i = 0; i < 7; i++) {
+      const a2 = -2.4 + i * 0.5;
+      fxDiamond(c, hx + Math.cos(a2) * (56 + 44 * p), hy + Math.sin(a2) * (46 + 36 * p), 3 + (i % 3), dark ? (i % 2 ? '#ffe08a' : '#b58bff') : '#fff6c8', a2 + p, 0.85 * clamp(1.2 - p, 0, 1));
+    }
+    fxDust(c, 96, p, c1, 8, 155);
+    if (dark) fxRingLocal(c, hx, hy, 26 + 44 * p, 26 + 44 * p, '#1a1027', 6, 0.5 * clamp(1.3 - p, 0, 1));
+  } else if (kind === 'spinult') {
+    const r = fam === 'scythe' ? 196 : 182;
+    const arcA = { cx: 8, cy: -62, r, hh: 76, a0: -1.7, a1: 1.2, thick: 50, tilt: -0.25 };
+    const arcB = { cx: 8, cy: -62, r: r - 22, hh: 64, a0: 1.45, a1: 4.5, thick: 40, tilt: 0.28 };
+    arcFx(arcA, clamp(p * 1.1, 0, 1));
+    arcFx(arcB, clamp(p * 1.15 - 0.1, 0, 1));
+    for (let k = 0; k < 2; k++) {
+      const pp = clamp(p * 1.3 - k * 0.18, 0, 1);
+      if (pp <= 0) continue;
+      fxArc(c, { cx: 8, cy: -62, r: r - 50, hh: 52, a0: -0.6 + k * 2.9 + pp * 1.2, a1: 0.9 + k * 2.9 + pp * 1.2, thick: 30, tilt: 0.2, pal, p: pp, grow: 2.4 });
+    }
+    fxRingLocal(c, 6, -62, 40 + 132 * p, 36 + 112 * p, c2, 3.8, clamp(1.25 - p, 0, 1));
+    fxRingLocal(c, 6, -62, 26 + 92 * p, 24 + 78 * p, c1, 3, clamp(1.15 - p, 0, 1));
+    for (let i = 0; i < 8; i++) {
+      const aa = i * 0.8 + p * 2.6;
+      const rr = 64 + 56 * p;
+      if (i % 2) fxFeather(c, 8 + Math.cos(aa) * rr, -62 + Math.sin(aa) * rr * 0.78, 14, aa + 1, w.id === 'yofukuro' ? '#ff8a98' : w.id === 'karasu' ? '#53ffba' : c2, 0.8 * clamp(1.2 - p, 0, 1));
+      else fxSpark(c, 8 + Math.cos(aa) * rr, -62 + Math.sin(aa) * rr * 0.78, 7, c2);
+    }
+    if (mv.ice || w.id === 'shimotsuki') {
+      for (let i = 0; i < 8; i++) {
+        const aa = i * 0.8 + p * 2;
+        fxDiamond(c, 8 + Math.cos(aa) * (70 + 62 * p), -62 + Math.sin(aa) * (56 + 46 * p) * 0.8, 4 + (i % 2) * 2, i % 2 ? '#eaffff' : '#8feaff', aa + p, 0.8 * clamp(1.2 - p, 0, 1));
+      }
+      fxMist(c, 8, -62, 116, '#9fefff66', 0.55 * (1 - p));
+    }
+    if (w.id === 'raikiri' || w.trait === 'lightning') {
+      for (let i = 0; i < 5; i++) {
+        const aa = i * 1.25 + p * 3;
+        fxZig(c, 8, -62, 8 + Math.cos(aa) * 174, -62 + Math.sin(aa) * 122, '#e8d4ff', 2.4, 13, i + 5, 6);
+      }
+    }
+    if (fam === 'scythe') {
+      for (let i = 0; i < 8; i++) {
+        const aa = i * 0.8 + p * 2;
+        fxChain(c, 8, -62, 8 + Math.cos(aa) * (84 + 44 * p), -62 + Math.sin(aa) * (62 + 36 * p), '#ffb15c', '#ffe9c2', 0.72 * (1 - p * 0.5), 0, 6);
+      }
+    }
+    fxDust(c, 64, p, c1, 9, 165);
+  }
   }
   specialBackdrop(d) {
     const c = this.ctx;
@@ -1156,8 +3560,8 @@ class Stage {
     }
     c.restore();
   }
-  // 白夜的飞行道具：箭矢、剑气（霜月波 / 双焰浪 / 日轮剑气）、飞扇（去程 + 回程）。
-  // duel 会生成 shots 并结算伤害；像素层在这里把它们真正画出来。
+  // 白夜的飞行道具：箭矢 / 弩矢 / 剑气 / 焰浪 / 震波 / 日轮 / 飞扇 —— 每把武器对应自己的样子。
+  // duel 会生成 shots 并结算伤害；像素层只负责把它们画出来（判定字段不变）。
   drawShots(d) {
     const list = d && d.shots;
     if (!list || !list.length) return;
@@ -1170,126 +3574,185 @@ class Stage {
       const col2 = s.color2 || w.color2 || '#ffffff';
       const gy = FLOOR - ((s.y || 60) + 14) * k;
       const dir = s.dir || 1;
+      const id = s.weapon || w.id;
       c.save();
-      c.globalCompositeOperation = 'lighter';
       if (s.kind === 'fan') {
-        // 飞扇：旋着的折扇；回程反向旋转并拖出金色风痕。
-        const b = s.big ? 1.45 : 1.1;
+        // 飞扇：直接用折扇道具旋转；回程反向并拖金色风痕与羽。
+        const b = s.big ? 1.5 : 1.15;
+        const prop = this.props.fan;
+        c.translate(s.x, gy);
+        c.globalCompositeOperation = 'lighter';
         c.globalAlpha = s.returning ? 0.95 : 1;
-        c.translate(s.x, gy);
-        this.glow(0, 0, 50 * b, col + '80');
-        c.globalAlpha = 0.5;
-        c.strokeStyle = col;
-        c.lineWidth = 3;
-        c.beginPath();
-        c.arc(-dir * 18, 0, 28 * b, -1.15, 1.15);
-        c.stroke();
-        c.beginPath();
-        c.arc(-dir * 30, 0, 22 * b, -0.9, 0.9);
-        c.stroke();
-        c.globalAlpha = 1;
-        c.rotate(s.spin || 0);
-        const R = 25 * b;
-        c.fillStyle = col;
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.arc(0, 0, R, -0.95, 0.95);
-        c.closePath();
-        c.fill();
-        c.fillStyle = col2;
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.arc(0, 0, R * 0.8, -0.86, 0.86);
-        c.closePath();
-        c.fill();
-        c.strokeStyle = '#3a2410';
-        c.lineWidth = 1.6;
-        for (let i = -3; i <= 3; i++) {
-          const ang = (i / 3) * 0.9;
+        this.glow(0, 0, 54 * b, col + '80');
+        for (let j = 0; j < 2; j++) {
+          c.save();
+          c.globalAlpha = 0.52 - j * 0.14;
+          c.strokeStyle = j ? col2 : col;
+          c.lineWidth = 3 - j;
           c.beginPath();
-          c.moveTo(0, 0);
-          c.lineTo(Math.cos(ang) * R, Math.sin(ang) * R);
+          c.arc(-dir * (18 + j * 13), 0, (28 + j * 9) * b, -1.2, 1.2);
           c.stroke();
+          c.restore();
         }
-        c.fillStyle = '#3a2410';
-        c.beginPath();
-        c.arc(0, 0, 5 * b, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#ffec9e';
-        c.beginPath();
-        c.arc(0, 0, 2.4 * b, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = col2;
-        for (let i = -2; i <= 2; i++) {
-          const ang = (i / 2) * 0.86;
-          c.beginPath();
-          c.arc(Math.cos(ang) * R * 0.92, Math.sin(ang) * R * 0.92, 1.5 * b, 0, Math.PI * 2);
-          c.fill();
-        }
-      } else if (s.kind === 'wave') {
-        // 剑气：月牙形刀波；重击 / 奥义更大更亮。
-        const b = (s.big ? 1.32 : 1) * (s.ult ? 1.14 : 1);
-        c.translate(s.x, gy);
-        c.scale(dir, 1);
-        c.globalAlpha = 0.9;
-        for (let i = 0; i < 3; i++) {
-          c.fillStyle = [rgba(col, 0.3), rgba(col, 0.72), col2][i];
-          c.beginPath();
-          c.arc(-16 * b - i * 4, 0, (36 - i * 8) * b, -1.28, 1.28);
-          c.arc(-2 * b - i * 4, 0, (26 - i * 7) * b, 1.06, -1.06, true);
-          c.closePath();
-          c.fill();
-        }
-        c.globalAlpha = 0.6;
+        for (let i = 0; i < 4; i++) fxFeather(c, -dir * (28 + i * 13), Math.sin(i * 2.1 + (s.spin || 0)) * 10, 12 + i * 2, (s.spin || 0) * 0.5 + i, i % 2 ? '#fff3c8' : '#ffd76c', 0.5);
+        c.save();
+        c.globalAlpha = 0.7;
         c.strokeStyle = col2;
         c.lineWidth = 2;
         c.beginPath();
-        c.arc(-14 * b, 0, 32 * b, -1.16, 1.16);
+        c.arc(0, 0, 29 * b, 0, TAU);
         c.stroke();
-        this.glow(8 * b, 0, 34 * b, col + '88');
-      } else {
-        // 箭矢：拖尾 + 箭杆 + 箭头 + 箭羽。
-        const b = s.big ? 1.35 : 1;
+        c.restore();
+        c.globalCompositeOperation = 'source-over';
+        c.globalAlpha = 1;
+        if (prop) {
+          const L = prop.len;
+          const sc = (s.big ? 88 : 72) / Math.max(20, L);
+          c.save();
+          c.rotate((s.spin || 0) + (s.returning ? Math.PI : 0));
+          c.scale(dir, 1);
+          c.drawImage(prop.canvas, -(PROP_GX + L * 0.46) * sc, -PROP_GY * sc, PROP_W * sc, PROP_H * sc);
+          c.restore();
+        } else {
+          fxFanWedge(c, 0, 0, 26 * b, -0.9, 0.9, [rgba(col, 0.4), rgba(col, 0.8), col2], 0.95);
+        }
+      } else if (s.kind === 'wave') {
+        const b = (s.big ? 1.3 : 1) * (s.ult ? 1.14 : 1);
         c.translate(s.x, gy);
         c.scale(dir, 1);
-        const grad = c.createLinearGradient(-72 * b, 0, 16 * b, 0);
-        grad.addColorStop(0, rgba(col, 0));
-        grad.addColorStop(0.65, rgba(col, 0.55));
-        grad.addColorStop(1, col);
-        c.strokeStyle = grad;
-        c.lineWidth = 3.4 * b;
-        c.beginPath();
-        c.moveTo(-70 * b, 0);
-        c.lineTo(10 * b, 0);
-        c.stroke();
-        c.strokeStyle = col2;
-        c.lineWidth = 2.2 * b;
-        c.beginPath();
-        c.moveTo(-22 * b, 0);
-        c.lineTo(22 * b, 0);
-        c.stroke();
-        c.fillStyle = col2;
-        c.beginPath();
-        c.moveTo(30 * b, 0);
-        c.lineTo(17 * b, -5.5 * b);
-        c.lineTo(20 * b, 0);
-        c.lineTo(17 * b, 5.5 * b);
-        c.closePath();
-        c.fill();
-        c.fillStyle = col;
-        c.beginPath();
-        c.moveTo(-24 * b, 0);
-        c.lineTo(-35 * b, -6 * b);
-        c.lineTo(-29 * b, 0);
-        c.closePath();
-        c.fill();
-        c.beginPath();
-        c.moveTo(-24 * b, 0);
-        c.lineTo(-35 * b, 6 * b);
-        c.lineTo(-29 * b, 0);
-        c.closePath();
-        c.fill();
-        this.glow(22 * b, 0, 18 * b, col + '88');
+        if (id === 'shimotsuki' || w.trait === 'frost') {
+          fxMist(c, -6, 0, 56 * b, '#9fefff88', 0.7);
+          fxCrescent(c, -8 * b, 0, 40 * b, 42 * b, ['#bff6ff', '#7fe6ff', '#ffffff'], 25 * b, 0.95);
+          this.glow(10 * b, 0, 34 * b, col + '88');
+          for (let i = 0; i < 5; i++) fxDiamond(c, 8 * b + Math.sin(i * 2.1) * 16 * b, Math.cos(i * 1.7 + s.x * 0.05) * 22 * b, 3 + (i % 2), i % 2 ? '#eaffff' : '#8feaff', i + s.x * 0.04, 0.9);
+          for (let i = 0; i < 4; i++) {
+            c.save();
+            c.globalAlpha = 0.7;
+            c.fillStyle = '#ffffff';
+            c.fillRect(-30 * b - i * 14, Math.sin(i * 3 + s.x * 0.1) * 16, 2, 2);
+            c.restore();
+          }
+        } else if (id === 'eclipseTrue') {
+          // 黑金双层弧 + 蚀日环
+          fxCrescent(c, -10 * b, 0, 46 * b, 46 * b, ['rgba(40,20,60,0.8)', 'rgba(90,50,160,0.85)', '#c9a3ff'], 30 * b, 0.9, 0.06);
+          fxCrescent(c, 2 * b, 0, 40 * b, 44 * b, ['rgba(255,224,138,0.4)', 'rgba(255,224,138,0.85)', '#fffbe8'], 22 * b, 0.95, -0.06);
+          this.glow(10 * b, 0, 38 * b, '#ffe08a99');
+          c.save();
+          c.globalCompositeOperation = 'lighter';
+          c.globalAlpha = 0.9;
+          c.fillStyle = '#ffe08a';
+          c.beginPath();
+          c.arc(6 * b, 0, 20 * b, 0, TAU);
+          c.fill();
+          c.restore();
+          c.save();
+          c.fillStyle = '#1a1027';
+          c.beginPath();
+          c.arc(6 * b, 0, 11 * b, 0, TAU);
+          c.fill();
+          c.restore();
+          fxSunRays(c, 6 * b, 0, 32 * b, 10, '#ffe08a', 0.65, s.x * 0.03);
+          for (let i = 0; i < 6; i++) fxDiamond(c, -14 * b + Math.sin(i * 2.2) * 20 * b, Math.cos(i * 1.9 + s.x * 0.05) * 26 * b, 3 + (i % 2), i % 2 ? '#c9a3ff' : '#ffe08a', i + s.x * 0.03, 0.85);
+        } else if (id === 'eclipse') {
+          fxCrescent(c, -10 * b, 0, 42 * b, 44 * b, ['rgba(120,66,220,0.35)', 'rgba(160,100,255,0.7)', '#e6ccff'], 26 * b, 0.85, 0.06);
+          fxCrescent(c, 2 * b, 0, 38 * b, 42 * b, ['rgba(255,197,89,0.4)', 'rgba(255,197,89,0.85)', '#fff4d6'], 22 * b, 0.95, -0.06);
+          this.glow(10 * b, 0, 36 * b, '#ffc55999');
+          c.save();
+          c.globalCompositeOperation = 'lighter';
+          c.globalAlpha = 0.85;
+          c.strokeStyle = '#ffc559';
+          c.lineWidth = 3;
+          c.beginPath();
+          c.arc(4 * b, 0, 18 * b, 0, TAU);
+          c.stroke();
+          c.restore();
+          for (let i = 0; i < 8; i++) fxDiamond(c, -10 * b + Math.sin(i * 2.2) * 20 * b, Math.cos(i * 1.9 + s.x * 0.05) * 26 * b, 3 + (i % 3), i % 2 ? '#c9a3ff' : '#ffd98a', i + s.x * 0.03, 0.85);
+        } else if (id === 'amaterasu') {
+          // 日轮剑气
+          fxCrescent(c, -8 * b, 0, 44 * b, 46 * b, ['rgba(255,226,122,0.38)', 'rgba(255,226,122,0.85)', '#fffbe8'], 28 * b, 0.95);
+          this.glow(8 * b, 0, 42 * b, '#ffe27a99');
+          c.save();
+          c.globalCompositeOperation = 'lighter';
+          c.globalAlpha = 0.9;
+          c.fillStyle = '#fffbe8';
+          c.beginPath();
+          c.arc(4 * b, 0, 16 * b, 0, TAU);
+          c.fill();
+          c.restore();
+          fxSunRays(c, 4 * b, 0, 36 * b, 12, '#ffe27a', 0.8, s.x * 0.03);
+          for (let i = 0; i < 6; i++) fxSpark(c, -12 * b + Math.sin(i * 2.2) * 22 * b, Math.cos(i * 1.9 + s.x * 0.05) * 26 * b, 5 + (i % 2) * 3, '#fff6c8');
+        } else if (id === 'kyuyu' || id === 'rekkigan') {
+          // 震地波：岩屑与震环
+          fxCrescent(c, -8 * b, 0, 44 * b, 36 * b, ['rgba(255,205,140,0.35)', 'rgba(255,205,140,0.8)', '#fff0c8'], 28 * b, 0.9);
+          this.glow(8 * b, 0, 40 * b, col + '99');
+          c.save();
+          c.globalCompositeOperation = 'lighter';
+          c.strokeStyle = col;
+          c.lineWidth = 3;
+          c.beginPath();
+          c.ellipse(4 * b, 22 * b, 28 * b, 9 * b, 0, 0, TAU);
+          c.stroke();
+          c.restore();
+          for (let i = 0; i < 7; i++) fxDiamond(c, -10 * b + Math.sin(i * 2.1) * 22 * b, Math.cos(i * 1.7 + s.x * 0.04) * 26 * b, 3 + (i % 3), i % 2 ? '#ffe0b0' : '#c98b5a', i + s.x * 0.04, 0.9);
+        } else if (id === 'gokuen' || id === 'onimaru') {
+          // 火焰冲击波
+          fxCrescent(c, -14 * b, 0, 46 * b, 46 * b, ['rgba(255,120,40,0.35)', 'rgba(255,140,50,0.8)', '#ffe0a0'], 30 * b, 0.9, 0.08);
+          fxCrescent(c, 0, 0, 38 * b, 44 * b, ['rgba(255,170,70,0.4)', 'rgba(255,170,70,0.85)', '#fff6d8'], 22 * b, 0.95, -0.05);
+          this.glow(8 * b, 0, 40 * b, '#ff924888');
+          for (let i = 0; i < 6; i++) {
+            const yy = (i - 2.5) * 11 * b;
+            c.save();
+            c.globalCompositeOperation = 'lighter';
+            c.globalAlpha = 0.8;
+            c.fillStyle = i % 2 ? '#ffb347' : '#ff6a2a';
+            c.beginPath();
+            c.moveTo(-34 * b, yy);
+            c.quadraticCurveTo(-10 * b, yy - 10 * b, 4 * b, yy);
+            c.quadraticCurveTo(-12 * b, yy + 6 * b, -34 * b, yy);
+            c.fill();
+            c.restore();
+          }
+          for (let i = 0; i < 5; i++) {
+            c.save();
+            c.globalAlpha = 0.8;
+            c.fillStyle = '#ffe08a';
+            c.fillRect(-40 * b - i * 16, Math.sin(i * 2.3 + s.x * 0.08) * 28 * b, 2, 2);
+            c.restore();
+          }
+        } else {
+          fxCrescent(c, -12 * b, 0, 38 * b, 40 * b, [rgba(col, 0.32), rgba(col, 0.78), col2], 24 * b, 0.9);
+          fxCrescent(c, -2 * b, 0, 32 * b, 36 * b, [rgba(col, 0.3), rgba(col, 0.7), col2], 14 * b, 0.9, 0, -1.2, 1.2);
+          this.glow(8 * b, 0, 34 * b, col + '88');
+        }
+      } else {
+        // 箭矢 / 弩矢：拖尾 + 箭杆 + 箭头 + 箭羽
+        c.translate(s.x, gy);
+        c.scale(dir, 1);
+        fxArrow(c, 0, 0, w, { big: !!s.big, kind: id === 'suzaku' ? 'bolt' : 'arrow', trail: s.big ? 78 : 58, alpha: 1 });
+        if (id === 'suzaku') {
+          c.save();
+          c.globalCompositeOperation = 'lighter';
+          c.globalAlpha = 0.6;
+          c.strokeStyle = '#e8b955';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(-30, 0, 14, 0, TAU);
+          c.stroke();
+          c.restore();
+        } else if (id === 'shimohane') {
+          fxMist(c, -30, 0, 30, '#bfe9ff66', 0.6);
+        }
+        if (s.ult) {
+          c.save();
+          c.globalCompositeOperation = 'lighter';
+          c.globalAlpha = 0.7;
+          c.strokeStyle = col2;
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(-40, 0, 22, -1.2, 1.2);
+          c.stroke();
+          c.restore();
+        }
       }
       c.restore();
     }
@@ -1390,6 +3853,7 @@ class Stage {
       c.translate(g.x, FLOOR - g.y);
       c.scale(g.dir * this.sx, this.sy);
       c.drawImage(g.art.frame, -g.art.x, -g.art.y);
+      if (g.wp) drawWeaponLocal(this, c, g.wp, 0);
       c.restore();
     }
     const [p, e] = d.units;

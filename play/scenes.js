@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // 场景：前 8 关沿用 moon / realms / eclipse 三张图集；后 8 关用渲染导出的手绘宽景（STAGE_URLS）。
 // 战场加宽到 1152（视野 768），背景按整幅 1152×432 绘制、随镜头横向滚动；地面线统一对齐 FLOOR=341。
@@ -6,14 +6,14 @@ const SCENE_FLOOR = 0.76; // 旧图集的地面线（占原图高度比例）
 const STAGE_FLOORS = {}; // 新舞台图的地面线（export 时回报，缺省 0.785）
 const STAGE_IDS = [8, 9, 10, 11, 12, 13, 14, 15];
 const STAGE_URLS = {
-  8: 'assets/stages/stage-08.png',
-  9: 'assets/stages/stage-09.png',
-  10: 'assets/stages/stage-10.png',
-  11: 'assets/stages/stage-11.png',
-  12: 'assets/stages/stage-12.png',
-  13: 'assets/stages/stage-13.png',
-  14: 'assets/stages/stage-14.png',
-  15: 'assets/stages/stage-15.png',
+  8: 'assets/stages/stage-08.webp',
+  9: 'assets/stages/stage-09.webp',
+  10: 'assets/stages/stage-10.webp',
+  11: 'assets/stages/stage-11.webp',
+  12: 'assets/stages/stage-12.webp',
+  13: 'assets/stages/stage-13.webp',
+  14: 'assets/stages/stage-14.webp',
+  15: 'assets/stages/stage-15.webp',
 };
 const STAGE_WEATHER = {
   8: { color: '#ff5a6e', mode: 'rise', speed: 14, size: 2.1 },
@@ -28,7 +28,7 @@ const STAGE_WEATHER = {
 class Scenery {
   async load() {
     this.images = await Promise.all(
-      ['assets/moon.png', 'assets/realms.png', 'assets/eclipse.png'].map(async (url) => {
+      ['assets/moon.webp', 'assets/realms.webp', 'assets/eclipse.webp'].map(async (url) => {
         const image = new Image();
         image.src = url;
         await image.decode();
