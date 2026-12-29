@@ -825,13 +825,12 @@ const DIFFICULTIES = {
 };
 const DIFFICULTY_ORDER = ['easy', 'normal', 'hard', 'soul', 'shura'];
 const SETTINGS_KEY = 'moon-settings-v1';
-const DEFAULT_SETTINGS = { difficulty: 'soul', render: 'pixel', mode: 'campaign' };
+const DEFAULT_SETTINGS = { difficulty: 'soul', mode: 'campaign' };
 function readSettings(storage) {
   const state = { ...DEFAULT_SETTINGS };
   try {
     const saved = JSON.parse(storage.getItem(SETTINGS_KEY));
     if (saved && DIFFICULTIES[saved.difficulty]) state.difficulty = saved.difficulty;
-    if (saved && (saved.render === 'pixel' || saved.render === '3d')) state.render = saved.render;
     if (saved && ['campaign', 'training', 'classic'].includes(saved.mode)) state.mode = saved.mode;
   } catch {}
   return state;
@@ -1054,7 +1053,7 @@ function tickTrials(d, dt) {
     player.vx = h.dir * 128;
     d.stats.combo = 0;
     d.gain(player, 11);
-    d.send('hit', player, enemy, { damage: dmg, hazard: true });
+    d.send('hit', player, enemy, { damage: dmg, hazard: true, kind: h.kind, weapon: enemy && enemy.weapon });
     d.freeze = 0.062;
   }
   d.hazards = d.hazards.filter((h) =>

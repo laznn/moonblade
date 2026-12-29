@@ -1,11 +1,16 @@
-// 「刃月 · 月下对决」 — 8-bit / NES-style chiptune soundtrack, 100% synthesized: 2 pulse voices (12.5/25/50%),
-// triangle bass, noise drum kit, arpeggios + look-ahead WebAudio step sequencer. No samples, no network.
+// 「刃月 · 月下对决」 — audio.
+// BGM: 8-bit / NES-style chiptune soundtrack, 100% synthesized: 2 pulse voices (12.5/25/50%), triangle bass, noise
+//      drum kit, arpeggios + look-ahead WebAudio step sequencer (unchanged in v10).
+// SFX: v10 sample bank (252 original DSP cues, assets/sfx/*.wav + sfx-bank.js). Loader order: window.SFX_BANK ->
+//      sfx-bank.js -> index.json + per-key WAV -> legacy 8-bit `_sfxSynth()` fallback. Event rules & key list are
+//      implemented in `_sfxPlan()`; the old 8-bit switch lives on as `_sfxSynth()`.
 // API: new Soundtrack(); .muted; unlock(); toggle(); music(0|1|2|3|4|5); theme('menu'|'training'|'win'|'lose'|null|'none');
-//      sfx(name, unit, data). Battle tiers: 0 field, 1 tense, 2 final, 3 late field (三途川), 4 late tense (黑铁血枫),
-//      5 late final (九幽高天); <=0 -> 0, >=5 -> 5. Weapon families: blade/heavy/twin/polearm/scythe/ranged/sun;
-//      weapon ids add frost/lightning/dark/sun flavour. New: pickup, swap; cast/eruption kind cues (lily blossom ghost
-//      quake arrow meteor gear sun). All themes/melodies are original. Debug: mode, tier, themeName, trackId, pos, loops,
-//      steps, scheduled, allScheduled, finishedAt, debug. Tracks: note[:steps] 16/bar; kit 16 chars; R[] reused bars.
+//      sfx(name, unit, data). Load state: sfxReady (hot keys), sfxAllReady (all 252), sfxError, sfxTotal, sfxLoaded,
+//      sfxKeyErrors, _sfxBuffers; debug helpers: sfxForceFallback, sfxLegacyBlip, _sfxStopAll().
+//      Battle tiers: 0 field, 1 tense, 2 final, 3 late field (三途川), 4 late tense (黑铁血枫),
+//      5 late final (九幽高天); <=0 -> 0, >=5 -> 5. All themes/melodies/SFX are original.
+//      Debug: mode, tier, themeName, trackId, pos, loops, steps, scheduled, allScheduled, finishedAt, debug.
+//      Tracks: note[:steps] 16/bar; kit 16 chars; R[] reused bars.
 // R[] = repeated bars shared by the tracks below.
 const R = ["x.h.s.h.x.hks.h.","x.hhs.h.x.hks.hh","x.hhs.h.x.hhs.h.","x.h.s.h.x.h.s.h.","Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4 Ab3 Eb4 Ab4 C5 Eb4 Ab4 C5 Eb4","Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4 Eb4 Bb4 Eb5 G5 Bb4 Eb5 G5 Bb4","Bb3 F4 Bb4 D5 F4 Bb4 D5 F4 Bb3 F4 Bb4 D5 F4 Bb4 D5 F4","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 E4","C4 G4 C5 Eb5 G4 C5 Eb5 G4 C4 G4 C5 Eb5 G4 C5 Eb5 G4","w.hhs.h.x.hks.hh","D4:2 A4:2 D5:2 F#5:2 A4:2 D5:2 F#5:2 A4:2","w.hhs.h.x.hhs.h.","x.h.s.h.k.tttsss","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 D3:2","Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2 G2 Bb2 G2","G2:2 r G3:2 r D3:2 G2:2 r G3:2 D3:2 B2","G3:2 D4:2 G4:2 B4:2 D4:2 G4:2 B4:2 D4:2","x.h.s.h.k.t.ttss","x.h.s.h.x.hks.hk","B3 F#4 B4 D#5 F#4 B4 D#5 F#4 B3 F#4 B4 D#5 F#4 B4 D#5 F#4","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2 D3 F2 D3","C#4 G#4 C#5 E5 G#4 C#5 E5 G#4 C#4 G#4 C#5 E5 G#4 C#5 E5 G#4","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2:2 E3:2","D2:2 D2:2 D3:2 A2:2 D2:2 D2:2 D3:2 C3:2","D4 A4 D5 F#5 A4 D5 F#5 A4 D4 A4 D5 F#5 A4 D5 F#5 A4","D4 A4 D5 F5 A4 D5 F5 A4 D4 A4 D5 F5 A4 D5 F5 A4","E2:2 E3:2 E2:2 B2:2 E2:2 E3:2 B2:2 D3:2","k.h.b.h.k.h.b.h.","w.h.s.h.x.hks.h.","A2:2 A3:2 A2:2 E2:2 A2:2 A3:2 E2 C#3 E2 C#3","A2:2 E2:2 A2:2 C#3:2 E2:2 A2:2 G2:2 C#3:2","A3 E4 A4 C#5 E4 A4 C#5 E4 A3 E4 A4 C#5 E4 A4 C#5 G4","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3 C3 Eb3 C3","B2:2 B3:2 B2:2 F#2:2 B2:2 B3:2 F#2 D#3 F#2 D#3","C4:2 G4:2 C5:2 E5:2 G4:2 C5:2 E5:2 G4:2","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 F#3:2","Db4 Ab4 Db5 F5 Ab4 Db5 F5 Ab4 Db4 Ab4 Db5 F5 Ab4 Db5 F5 Ab4","E3 B3 E4 G#4 B3 E4 G#4 B3 E3 B3 E4 G#4 B3 E4 G#4 B3","Eb2:2 Eb3:2 Eb2:2 Bb2:2 Eb2:2 Eb3:2 Bb2:2 G2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 D3:2 B2:2","k.hhb.h.k.hhb.h.","x.b.s.h.x.bks.h.","x.h.s.h.x.hhs.h.","Bb2:2 Bb2:2 Bb3:2 F2:2 Bb2:2 Bb2:2 F2:2 D3:2","Bb3 F4 Bb4 Db5 F4 Bb4 Db5 F4 Bb3 F4 Bb4 Db5 F4 Bb4 Db5 F4","C#2:2 C#3:2 C#2:2 G#2:2 C#2:2 C#3:2 G#2 E3 G#2 E3","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2 G2 Bb2 G2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 Bb2:2 G2:2","C4 G4 C5 E5 G4 C5 E5 G4 C4 G4 C5 E5 G4 Bb4 E5 G4","C4 G4 C5 E5 G4 C5 E5 G4 C4 G4 C5 E5 G4 C5 E5 G4","D3:2 r A2:2 r F#3:2 D3:2 r A2:2 F#3:2 A2","D4 A4 D5 F#5 A4 D5 F#5 A4 D4 A4 D5 F#5 A4 C5 F#5 A4","E2:2 E3:2 E2:2 B2:2 E2:2 E3:2 B2 G#2 B2 G#2","E2:2 r E3:2 r B2:2 E2:2 r E3:2 B2:2 G2","E3:2 B3:2 E4:2 G4:2 B3:2 E4:2 G4:2 B3:2","E4:2 B4:2 E5:2 G5:2 B4:2 E5:2 G5:2 B4:2","F2:2 F3:2 F2:2 C3:2 F2:2 F3:2 C3:2 Ab2:2","G#3 D#4 G#4 C5 D#4 G#4 C5 D#4 G#3 D#4 G#4 C5 D#4 F#4 C5 D#4","G3 D4 G4 B4 D4 F4 B4 D4 G3 D4 G4 B4 D4 F4 B4 D4","w.h.s.h.k.tttsss","A2:2 A3:2 A2:2 E2:2 A2:2 A3:2 E2:2 C#3:2","A2:2 E2:2 A2:2 E2:2 A2:2 C#3:2 E2:2 G2:2","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb2 C3 Eb2 C3","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb2:2 C3:2","Ab2:2 Ab3:2 Ab2:2 Eb2:2 Ab2:2 Ab3:2 Eb3:2 C3:2","B2:2 B3:2 B2:2 F#2:2 B2:2 B3:2 F#2:2 D3:2","B4 F#4 B4 D5 F#4 B4 D5 F#4 B4 F#4 B4 D5 F#4 B4 D5 F#4","B5:4 A5:2 G5:2 F#5:2 E5:2 D5:4","Bb2:2 Bb3:2 Bb2:2 F2:2 Bb2:2 Bb3:2 F2 Db3 F2 Db3","Bb4:2 D5:2 F5:2 G5:2 A5:2 G5:2 F5:2 D5:2","Bb5:2 G5:2 Eb5:2 G5:2 Bb5:2 C6:2 Bb5:2 G5:2","Bb5:4 G5:2 Eb5:2 G5:2 Bb5:2 C6:2 Bb5:2","C#2:2 C#3:2 C#2:2 G#2:2 C#2:2 C#3:2 G#2:2 E3:2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2 E2 G2 Bb2","C2:2 C3:2 C2:2 G2:2 C2:2 C3:2 G2 Eb2 G2 Eb2","C3:2 r G3:2 r E3:2 C3:2 r G2:2 E3:2 G2","C5:2 C5 Eb5:2 G5:3 F5:2 Eb5:2 D5:2 C5:2","D2:2 D3:2 D2:2 A2:2 D2:2 D3:2 A2:2 C3:2","D5:2 D5 F5:2 E5 D5:2 D5:2 A4:2 C#5:2 D5:2","D6:4 B5:2 G5:2 F5:2 D5:2 B4:2 G4:2","Db2:2 Db3:2 Db2:2 Ab2:2 Db2:2 Db3:2 Ab2 F2 Ab2 F2","Db2:2 Db3:2 Db2:2 Ab2:2 Db2:2 Db3:2 Ab2:2 F2:2","E4 B4 E5 G5 B4 E5 G5 B4 E4 B4 E5 G5 B4 E5 G5 B4","F#5:2 B5:2 D#5:2 F#5:2 B5:2 C#6:2 B5:2 F#5:2","F4 C5 F5 Ab5 C5 F5 Ab5 C5 F4 C5 F5 Ab5 C5 F5 Ab5 C5","G#2:2 G#3:2 G#2:2 D#3:2 G#2:2 G#3:2 C3 D#3 C3 G#2","G2:2 G2:2 G3:2 D3:2 G2:2 G2:2 D3:2 Bb2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 D3:2 Bb2:2","G2:2 G3:2 G2:2 D3:2 G2:2 G3:2 F3 B2 D3 B2","G3 D4 G4 Bb4 D4 G4 Bb4 D4 G3 D4 G4 Bb4 D4 G4 Bb4 D4","G4 D5 G5 B5 D5 G5 B5 D5 G4 D5 G5 B5 D5 G5 B5 D5","G4 D5 G5 Bb5 D5 G5 Bb5 D5 G4 D5 G5 Bb5 D5 G5 Bb5 D5","G4:2 D5:2 G5:2 B5:2 F#4:2 A4:2 D5:2 F#5:2","k.h.b.h.k.hhb.h.","k.h.b.h.k.hkb.h.","x.b.s.h.x.b.s.hk","x.h.s.h.k.t.tsss","x.h.s.h.x.h.s.hk"];
 
@@ -301,6 +306,28 @@ kit: `k.....t.q.....t.`,
 },
 },
 };
+// ── v10 sample-based SFX bank (modern audio; replaces the old 8-bit cues) ──
+// Bank sources, in order: window.SFX_BANK (single-file build) -> dynamically loaded
+// sfx-bank.js -> index.json + per-key WAV fetch -> legacy synth fallback.
+const SFX_WEAPON_IDS = ['katana', 'fan', 'onimaru', 'karasu', 'shimotsuki', 'raikiri', 'gokuen', 'eclipse', 'meiyaku', 'eclipseTrue', 'onibi', 'rekkigan', 'shimohane', 'yofukuro', 'suzaku', 'ryusei', 'kyuyu', 'amaterasu'];
+const SFX_CAST_KINDS = ['wind', 'blade', 'ice', 'frost', 'shard', 'bolt', 'chain', 'fire', 'lava', 'sword', 'eclipse', 'rain', 'night', 'star', 'lily', 'blossom', 'ghost', 'quake', 'arrow', 'meteor', 'gear', 'sun', 'beam'];
+const SFX_ENEMY_ULTS = ['inferno', 'tempest', 'glacier', 'judgment', 'pierce', 'quake', 'reap', 'volley', 'solar'];
+const SFX_PLAYER_ULT_ATTACKS = ['moon', 'pierce', 'quake', 'reap', 'volley', 'solar', 'gale'];
+const SFX_UI_KEYS = ['uiMode', 'uiDiff', 'uiSoundOn', 'uiSoundOff', 'uiStart', 'uiHelpOpen', 'uiHelpClose', 'uiMapOpen', 'uiMapClose', 'uiLevel', 'uiPause', 'uiResume', 'uiHome', 'uiRetry', 'uiNext', 'uiSkip', 'uiFull'];
+const SFX_UI_LEGACY = { uiMode: 'select', uiDiff: 'select', uiSoundOn: 'confirm', uiSoundOff: 'select', uiStart: 'confirm', uiHelpOpen: 'select', uiHelpClose: 'select', uiMapOpen: 'select', uiMapClose: 'select', uiLevel: 'select', uiPause: 'select', uiResume: 'confirm', uiHome: 'select', uiRetry: 'confirm', uiNext: 'confirm', uiSkip: 'select', uiFull: 'select', select: 'select', confirm: 'confirm' };
+// attacks that count as "heavy" for swing/hit variants
+const SFX_HEAVY_ATK = { cleave: 1, dive: 1, hchop: 1, hslam: 1, hcut: 1, psweep: 1, ssweep: 1, scut: 1, pthrust2: 1, charge: 1, chargeMax: 1, infernowave: 1, heavy: 1, breaker: 1 };
+// hot keys decoded immediately after unlock (rest are decoded in idle batches)
+const SFX_PRIORITY = SFX_UI_KEYS.concat([
+  'step_a', 'step_b', 'estep', 'jump', 'djump', 'land', 'dash_fwd', 'dash_back', 'edash', 'blink',
+  'guard', 'eguard', 'parry', 'eparry', 'clash', 'guardbreak_player', 'guardbreak_enemy', 'perceive', 'evade', 'slam',
+  'hurt_light', 'hurt_heavy', 'hurt_ult', 'hurt_grab', 'hurt_hazard', 'hurt_shot',
+  'swing_katana', 'swing_katana_heavy', 'swing_fan', 'swing_fan_heavy', 'swing_onimaru', 'swing_karasu', 'swing_shimotsuki',
+  'hit_katana_light', 'hit_katana_heavy', 'hit_fan_light', 'hit_fan_heavy', 'hit_onimaru_light', 'hit_karasu_light', 'hit_ult',
+  'ult_katana', 'ult_fan', 'ult_onimaru', 'ult_gokuen',
+  'round', 'start', 'finish', 'pickup', 'swap', 'execute_hit', 'execute_swing', 'charge_start', 'ult_ready', 'warn_po', 'warn_tu', 'warn_tou', 'warn_fan',
+]);
+
 class Soundtrack {
 
 constructor() {
@@ -333,6 +360,30 @@ this._lookahead = 0.26;
 this._pump = 42;
 this._mus = 0.72;
 this.debug = false;
+// ── SFX bank state (v10) ──
+this.sfxReady = false; // hot keys decoded -> samples playable
+this.sfxAllReady = false; // every key decoded
+this.sfxTotal = 0;
+this.sfxLoaded = 0;
+this.sfxError = null; // bank-level failure message (null when ok)
+this.sfxKeyErrors = []; // keys that failed to decode
+this.sfxForceFallback = false; // debug: force legacy synth (A/B tests)
+this.sfxLegacyBlip = false; // toggle() no longer plays the old 8-bit blip (UI sounds handle it)
+this.sfxBus = null;
+this._sfxUrls = null; // key -> dataURL or fetch URL
+this._sfxBuffers = {}; // key -> decoded AudioBuffer
+this._sfxPending = {};
+this._sfxFailed = {};
+this._sfxLast = {};
+this._sfxVoices = {};
+this._sfxVoiceEnds = [];
+this._sfxNodes = [];
+this._sfxBootPromise = null;
+this._sfxBootDone = false;
+this._sfxPreloadStarted = false;
+try {
+if (typeof window !== 'undefined' && (window.SFX_BANK || typeof document !== 'undefined')) this._sfxEnsureLoaded();
+} catch {}
 this._bind();
 }
 
@@ -355,6 +406,9 @@ this.main.connect(c.destination);
 this.musicBus = c.createGain();
 this.musicBus.gain.value = this._mus;
 this.musicBus.connect(this.main);
+this.sfxBus = c.createGain();
+this.sfxBus.gain.value = 1.5; // through main (0.42) => ~0.63 effective; 3 loud cues can stack without clipping
+this.sfxBus.connect(this.main);
 this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 2), c.sampleRate);
 const s = this.noise.getChannelData(0);
 for (let i = 0; i < s.length; i++) s[i] = Math.random() * 2 - 1;
@@ -368,6 +422,12 @@ const p = this.ctx.resume();
 if (p && p.catch) p.catch(() => {});
 }
 if (!this.muted) this._play();
+// start loading (if needed) and decode the hot SFX keys in the background
+try {
+this._sfxEnsureLoaded().then(() => {
+if (this.ctx && this._sfxUrls) this._sfxStartPreload();
+});
+} catch {}
 }
 
 toggle() {
@@ -384,7 +444,7 @@ try {
 g.cancelScheduledValues(now);
 } catch {}
 if (this.muted) {
-this._blip(true); // blip, then fade the bus and pause scheduling
+if (this.sfxLegacyBlip) this._blip(true); // legacy mode only; game.js plays uiSoundOff/uiSoundOn
 try {
 g.setValueAtTime(g.value, now);
 g.setTargetAtTime(0, now + 0.1, 0.022);
@@ -395,7 +455,7 @@ try {
 g.setTargetAtTime(0.42, now, 0.012);
 } catch {}
 this._play();
-this._blip(false);
+if (this.sfxLegacyBlip) this._blip(false);
 }
 } else if (this.muted) this._halt();
 if (this.debug) console.log('[sound] muted=' + this.muted + ' track=' + this.trackId);
@@ -435,7 +495,556 @@ this.themeName = name;
 this._begin(name);
 }
 
+// ── v10 SFX: bank loader + decoder ──────────────────────────────────────
+
+_sfxEnsureLoaded() {
+if (this._sfxUrls || this._sfxBootDone) return this._sfxBootPromise || Promise.resolve();
+if (this._sfxBootPromise) return this._sfxBootPromise;
+this._sfxBootPromise = new Promise((resolve) => {
+let done = false;
+const finish = (urls, err) => {
+if (done) return;
+done = true;
+this._sfxBootDone = true;
+let n = 0;
+if (urls && typeof urls === 'object') {
+const out = {};
+for (const k of Object.keys(urls)) {
+const v = urls[k];
+if (typeof v === 'string' && v.length) out[k] = v;
+}
+n = Object.keys(out).length;
+if (n) {
+this._sfxUrls = out;
+this.sfxTotal = n;
+this.sfxError = null;
+}
+}
+if (!this._sfxUrls) {
+this.sfxError = err || 'sfx bank unavailable';
+if (this.debug) console.log('[sound] SFX bank unavailable (' + this.sfxError + ') -> legacy synth fallback');
+} else if (this.debug) console.log('[sound] SFX bank loaded: ' + n + ' keys');
+resolve();
+};
+try {
+if (typeof window !== 'undefined' && window.SFX_BANK && typeof window.SFX_BANK === 'object') {
+finish(window.SFX_BANK, null);
+return;
+}
+} catch {}
+const base = ['assets', 'sfx'].join('/');
+const tryIndex = () => {
+if (typeof fetch !== 'function') {
+finish(null, 'fetch unavailable');
+return;
+}
+let r;
+try {
+r = fetch(base + '/index.json');
+} catch (e) {
+finish(null, 'index fetch failed');
+return;
+}
+Promise.resolve(r)
+.then((res) => {
+if (!res || !res.ok) throw new Error('index ' + (res ? res.status : '?'));
+return res.json();
+})
+.then((j) => {
+const out = {};
+const f = (j && j.files) || {};
+for (const k of Object.keys(f)) out[k] = base + '/' + f[k];
+finish(Object.keys(out).length ? out : null, 'empty index');
+})
+.catch((e) => finish(null, 'index: ' + (e && e.message ? e.message : e)));
+};
+if (typeof document !== 'undefined' && document.createElement) {
+let settled = false;
+let timer = null;
+const s = document.createElement('script');
+s.src = base + '/sfx-bank.js';
+s.async = true;
+s.onload = () => {
+if (settled) return;
+settled = true;
+if (timer) clearTimeout(timer);
+try {
+if (typeof window !== 'undefined' && window.SFX_BANK && typeof window.SFX_BANK === 'object') {
+finish(window.SFX_BANK, null);
+return;
+}
+} catch {}
+tryIndex();
+};
+s.onerror = () => {
+if (settled) return;
+settled = true;
+if (timer) clearTimeout(timer);
+tryIndex();
+};
+timer = setTimeout(() => {
+if (settled) return;
+settled = true;
+tryIndex();
+}, 12000);
+try {
+(document.head || document.documentElement).appendChild(s);
+} catch (e) {
+if (!settled) {
+settled = true;
+if (timer) clearTimeout(timer);
+tryIndex();
+}
+}
+} else tryIndex();
+});
+return this._sfxBootPromise;
+}
+
+_sfxBytes(key) {
+const u = this._sfxUrls && this._sfxUrls[key];
+if (!u) return Promise.reject(new Error('no sfx url: ' + key));
+if (u.indexOf('data:') === 0) {
+try {
+const b64 = u.slice(u.indexOf(',') + 1);
+const bin = atob(b64);
+const len = bin.length;
+const arr = new Uint8Array(len);
+for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+return Promise.resolve(arr.buffer);
+} catch (e) {
+return Promise.reject(e);
+}
+}
+if (typeof fetch !== 'function') return Promise.reject(new Error('fetch unavailable'));
+return fetch(u).then((r) => {
+if (!r.ok) throw new Error('wav ' + r.status);
+return r.arrayBuffer();
+});
+}
+
+_sfxDecode(key) {
+if (this._sfxBuffers[key]) return Promise.resolve(this._sfxBuffers[key]);
+if (this._sfxPending[key]) return this._sfxPending[key];
+if (this._sfxFailed[key] || !this.ctx || !this._sfxUrls || !this._sfxUrls[key]) return Promise.reject(new Error('sfx unavailable: ' + key));
+const p = this._sfxBytes(key)
+.then((ab) => new Promise((res, rej) => {
+let settled = false;
+const ok = (b) => {
+if (settled) return;
+settled = true;
+if (!b) {
+rej(new Error('decode failed'));
+return;
+}
+this._sfxBuffers[key] = b;
+this.sfxLoaded = Object.keys(this._sfxBuffers).length;
+res(b);
+};
+const no = (e) => {
+if (settled) return;
+settled = true;
+rej(e || new Error('decode failed'));
+};
+try {
+const r = this.ctx.decodeAudioData(ab, ok, no);
+if (r && r.then) r.then(ok, no);
+} catch (e) {
+no(e);
+}
+}))
+.catch((err) => {
+this._sfxFailed[key] = true;
+if (this.sfxKeyErrors.indexOf(key) < 0) this.sfxKeyErrors.push(key);
+delete this._sfxPending[key];
+throw err;
+});
+this._sfxPending[key] = p;
+return p;
+}
+
+_sfxStartPreload() {
+if (this._sfxPreloadStarted || !this.ctx || !this._sfxUrls) return;
+this._sfxPreloadStarted = true;
+const keys = Object.keys(this._sfxUrls);
+this.sfxTotal = keys.length;
+const used = {};
+const prio = SFX_PRIORITY.filter((k) => {
+if (used[k] || keys.indexOf(k) < 0) return false;
+used[k] = 1;
+return true;
+});
+const rank = (k) => {
+if (/^(swing_|eswing_|hit_|counter|execute|charge_|dive_|beam|frostwave|infernowave|fanout|zap|grab_|guard|eguard|parry|eparry|clash|hurt_|dash|jump|land|edash|blink|feint|bait|evade|slam|perceive|stagger|guardbreak|warn_|step_|estep)/.test(k)) return 0;
+if (/^(cast_|erupt_)/.test(k)) return 1;
+if (/^ult_/.test(k)) return 2;
+return 3;
+};
+const rest = keys.filter((k) => !used[k]).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
+Promise.all(prio.map((k) => this._sfxDecode(k).catch(() => null))).then(() => {
+this.sfxReady = true;
+if (this.debug) console.log('[sound] SFX hot keys ready: ' + this.sfxLoaded + '/' + this.sfxTotal);
+const queue = rest.slice();
+const pump = () => {
+if (!queue.length) {
+this.sfxAllReady = true;
+if (this.debug) console.log('[sound] SFX all decoded: ' + this.sfxLoaded + '/' + this.sfxTotal + (this.sfxKeyErrors.length ? ' (errors: ' + this.sfxKeyErrors.join(',') + ')' : ''));
+return;
+}
+const batch = queue.splice(0, 8);
+Promise.all(batch.map((k) => this._sfxDecode(k).catch(() => null))).then(() => {
+if (typeof requestIdleCallback === 'function') requestIdleCallback(pump, { timeout: 140 });
+else setTimeout(pump, 10);
+});
+};
+pump();
+});
+}
+
+// ── v10 SFX: event -> key plan ──────────────────────────────────────────
+
+_sfxWeapon(unit, d) {
+let w = (d && (d.weapon || d.weaponId)) || (unit && typeof unit === 'object' && (unit.weapon || unit.weaponId)) || '';
+w = String(w);
+return SFX_WEAPON_IDS.indexOf(w) >= 0 ? w : 'katana';
+}
+
+_sfxTrait(w, d) {
+const t = d && d.trait ? String(d.trait) : '';
+if (t === 'frost' || t === 'lightning' || t === 'sun' || t === 'pull') return t;
+if (t === 'dark' || t === 'beam') return 'dark';
+if (w === 'shimotsuki' || w === 'shimohane') return 'frost';
+if (w === 'raikiri') return 'lightning';
+if (w === 'amaterasu') return 'sun';
+if (w === 'eclipse' || w === 'eclipseTrue') return 'dark';
+if (w === 'meiyaku' || w === 'yofukuro') return 'pull';
+return '';
+}
+
+_sfxFxKey(trait) {
+return trait === 'frost' ? 'fx_frost' : trait === 'lightning' ? 'fx_lightning' : trait === 'sun' ? 'fx_sun' : trait === 'dark' ? 'fx_dark' : trait === 'pull' ? 'fx_pull' : '';
+}
+
+_sfxAddTrait(layers, w, d, gain) {
+const tr = this._sfxTrait(w, d);
+const fk = this._sfxFxKey(tr);
+if (fk) layers.push({ key: fk, gain });
+if (d && d.pull && tr !== 'pull') layers.push({ key: 'fx_pull', gain: gain + 0.06 });
+}
+
+_sfxLegacyName(name, unit, data) {
+if (name === 'select' || name === 'confirm') return name;
+if (SFX_UI_LEGACY[name]) return SFX_UI_LEGACY[name];
+if (name === 'step' || name === 'death' || name === 'over') return '';
+return name;
+}
+
+_sfxPlan(name, unit, data) {
+const d = data || {};
+const id = this._uid(unit);
+const layers = [];
+let big = false;
+const addL = (key, gain, rate) => {
+if (!key) return;
+const l = { key, gain: gain === undefined ? 1 : gain };
+if (rate) l.rate = rate;
+layers.push(l);
+};
+switch (name) {
+case 'swing': {
+const atk = String((unit && unit.attack) || d.key || '');
+if (id === 1) {
+if (SFX_ENEMY_ULTS.indexOf(atk) >= 0 || SFX_PLAYER_ULT_ATTACKS.indexOf(atk) >= 0) break;
+if (atk === 'riposte') { addL('eswing_riposte'); break; }
+if (atk === 'grab') { addL('grab_windup'); break; }
+const ew = this._sfxWeapon(unit, d);
+if (SFX_HEAVY_ATK[atk]) {
+// enemy heavy/breaker/charge: lower, slower, extra low snarl layer -> clearly heavier
+addL('eswing_' + ew, 1, 0.84);
+addL('fx_dark', 0.52);
+big = true;
+} else addL('eswing_' + ew);
+break;
+}
+if (atk === 'fanthrow' || SFX_PLAYER_ULT_ATTACKS.indexOf(atk) >= 0) break;
+if (atk === 'counter') { addL('counter_swing'); big = true; break; }
+if (atk === 'execute') { addL('execute_swing'); big = true; break; }
+if (atk === 'charge' || atk === 'chargeMax') { addL('charge_release'); big = true; break; }
+if (atk === 'dive') { addL('dive_swing'); break; }
+if (atk === 'beam') { addL('beam'); break; }
+if (atk === 'frostwave') { addL('frostwave'); break; }
+if (atk === 'infernowave') { addL('infernowave'); big = true; break; }
+const w = this._sfxWeapon(unit, d);
+addL('swing_' + w + (SFX_HEAVY_ATK[atk] ? '_heavy' : ''));
+break;
+}
+case 'hit': {
+const w = this._sfxWeapon(id === 1 ? null : unit, d);
+if (id === 1) {
+if (d.execute) { addL('execute_hit'); big = true; break; }
+if (d.key === 'counter') { addL('counter_hit'); big = true; break; }
+if (d.ult) { addL('hit_ult'); big = true; this._sfxAddTrait(layers, w, d, 0.55); break; }
+if (d.fan) { addL(d.returning ? 'hit_fan_return' : 'hit_fan'); this._sfxAddTrait(layers, w, d, 0.55); break; }
+if (d.shot) { addL(d.shotKind === 'wave' ? 'hit_wave' : 'hit_arrow'); this._sfxAddTrait(layers, w, d, 0.55); break; }
+const heavy = d.key === 'charge' || d.key === 'chargeMax' || !!SFX_HEAVY_ATK[String(d.key)] || (Number(d.damage) || 0) > 10;
+addL('hit_' + w + (heavy ? '_heavy' : '_light'));
+if (heavy && (Number(d.damage) || 0) >= 14) big = true;
+this._sfxAddTrait(layers, w, d, 0.32);
+break;
+}
+if (d.hazard) {
+addL('hurt_hazard');
+const k = String(d.kind || '');
+let fx = '';
+if (/ice|frost|shard|rain/.test(k)) fx = 'fx_frost';
+else if (/bolt/.test(k)) fx = 'fx_lightning';
+else if (/eclipse|night|ghost|beam/.test(k)) fx = 'fx_dark';
+else if (/chain/.test(k)) fx = 'fx_pull';
+if (fx) addL(fx, 0.34);
+if ((Number(d.damage) || 0) >= 14) big = true;
+break;
+}
+if (d.grab) { addL('hurt_grab'); big = true; break; }
+if (d.ult) { addL('hurt_ult'); big = true; break; }
+if (d.shot || d.fan) { addL('hurt_shot'); break; }
+const heavy2 = (Number(d.damage) || 0) >= 10 || !!SFX_HEAVY_ATK[String(d.key)];
+addL(heavy2 ? 'hurt_heavy' : 'hurt_light');
+if (heavy2) big = true;
+break;
+}
+case 'guard': addL(id === 1 ? 'eguard' : 'guard'); break;
+case 'parry': addL(id === 1 ? 'eparry' : 'parry'); if (id !== 1) big = true; break;
+case 'clash': addL('clash'); big = true; break;
+case 'guardbreak': addL(id === 1 ? 'guardbreak_enemy' : 'guardbreak_player'); big = true; break;
+case 'perceive': addL('perceive'); big = true; break;
+case 'stagger': addL('stagger'); big = true; break;
+case 'evade': addL('evade'); break;
+case 'feint': addL(d.bait ? 'bait' : 'feint'); break;
+case 'dash': addL(id === 1 ? 'edash' : d.back ? 'dash_back' : 'dash_fwd'); break;
+case 'jump': addL(d.air ? 'djump' : 'jump'); break;
+case 'land': addL('land'); break;
+case 'slam': addL('slam'); big = true; break;
+case 'blink': addL('blink'); break;
+case 'zap': addL('zap'); big = true; break;
+case 'fanout': addL('fanout'); break;
+case 'chargeStart': addL('charge_start'); break;
+case 'charged': addL('ult_ready'); break;
+case 'tired': addL('tired'); break;
+case 'empty': addL('empty'); break;
+case 'revive': addL('revive'); break;
+case 'dummyReset': addL('dummy_reset'); break;
+case 'warning': {
+const lab = String(d.label || '');
+addL(lab === '突' ? 'warn_tu' : lab === '投' ? 'warn_tou' : lab === '反' ? 'warn_fan' : 'warn_po');
+break;
+}
+case 'super': {
+big = true;
+if (id === 1) {
+const atk = String((unit && unit.attack) || d.key || '');
+addL(SFX_ENEMY_ULTS.indexOf(atk) >= 0 ? 'ult_enemy_' + atk : 'ult_enemy_quake');
+break;
+}
+addL('ult_' + this._sfxWeapon(unit, d));
+break;
+}
+case 'awaken': addL(d.final ? 'awaken_final' : 'awaken'); big = true; break;
+case 'death': addL(id === 1 ? 'death_enemy' : 'death_player'); big = true; break;
+case 'step': addL(id === 1 ? 'estep' : d.alt ? 'step_b' : 'step_a'); break;
+case 'finish': addL('finish'); big = true; break;
+case 'round': addL('round'); break;
+case 'start': addL('start'); big = true; break;
+case 'reset': addL('reset'); break;
+case 'pickup': addL('pickup'); break;
+case 'swap': addL('swap'); break;
+case 'over': break;
+case 'cast': {
+const k = String((unit && unit.kind) || d.kind || '');
+if (SFX_CAST_KINDS.indexOf(k) >= 0) addL('cast_' + k);
+break;
+}
+case 'eruption': {
+const k = String((unit && unit.kind) || d.kind || '');
+if (SFX_CAST_KINDS.indexOf(k) >= 0) { addL('erupt_' + k); big = true; }
+break;
+}
+default:
+if (SFX_UI_KEYS.indexOf(name) >= 0) addL(name);
+else if (name === 'select') addL('uiMode');
+else if (name === 'confirm') addL('uiStart');
+break;
+}
+if (!layers.length) return null;
+let pan = 0;
+if (unit && typeof unit === 'object' && typeof unit.x === 'number') pan = Math.max(-0.32, Math.min(0.32, (unit.x - 576) / 900));
+return { layers, big, pan, synthName: this._sfxLegacyName(name, unit, data), synthUnit: unit, synthData: data };
+}
+
+_sfxGain(key) {
+if (key.indexOf('ui') === 0) return 0.62;
+if (key.indexOf('fx_') === 0) return 0.62;
+if (key === 'step_a' || key === 'step_b') return 0.9;
+if (key === 'estep') return 0.82;
+if (key.indexOf('swing_') === 0) return 0.84;
+if (key.indexOf('eswing_') === 0) return 0.86;
+if (key.indexOf('hit_') === 0) return 1.0;
+if (key.indexOf('hurt_') === 0) return 0.95;
+if (key.indexOf('ult_') === 0) return 1.0;
+if (key.indexOf('cast_') === 0) return 0.86;
+if (key.indexOf('erupt_') === 0) return 1.0;
+if (key.indexOf('warn_') === 0) return 0.92;
+if (key === 'slam' || key === 'clash' || key === 'parry' || key === 'execute_hit' || key === 'execute_swing' || key === 'zap' || key === 'finish' || key === 'start' || key === 'hit_ult') return 1.0;
+if (key === 'guard' || key === 'eguard' || key === 'eparry' || key === 'feint' || key === 'bait' || key === 'dash_fwd' || key === 'dash_back' || key === 'edash' || key === 'jump' || key === 'djump' || key === 'land' || key === 'blink' || key === 'evade' || key === 'charge_start' || key === 'ult_ready' || key === 'tired' || key === 'empty') return 0.9;
+return 0.95;
+}
+
+_sfxPlayBuffer(buf, layer, plan) {
+const c = this.ctx;
+if (!c || !buf || !this.sfxBus) return false;
+const key = layer.key;
+const now = c.currentTime;
+const last = this._sfxLast[key];
+if (last !== undefined && now - last < 0.03) return false;
+const vs = this._sfxVoices[key] || (this._sfxVoices[key] = []);
+for (let i = vs.length - 1; i >= 0; i--) if (vs[i] <= now + 0.002) vs.splice(i, 1);
+if (vs.length >= 3) return false;
+const ends = this._sfxVoiceEnds;
+for (let i = ends.length - 1; i >= 0; i--) if (ends[i] <= now + 0.002) ends.splice(i, 1);
+if (ends.length >= 30) return false;
+const src = c.createBufferSource();
+src.buffer = buf;
+const rate = layer.rate || 1;
+src.playbackRate.value = rate;
+const g = c.createGain();
+g.gain.value = (layer.gain === undefined ? 1 : layer.gain) * this._sfxGain(key);
+src.connect(g);
+let tail = g;
+if (plan && plan.pan && typeof c.createStereoPanner === 'function') {
+try {
+const p = c.createStereoPanner();
+p.pan.value = plan.pan;
+g.connect(p);
+tail = p;
+} catch {}
+}
+tail.connect(this.sfxBus);
+const t0 = now + 0.004;
+const end = t0 + buf.duration / rate;
+try {
+src.start(t0);
+} catch (e) {
+return false;
+}
+this._sfxNodes.push(src);
+src.onended = () => {
+const i = this._sfxNodes.indexOf(src);
+if (i >= 0) this._sfxNodes.splice(i, 1);
+};
+this._sfxLast[key] = now;
+vs.push(end);
+ends.push(end);
+return true;
+}
+
+// debug / test helper: cut all currently playing sample voices (used by preview / A-B tests)
+_sfxStopAll() {
+const list = this._sfxNodes || [];
+this._sfxNodes = [];
+for (const s of list) {
+try {
+s.onended = null;
+s.stop();
+} catch {}
+}
+this._sfxVoices = {};
+this._sfxVoiceEnds = [];
+this._sfxLast = {};
+}
+
+_sfxFallbackActive() {
+return !!this.sfxForceFallback || (!this._sfxUrls && !!this._sfxBootDone);
+}
+
+_sfxTryPlay(plan) {
+const c = this.ctx;
+if (!c || !this._sfxUrls || !this.sfxBus) return 'none';
+let played = 0;
+let pending = 0;
+for (const l of plan.layers) {
+const buf = this._sfxBuffers[l.key];
+if (buf) {
+if (this._sfxPlayBuffer(buf, l, plan)) played++;
+continue;
+}
+if (this._sfxUrls[l.key] && !this._sfxFailed[l.key]) {
+pending++;
+this._sfxDecode(l.key)
+.then((b) => {
+if (b) this._sfxPlayBuffer(b, l, plan);
+})
+.catch(() => {
+if (!plan._fb && played === 0) {
+plan._fb = true;
+const sn = plan.synthName;
+if (sn) this._sfxSynth(sn, plan.synthUnit, plan.synthData);
+}
+});
+}
+}
+if (played > 0 || pending > 0) {
+if (plan.big && !plan._ducked) {
+plan._ducked = true;
+this._duck(0.52, 0.26);
+}
+return played > 0 ? 'played' : 'pending';
+}
+return 'none';
+}
+
+// ── v10 SFX: public entry ───────────────────────────────────────────────
 sfx(name, unit, data) {
+if (this.muted) return;
+if (!this.ctx) {
+this._try();
+if (!this.ctx) return;
+}
+try {
+this._sfxEnsureLoaded().then(() => {
+if (this.ctx && this._sfxUrls) this._sfxStartPreload();
+});
+} catch {}
+if (name === 'over') return;
+const plan = this._sfxPlan(name, unit, data);
+const synthName = this._sfxLegacyName(name, unit, data);
+if (this.sfxForceFallback) {
+if (synthName) this._sfxSynth(synthName, unit, data);
+return;
+}
+if (plan) {
+// bank still loading: hold this cue until it resolves (then play sample or fall back)
+if (!this._sfxUrls && !this._sfxBootDone && this._sfxBootPromise) {
+const p = plan;
+this._sfxBootPromise.then(() => {
+if (this.sfxForceFallback) {
+if (synthName) this._sfxSynth(synthName, unit, data);
+return;
+}
+const r = this._sfxTryPlay(p);
+if (r === 'none' && synthName) this._sfxSynth(synthName, unit, data);
+});
+return;
+}
+const r = this._sfxTryPlay(plan);
+if (r !== 'none') return;
+// sample unavailable or key missing from the bank -> fall back to the legacy synth cue
+if (synthName) this._sfxSynth(synthName, unit, data);
+return;
+}
+if (this._sfxFallbackActive() && synthName) this._sfxSynth(synthName, unit, data);
+}
+
+// ── legacy 8-bit synth cues (fallback for missing/failed samples) ───────
+_sfxSynth(name, unit, data) {
 if (this.muted) return;
 if (!this.ctx) {
 this._try();

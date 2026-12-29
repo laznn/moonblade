@@ -15,7 +15,6 @@
     <script src="scenes.js" defer></script>
     <script src="stage.js" defer></script>
     <script src="training.js" defer></script>
-    <script src="render3d.js" defer></script>
     <script src="game.js" defer></script>
   </head>
   <body>
@@ -270,15 +269,11 @@
             <p id="start-diff-hint" class="start-hint"></p>
           </section>
           <section class="start-section">
-            <div class="start-label">画面与声音 · 8-bit 配乐</div>
+            <div class="start-label">声音 · 配乐与音效</div>
             <div class="start-row">
-              <div class="start-toggle" role="radiogroup" aria-label="画面风格">
-                <button data-render="pixel">像素（默认）</button>
-                <button data-render="3d">3D 舞台（像素角色）</button>
-              </div>
               <button id="start-sound" class="start-chip">声音：开</button>
             </div>
-            <p id="start-render-hint" class="start-hint"></p>
+            <p class="start-hint">像素风 2D 宽景舞台（1152 镜头跟随）· 8-bit 原创配乐 + 每个动作独立音效</p>
           </section>
           <div class="start-actions">
             <button id="start-go" class="start-go" disabled>载入中…</button>

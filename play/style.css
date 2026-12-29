@@ -941,7 +941,7 @@ h1 {
   }
 }
 
-/* ————— HUD：精力 / 架势 与 3D 画布 ————— */
+/* ————— HUD：精力 / 架势 ————— */
 .stack {
   width: 63%;
   display: flex;
@@ -987,18 +987,6 @@ h1 {
 }
 .rival .gauge {
   transform: scaleX(-1);
-}
-#world > canvas:not(#landscape):not(#action) {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-#game.mode3d #landscape,
-#game.mode3d #action,
-#game.mode3d .shading {
-  display: none;
 }
 .options {
   flex-wrap: wrap;
@@ -1236,14 +1224,12 @@ h1 {
 .mode-card.on b {
   color: #ffe6ae;
 }
-.start-diffs,
-.start-toggle {
+.start-diffs {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5em;
 }
 .start-diffs button,
-.start-toggle button,
 .start-chip {
   font-size: 0.95em;
   padding: 0.5em 1em 0.56em;
@@ -1255,13 +1241,11 @@ h1 {
   transition: 0.15s;
 }
 .start-diffs button:hover,
-.start-toggle button:hover,
 .start-chip:hover {
   border-color: #79b6c6;
   color: #fff;
 }
 .start-diffs button.on,
-.start-toggle button.on,
 .start-chip.on {
   border-color: #ffd98f;
   color: #ffe6ae;
@@ -1271,7 +1255,7 @@ h1 {
 .start-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 0.8em;
   flex-wrap: wrap;
 }

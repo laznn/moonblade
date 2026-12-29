@@ -1,6 +1,6 @@
 'use strict';
 
-// 场景：前 8 关沿用 moon / realms / eclipse 三张图集；后 8 关用 3D 舞台导出的手绘场景（STAGE_URLS）。
+// 场景：前 8 关沿用 moon / realms / eclipse 三张图集；后 8 关用渲染导出的手绘宽景（STAGE_URLS）。
 // 战场加宽到 1152（视野 768），背景按整幅 1152×432 绘制、随镜头横向滚动；地面线统一对齐 FLOOR=341。
 const SCENE_FLOOR = 0.76; // 旧图集的地面线（占原图高度比例）
 const STAGE_FLOORS = {}; // 新舞台图的地面线（export 时回报，缺省 0.785）
@@ -95,7 +95,7 @@ class Scenery {
     g.fillStyle = '#0e0915';
     g.fillRect(0, 0, canvas.width, canvas.height);
     const st = this.stages[id];
-    // 后八关：3D 舞台导出的 1920×1080 整幅手绘场景。中间 768×432 原样整幅显示，
+    // 后八关：渲染导出的 1920×1080 整幅手绘宽景。中间 768×432 原样整幅显示，
     // 左右各 192 用镜像延展 —— 既保留整幅画面（日月/宫殿/花海），又给宽战场留出滚动空间。
     if (st && id >= 8) {
       const cw = canvas.width,

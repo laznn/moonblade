@@ -396,6 +396,8 @@ const newFighter = (id) => ({
   swung: false,
   feint: false,
   walk: 0,
+  stepClock: 0,
+  stepAlt: 0,
   weapon: null,
   weaponFamily: null,
   chill: 0,
@@ -527,6 +529,10 @@ class Duel {
     f.swung = false;
     f.locked = false;
     f.feint = false;
+    if (act !== 'run') {
+      f.stepClock = 0;
+      f.stepAlt = 0;
+    }
     if (act !== 'block') f.guardWindow = 0;
   }
   gain(f, n) {
@@ -1439,6 +1445,17 @@ class Duel {
       shift += f.step * dt * (838 - (477 * f.age) / f.duration);
     }
     if (f.act === 'run') f.walk += dt;
+    // 跑动脚步：每约 0.30 秒一步、左右脚交替（alt 0/1）；玩家与敌人都会发，敌人由音频侧压低。
+    if (f.act === 'run' && f.y === 0) {
+      f.stepClock += dt;
+      if (f.stepClock >= 0.3) {
+        f.stepClock -= 0.3;
+        this.send('step', f, null, { alt: f.stepAlt });
+        f.stepAlt = f.stepAlt ? 0 : 1;
+      }
+    } else {
+      f.stepClock = 0;
+    }
     if (f.id && f.chill > 0) shift *= 0.55;
     f.x = clamp(f.x + shift + f.vx * dt, WORLD_MIN, WORLD_MAX);
     f.vx *= Math.exp(-7 * dt);
@@ -1698,6 +1715,8 @@ class Duel {
       this.set(f, this.winner === f.id ? 'idle' : 'down');
       f.vx *= 0.55;
     }
+    // 倒下/终局：先发 death（输的一方），再发 finish；平局不发 death。
+    if (this.winner >= 0) this.send('death', this.units[1 - this.winner]);
     this.send('finish', this.winner);
   }
 }

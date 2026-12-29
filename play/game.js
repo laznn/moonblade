@@ -28,6 +28,24 @@ const musicTier = () => {
   return duel.enrage ? base + 2 : duel.awake || duel.units.some((f) => f.hp < 32) ? base + 1 : base;
 };
 const weaponList = () => journey.weapons.filter((id) => WEAPONS[id]);
+// UI 音效统一入口：先解锁音频，再播新 UI 键（v10 音效库；未就绪时由 audio.js 安全忽略）。
+function playUi(name) {
+  sound.unlock();
+  sound.sfx(name);
+}
+function toggleSound() {
+  const muting = !sound.muted;
+  sound.unlock();
+  if (muting) {
+    playUi('uiSoundOff'); // 先播关闭提示，再真正静音（否则静音后会被 sfx 的 muted 判断吞掉）
+    sound.toggle();
+  } else {
+    sound.toggle();
+    playUi('uiSoundOn');
+  }
+  refreshButtons();
+  if (atHome) refreshStart();
+}
 function refreshWeapons() {
   const pw = WEAPONS[duel && duel.practice ? 'katana' : journey.weapon] || WEAPONS.katana;
   const hw = $('#hero-weapon');
@@ -265,9 +283,6 @@ function refreshStart() {
   document
     .querySelectorAll('[data-diff]')
     .forEach((b) => b.classList.toggle('on', b.dataset.diff === settings.difficulty));
-  document
-    .querySelectorAll('[data-render]')
-    .forEach((b) => b.classList.toggle('on', b.dataset.render === settings.render));
   const diff = DIFFICULTIES[settings.difficulty];
   $('#start-diff-hint').textContent =
     diff.hint +
@@ -286,10 +301,6 @@ function refreshStart() {
   go.disabled = false;
   go.textContent =
     settings.mode === 'training' ? '开始训练' : settings.mode === 'classic' ? '开始对决' : '开始闯关';
-  $('#start-render-hint').textContent =
-    settings.render === '3d'
-      ? '3D 舞台（像素角色）：全景广角手绘动漫舞台 + 镜头抖动/墨线特效与切屏；人物与招式用像素版（同一套像素动作、刀光、残影），人物比像素模式更小、整幅舞台可见。GPU 实时渲染，30HX 级显卡可 60fps 以上。'
-      : '像素（默认）：经典 2D 像素画面。也可以切到「3D 舞台（像素角色）」——手绘动漫舞台 + 像素人物，切换后会自动重新载入一次。';
   $('#start-helpbox').hidden = !helpOpen;
   const helpBtn = $('#start-help');
   if (helpBtn) helpBtn.textContent = helpOpen ? '关闭说明' : '操作说明';
@@ -316,10 +327,12 @@ function selectLevel(i, start = false, practice = false) {
   if (start) begin();
 }
 function rematch() {
+  playUi('uiRetry');
   selectLevel(duel.level, true);
 }
 function openMap() {
   if (!loaded || mapOpen || atHome) return;
+  playUi('uiMapOpen');
   mapOpen = true;
   release();
   $('#map').hidden = false;
@@ -359,7 +372,10 @@ function openMap() {
       (wp ? wp.name : '') +
       '</span>';
     stage.scenery.paint(btn.querySelector('canvas'), i);
-    btn.addEventListener('click', () => selectLevel(i));
+    btn.addEventListener('click', () => {
+      playUi('uiLevel');
+      selectLevel(i);
+    });
     list.append(btn);
   });
   // 武器栏：已夺得的武器可在此切换
@@ -416,6 +432,7 @@ function openMap() {
   (list.querySelector('.current') || $('#classic')).focus({ preventScroll: true });
 }
 function closeMap() {
+  if (mapOpen) playUi('uiMapClose');
   mapOpen = false;
   $('#map').hidden = true;
   $('#overlay').inert = false;
@@ -430,12 +447,13 @@ function togglePause() {
   if (!loaded || atHome || duel.phase === 'over') return;
   if (paused) {
     menuClose();
-    sound.unlock();
+    playUi('uiResume');
     return;
   }
   hitStop = 0;
   paused = true;
   showMenu(false);
+  playUi('uiPause');
 }
 function goHome() {
   if (training.active) training.stop();
@@ -444,6 +462,7 @@ function goHome() {
   mapOpen = false;
   atHome = true;
   if (sound.theme) sound.theme('menu');
+  playUi('uiHome');
   release();
   $('#overlay').hidden = true;
   $('#map').hidden = true;
@@ -483,6 +502,7 @@ function refreshButtons() {
   label($('#full'), !!document.fullscreenElement, document.fullscreenElement ? '退出全屏' : '全屏', 'F');
 }
 async function toggleFull() {
+  playUi('uiFull');
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
@@ -510,13 +530,17 @@ function release(source) {
 }
 $('#go').addEventListener('click', () => {
   if (duel.practice) {
+    playUi('uiResume');
     menuClose();
     return;
   }
-  if (duel.phase === 'over' && duel.encounter && duel.winner === 0)
+  if (duel.phase === 'over' && duel.encounter && duel.winner === 0) {
+    playUi('uiNext');
     selectLevel((duel.level + 1) % route.length);
-  else if (duel.phase === 'over') rematch();
-  else {
+  } else if (duel.phase === 'over') {
+    rematch(); // 内部播 uiRetry（一次）
+  } else {
+    playUi('uiResume');
     menuClose();
     begin();
   }
@@ -527,16 +551,16 @@ $('#route').addEventListener('click', (e) => {
 });
 $('#choose').addEventListener('click', openMap);
 $('#back').addEventListener('click', closeMap);
-$('#classic').addEventListener('click', () => selectLevel(-1));
+$('#classic').addEventListener('click', () => {
+  playUi('uiLevel');
+  selectLevel(-1);
+});
 $('#restart').addEventListener('click', rematch);
 $('#pause').addEventListener('click', togglePause);
 $('#arena').addEventListener('click', begin);
 $('#home').addEventListener('click', goHome);
 $('#homeMap').addEventListener('click', goHome);
-$('#sound').addEventListener('click', () => {
-  sound.toggle();
-  refreshButtons();
-});
+$('#sound').addEventListener('click', toggleSound);
 $('#full').addEventListener('click', toggleFull);
 document.addEventListener('fullscreenchange', refreshButtons);
 if (!document.fullscreenEnabled) $('#full').hidden = true;
@@ -552,7 +576,7 @@ document.querySelectorAll('.mode-card').forEach((b) =>
     settings.mode = b.dataset.mode;
     saveSettings(storage, settings);
     startAudio();
-    sound.sfx('select');
+    playUi('uiMode');
     refreshStart();
   }),
 );
@@ -561,47 +585,29 @@ document.querySelectorAll('[data-diff]').forEach((b) =>
     settings.difficulty = b.dataset.diff;
     saveSettings(storage, settings);
     startAudio();
-    sound.sfx('select');
+    playUi('uiDiff');
     refreshStart();
   }),
 );
-document.querySelectorAll('[data-render]').forEach((b) =>
-  b.addEventListener('click', () => {
-    if (settings.render === b.dataset.render) return;
-    settings.render = b.dataset.render;
-    saveSettings(storage, settings);
-    startAudio();
-    sound.sfx('confirm');
-    const go = $('#start-go');
-    if (go) {
-      go.disabled = true;
-      go.textContent = '切换画面引擎，重新载入…';
-    }
-    setTimeout(() => location.reload(), 90);
-  }),
-);
-$('#start-sound').addEventListener('click', () => {
-  sound.toggle();
-  startAudio();
-  refreshStart();
-});
+$('#start-sound').addEventListener('click', toggleSound);
 $('#start-go').addEventListener('click', () => {
-  sound.unlock();
-  sound.sfx('confirm');
+  playUi('uiStart');
   startChosen();
 });
 $('#start-help').addEventListener('click', () => {
   helpOpen = !helpOpen;
+  playUi(helpOpen ? 'uiHelpOpen' : 'uiHelpClose');
   refreshStart();
 });
 $('#start-help-close').addEventListener('click', () => {
   helpOpen = false;
+  playUi('uiHelpClose');
   refreshStart();
 });
 // —— 训练模式 ——
 $('#coach-skip').addEventListener('click', () => {
   if (training.active) training.skip(duel);
-  sound.sfx('select');
+  playUi('uiSkip');
 });
 $('#coach-end').addEventListener('click', goHome);
 for (const button of document.querySelectorAll('[data-key]')) {
@@ -624,7 +630,17 @@ for (const button of document.querySelectorAll('button')) {
 }
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || !loaded) return;
-  if (atHome) return;
+  if (atHome) {
+    // 开始页也支持 M 声音 / F 全屏；两者都要有 UI 音效。
+    if (!e.repeat && e.code === 'KeyM') {
+      e.preventDefault();
+      toggleSound();
+    } else if (!e.repeat && e.code === 'KeyF') {
+      e.preventDefault();
+      toggleFull();
+    }
+    return;
+  }
   const code = e.code;
   if (!e.repeat && code === 'KeyG') {
     e.preventDefault();
@@ -648,8 +664,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (code === 'KeyM') {
     e.preventDefault();
-    sound.toggle();
-    refreshButtons();
+    toggleSound();
     return;
   }
   if (code === 'KeyF') {
@@ -731,18 +746,8 @@ function frame(now) {
 }
 async function boot() {
   try {
-    const want3d = settings.render === '3d' && typeof Stage3D === 'function';
-    try {
-      stage = want3d ? new Stage3D() : new Stage();
-      await stage.load();
-    } catch (err3d) {
-      if (!want3d) throw err3d;
-      console.warn('3D 渲染器不可用，已回退像素模式：', err3d);
-      settings.render = 'pixel';
-      saveSettings(storage, settings);
-      stage = new Stage();
-      await stage.load();
-    }
+    stage = new Stage();
+    await stage.load();
     duel = new Duel(onEvent, journey.selected, settings.difficulty);
     duel.setWeapon(journey.weapon);
     stage.enter(duel);
@@ -751,7 +756,6 @@ async function boot() {
     refreshWeapons();
     stage.draw(duel);
     $('#loading').hidden = true;
-    $('#game').classList.toggle('mode3d', typeof Stage3D === 'function' && stage instanceof Stage3D);
     $('#arena').inert = $('#deck').inert = $('#touchpad').inert = true;
     refreshStart();
     if (sound.theme) sound.theme('menu');

@@ -1157,7 +1157,7 @@ class Stage {
     c.restore();
   }
   // 白夜的飞行道具：箭矢、剑气（霜月波 / 双焰浪 / 日轮剑气）、飞扇（去程 + 回程）。
-  // duel 会生成 shots 并结算伤害；像素层（2D 与 3D 舞台共用）在这里把它们真正画出来。
+  // duel 会生成 shots 并结算伤害；像素层在这里把它们真正画出来。
   drawShots(d) {
     const list = d && d.shots;
     if (!list || !list.length) return;
@@ -1357,7 +1357,7 @@ class Stage {
       if (signal.textContent !== text) signal.textContent = text;
     }
     c.clearRect(0, 0, VW, H);
-    // 宽景背景随镜头横移（像素模式；3D 模式 #landscape 被隐藏，由 WebGL 绘景负责）
+    // 宽景背景随镜头横移
     const land = $('#landscape');
     if (land) land.style.transform = 'translateX(' + ((-this.camX / W) * 100).toFixed(3) + '%)';
     const shake = !lowMotion && this.shake > 0;
