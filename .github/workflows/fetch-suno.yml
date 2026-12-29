@@ -1,0 +1,42 @@
+name: fetch-suno-bgm
+
+on:
+  push:
+    paths:
+      - '.github/workflows/fetch-suno.yml'
+      - '.github/scripts/fetch-suno.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch Suno tracks
+        run: |
+          node .github/scripts/fetch-suno.mjs \
+            "https://suno.com/s/CROPdp7Jlem9inCw" \
+            "https://suno.com/s/IcxbuKmP1BdiZMK6" \
+            "https://suno.com/s/F8CuzKYyeC0vfMtm" \
+            "https://suno.com/s/Ksg5CXnhQXKaCTeJ"
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bgm-src
+          path: bgm-src
+          if-no-files-found: warn
+      - name: Commit results
+        if: always()
+        run: |
+          git config user.name "bgm-fetch-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add bgm-src
+          git diff --cached --quiet || git commit -m "bgm-src: fetch Suno tracks ($(date -u +%FT%TZ))"
+          git push || true
