@@ -127,13 +127,25 @@ class HUD {
         stamina.classList.toggle('empty', f.stamina < 14);
         prev.stamina = f.stamina;
       }
-      if (posture && (prev.posture !== f.posture || prev.staggered !== f.staggered)) {
-        posture.style.setProperty('--level', f.posture + '%');
-        posture.setAttribute('aria-valuenow', Math.floor(f.posture));
-        posture.classList.toggle('full', f.posture >= 85);
-        posture.classList.toggle('broken', (f.staggered || 0) > 0);
-        prev.posture = f.posture;
-        prev.staggered = f.staggered;
+      // v14：架势条按 postureMax 归一化（敌方 140–420，己方 100）；满 ≥84% 高亮，破势/失衡变红。
+      // hero 的 .gauge.posture 由 index.html 增加，这里按侧自动读取；敌方无 stamina 时跳过。
+      if (posture) {
+        const pmax = Math.max(1, f.postureMax || 100);
+        const pcur = Math.max(0, Math.min(pmax, f.posture || 0));
+        const ppct = (pcur / pmax) * 100;
+        const stag = (f.staggered || 0) > 0;
+        if (prev.posture !== pcur || prev.postureMax !== pmax || prev.staggered !== stag) {
+          posture.style.setProperty('--level', ppct.toFixed(2) + '%');
+          posture.setAttribute('aria-valuenow', Math.floor(pcur));
+          posture.setAttribute('aria-valuemax', Math.round(pmax));
+          posture.classList.toggle('full', ppct >= 84 && !stag);
+          posture.classList.toggle('broken', stag);
+          posture.classList.toggle('pulse', ppct >= 84 && !stag);
+          posture.classList.toggle('hero', !i);
+          prev.posture = pcur;
+          prev.postureMax = pmax;
+          prev.staggered = stag;
+        }
       }
     });
     const value = d.stats.combo >= 2 && d.phase === 'fight' ? d.stats.combo : 0;
@@ -390,12 +402,34 @@ function moveOf(f, a) {
   if (k === 'glacier') return scy ? { kind: 'spinult', ice: true } : { kind: 'ultslash', ice: true };
   if (k === 'grab') return { kind: 'grab' };
   if (k === 'dive') return { kind: 'dive' };
+  // —— v14：快慢刀 / 新动作键（斜斩、回身斩、蹲斩、跳斩、闪身斩）——
+  const slowKey = ['slowCut', 'slowChop', 'slowStab', 'slowDiag', 'slowBack'].includes(k);
+  const fastKey = ['fastCut', 'fastStab', 'fastDiag', 'fastBack', 'fastCrouch'].includes(k);
   // 敌人用弓/弩时：近战键全部表现成「射击」——保持近战判定位置，但画面是弓弦/弩机/箭形轨迹。
+  // v14：快刀 = 快射（快横斩/快蹲斩双箭），慢刀 = 蓄力重射（大箭 + 蓄力环），仍不画大弯刀。
   if (ranged && f.id) {
+    if (slowKey) return { kind: 'shootbig', slow: true };
+    if (fastKey) return { kind: 'shoot', multi: k === 'fastCut' || k === 'fastCrouch' ? 2 : 1, fast: true };
     if (k === 'heavy' || k === 'breaker') return { kind: 'shootbig' };
     if (k === 'sweep') return { kind: 'shoot', multi: 3 };
     return { kind: 'shoot', multi: 1 };
   }
+  // 新动作（player & boss 共用；快/慢变体映射到对应基础动作并带 fast/slow 标志）
+  if (k === 'diag') return { kind: 'diag' };
+  if (k === 'fastDiag') return { kind: 'diag', fast: true };
+  if (k === 'slowDiag') return { kind: 'diag', heavy: true, slow: true };
+  if (k === 'back') return { kind: 'backhand' };
+  if (k === 'fastBack') return { kind: 'backhand', fast: true };
+  if (k === 'slowBack') return { kind: 'backhand', heavy: true, slow: true };
+  if (k === 'crouch') return { kind: 'crouch' };
+  if (k === 'fastCrouch') return { kind: 'crouch', fast: true };
+  if (k === 'jumpcut') return { kind: 'jumpcut' };
+  if (k === 'blinkcut' || k === 'blinkCut') return { kind: 'blinkcut' };
+  if (k === 'fastCut') return { kind: 'slash', fast: true };
+  if (k === 'fastStab') return { kind: 'thrust', fast: true };
+  if (k === 'slowCut') return { kind: 'slash', heavy: true, slow: true };
+  if (k === 'slowChop') return { kind: 'overhead', heavy: true, slow: true };
+  if (k === 'slowStab') return { kind: 'thrust', slow: true, long: pole };
   if (k === 'shotA' || k === 'shotB' || k === 'shotC') return { kind: 'shoot', real: true };
   if (k === 'fanslash' || k === 'fanflick') return { kind: 'fan' };
   if (k === 'fanthrow') return { kind: 'fanthrow' };
@@ -433,6 +467,9 @@ function moveOf(f, a) {
 }
 
 // 动作进行到 live 段时换用的身体帧（只影响画面；不改 atlas / 判定）。
+// v13：只有重劈/重砸/终焉大斩/下劈举刀过头（3），其余持械戒备（6）。
+// v14：diag/backhand/blinkcut→4，crouch→5（蹲），jumpcut 起跳举刀→空中劈地（3→5）；
+//      慢刀在 windup 举刀蓄力（frame 3）强化读招；快刀保持短促不举刀；既有横斩低平/重劈竖弧等不回归。
 function visualPose(f) {
   const base = pose(f);
   const a = attacks[f.attack];
@@ -440,10 +477,20 @@ function visualPose(f) {
   const mv = moveOf(f, a);
   const k = mv.kind;
   if (k === 'shoot' || k === 'shootbig' || k === 'shootult') return 4; // 弓/弩：全程平举瞄准
-  // v13：只有「重劈/重砸/终焉大斩/下劈」才举刀过头（frame 3）起手；其余招式改为持械戒备（frame 6），
-  // 避免每一招都先举刀、看起来像在「下砸」。
-  const overheadWind = k === 'overhead' || k === 'smash' || k === 'smashult' || k === 'solarult' || k === 'ultslash' || k === 'dive';
-  if (f.age < a.wind) return overheadWind ? 3 : 6;
+  const slow = !!a.slow;
+  if (f.age < a.wind) {
+    if (k === 'crouch') return 5; // 蹲斩：起手就压低身体
+    const raiseWind =
+      k === 'overhead' ||
+      k === 'smash' ||
+      k === 'smashult' ||
+      k === 'solarult' ||
+      k === 'ultslash' ||
+      k === 'dive' ||
+      k === 'jumpcut' ||
+      (slow && (k === 'slash' || k === 'diag' || k === 'backhand'));
+    return raiseWind ? 3 : 6;
+  }
   if (f.age > a.wind + a.live + 0.055) return base;
   if (
     k === 'slash' ||
@@ -457,12 +504,16 @@ function visualPose(f) {
     k === 'thrustult' ||
     k === 'fan' ||
     k === 'fanthrow' ||
-    k === 'fanult'
+    k === 'fanult' ||
+    k === 'diag' ||
+    k === 'backhand' ||
+    k === 'blinkcut'
   )
     return 4;
   if (k === 'wave') return f.attack === 'infernowave' ? 5 : 4;
   // 横扫/旋扫：前探身位 + 压低武器低平扫过（不再蹲成下劈）
   if (k === 'sweep' || k === 'twinsweep' || k === 'hooksweep') return 4;
+  if (k === 'crouch' || k === 'jumpcut') return 5;
   return base;
 }
 
@@ -1759,20 +1810,34 @@ function weaponPose(stage, f, frame, a) {
     const e = easeOut(q);
     const active = t >= -0.02 && t <= live + 0.05;
     const pW = clamp(f.age / Math.max(0.01, a.wind), 0, 1);
+    const slow = !!a.slow;
+    const fast = !!a.fast;
     if (kind === 'shoot' || kind === 'shootbig' || kind === 'shootult') {
-      // 弓/弩：全程平举瞄准；蓄力略后拉，释放后坐
+      // 弓/弩：全程平举瞄准；蓄力略后拉，释放后坐（slow=蓄力重射拉得更满）
+      const back = slow ? 10 : 5;
+      const kick0 = slow ? 6 : 4;
       if (f.age < a.wind) {
-        x -= 5 * pW * unit;
-        ang = -0.06 - 0.05 * pW;
+        x -= back * pW * unit;
+        ang = -0.06 - (slow ? 0.11 : 0.05) * pW;
       } else {
         const kick = Math.sin(clamp(q * 5, 0, 1) * Math.PI);
-        x += 4 * unit * kick - 2 * q;
-        ang = -0.06 + 0.1 * kick - 0.05 * q;
+        x += kick0 * unit * kick - 2 * q;
+        ang = -0.06 + (slow ? 0.16 : 0.1) * kick - 0.05 * q;
       }
     } else if (f.age < a.wind) {
-      // v13：非「重劈/重砸」招式的蓄势：不举过头，只把武器收在身侧/低位（配合 frame 6 戒备姿）。
-      const pw = clamp(f.age / Math.max(0.01, a.wind), 0, 1);
-      if (kind === 'thrust' || kind === 'twinthrust' || kind === 'thrustult') {
+      const pw = pW;
+      if (slow) {
+        // v14：慢刀蓄势——举刀/收刀蓄力（配合 frame 3 与 actor 里的蓄力大环）
+        if (kind === 'thrust' || kind === 'twinthrust') {
+          x -= 16 * pw * unit;
+          y += 2 * pw * unit;
+          ang = lerp(-1.45, -0.62, pw);
+        } else {
+          x -= 6 * pw * unit;
+          y -= 5 * pw * unit;
+          ang = lerp(-0.9, -1.38, pw);
+        }
+      } else if (kind === 'thrust' || kind === 'twinthrust' || kind === 'thrustult') {
         x -= 9 * pw * unit;
         ang = lerp(-1.35, -0.82, pw);
       } else if (kind === 'uppercut') {
@@ -1785,17 +1850,64 @@ function weaponPose(stage, f, frame, a) {
         x -= 7 * pw * unit;
         y += 5 * pw * unit;
         ang = lerp(-0.2, -0.45, pw);
+      } else if (kind === 'crouch') {
+        x -= 5 * pw * unit;
+        y += 6 * pw * unit;
+        ang = lerp(-0.1, -0.35, pw);
+      } else if (kind === 'backhand') {
+        x -= 14 * pw * unit;
+        y += 2 * pw * unit;
+        ang = lerp(1.6, 2.5, pw); // 收刀到身后，准备回身
+      } else if (kind === 'diag') {
+        x -= 8 * pw * unit;
+        y -= 3 * pw * unit;
+        ang = lerp(-0.8, -1.25, pw);
+      } else if (kind === 'jumpcut') {
+        x -= 6 * pw * unit;
+        y -= 7 * pw * unit;
+        ang = lerp(-1.0, -1.42, pw);
+      } else if (kind === 'blinkcut') {
+        x -= 10 * pw * unit;
+        ang = lerp(-1.3, -0.7, pw);
       } else {
         x -= 7 * pw * unit;
         y -= 2 * pw * unit;
         ang = lerp(-0.4, -0.95, pw);
       }
     } else if (active && (kind === 'slash' || kind === 'twin')) {
-      // 横斩 / 斜斩 / 重横斩：不举过头，从斜上平扫到前下（低平弧光+前冲；重横斩推得更远）
+      // 横斩 / 重横斩：不举过头，从斜上平扫到前下（低平弧光+前冲；重横斩推得更远）
+      // v14：慢横斩大幅挥扫、快横斩短促。
       const heavyCut = !!mv.heavy || !!mv.wide;
-      x += (kind === 'twin' ? 9 : heavyCut ? 15 : 11) * unit * e;
+      x += (kind === 'twin' ? 9 : slow ? 18 : heavyCut ? 15 : fast ? 8 : 11) * unit * e;
       y += -3 + 2 * e;
-      ang = lerp(kind === 'twin' ? -0.58 : heavyCut ? -0.76 : -0.66, 0.12, e);
+      ang = lerp(kind === 'twin' ? -0.58 : slow ? -0.98 : heavyCut ? -0.76 : fast ? -0.42 : -0.66, slow ? 0.26 : fast ? 0.06 : 0.12, e);
+    } else if (active && kind === 'diag') {
+      // 斜斩：武器从斜上劈到斜下（约 -1.15 → +0.35）
+      x += (slow ? 14 : fast ? 8 : 12) * unit * e;
+      y += -3 + 3 * e;
+      ang = lerp(slow ? -1.3 : fast ? -0.95 : -1.15, slow ? 0.36 : fast ? 0.28 : 0.35, e);
+    } else if (active && kind === 'backhand') {
+      // 回身斩：武器从背后（身后低位）绕过身侧扫到身前
+      x = lerp(g[0] - 42 * unit, g[0] + 6 * unit, e);
+      y = g[1] - 7 * unit;
+      ang = lerp(2.46, slow ? 0.38 : 0.34, e);
+      ghosts = slow ? 3 : 2;
+    } else if (active && kind === 'crouch') {
+      // 蹲斩：低姿态，武器贴地前扫
+      x += 8 * unit * e;
+      y = g[1] - 3 * unit;
+      ang = lerp(-0.16, fast ? 0.34 : 0.46, e);
+    } else if (active && kind === 'jumpcut') {
+      // 跳斩：空中高举→下劈
+      x += 5 * unit * e;
+      y = lerp(g[1] - 10 * unit, g[1], e);
+      ang = lerp(-1.42, 0.24, e);
+      ghosts = 2;
+    } else if (active && kind === 'blinkcut') {
+      // 闪身斩：落点背刺斜斩
+      x += 12 * unit * e;
+      ang = lerp(-1.32, 0.32, e);
+      ghosts = 1;
     } else if (active && (kind === 'sweep' || kind === 'twinsweep' || kind === 'hooksweep')) {
       // 横扫：压低武器、贴着身前平扫（低平弧光 + 身体前压）
       x += 14 * unit * e;
@@ -1812,16 +1924,15 @@ function weaponPose(stage, f, frame, a) {
         x += 6 * unit * e;
         ang = lerp(-1.36, 0.5, e);
       } else {
-        x += 3 * unit * e;
-        y = lerp(g[1] - 6 * unit, g[1], e);
+        x += (slow ? 8 : 3) * unit * e;
+        y = lerp(g[1] - (slow ? 8 : 6) * unit, g[1], e);
         ang = lerp(-1.4, kind === 'smash' || kind === 'smashult' ? 0.26 : 0.2, e);
       }
     } else if (active && (kind === 'thrust' || kind === 'twinthrust' || kind === 'thrustult')) {
-      // 突刺：平推；长枪/长戟推得更远
-      const push = (kind === 'thrustult' ? 28 : kind === 'twinthrust' ? 12 : 16) * unit;
+      // 突刺：平推；长枪/长戟推得更远；慢突刺更远、快突刺更短
+      const push = (kind === 'thrustult' ? 28 : kind === 'twinthrust' ? 12 : slow ? 26 : fast ? 12 : 16) * unit;
       x += push * e;
-      y += (mv.execute ? 0 : 0);
-      ang = lerp(-0.07, 0.02, e);
+      ang = lerp(slow ? -0.12 : -0.07, slow ? 0.04 : 0.02, e);
     } else if (active && (kind === 'hook' || kind === 'twinhook')) {
       x += 8 * unit * e;
       y += -2;
@@ -2347,6 +2458,8 @@ class Stage {
     const lv = d.level >= 0 ? d.level : 0;
     this.art = [this.hero, this.levelArt[lv] || this.levelArt[0]];
     this.camX = clamp((d.units[0].x + d.units[1].x) / 2 - VW / 2, 0, W - VW);
+    this.prevX = null;
+    this._jc = {};
     const hero = this.level;
     for (const side of this.hud.sides) side.prev = {};
     $('#place').textContent = d.practice ? '训练场' : d.encounter ? hero.place : '经典对决';
@@ -2384,6 +2497,9 @@ class Stage {
     this.stars = [];
     this.lines = [];
     this.finisher = null;
+    // v14：跳斩落地缓存；prevX（瞬移前位置）不在这里清——它每帧在 update() 末尾刷新，
+    // 清掉会让「出招前先 clear()」的 blink 事件拿不到旧位置（残影会落到错误处）。
+    this._jc = {};
     $('#messages').replaceChildren();
     this.shake = this.flash = this.nextGhost = this.zoom = 0;
   }
@@ -2462,8 +2578,15 @@ class Stage {
     switch (name) {
       case 'hit': {
         const crit = data.ult || data.key === 'counter' || data.key === 'execute';
+        // v14：快慢刀按招式表取 slow/fast 标志（不依赖 duel 额外字段）；慢刀命中更重、快刀更轻。
+        const kDef = attacks[data.key] || {};
+        const slowHit = !!kDef.slow;
+        const fastHit = !!kDef.fast;
         const big =
           crit ||
+          slowHit ||
+          data.key === 'jumpcut' ||
+          data.key === 'blinkcut' ||
           data.key === 'chargeMax' ||
           data.key === 'cleave' ||
           data.key === 'hslam' ||
@@ -2484,8 +2607,12 @@ class Stage {
             ? 1.5
             : data.key === 'counter'
               ? 1.25
-              : data.key === 'hslam'
-                ? 1.15
+              : slowHit
+                ? 1.22
+                : fastHit
+                  ? 0.52
+                  : data.key === 'hslam'
+                    ? 1.15
                 : data.key === 'hchop'
                   ? 0.92
                   : data.grab
@@ -2592,16 +2719,34 @@ class Stage {
       }
       case 'guardbreak': {
         const gy = fy - 62 * this.sy;
-        this.burst(f.x, gy, 40, ['#fff3c0', '#ffb14a', '#ff5a36'], 1.35);
-        this.burst(f.x, gy, 16, ['#ffe9b0', '#c88a52'], 1.6, 'shard');
-        this.ring(f.x, gy, '#ffcf6a', 110, 0.34, 5);
-        this.shake = Math.max(this.shake, 12);
-        this.flash = Math.max(this.flash, 0.24);
-        this.zoom = Math.max(this.zoom, 0.042);
-        this.impactStar(f.x, gy, '#ffcf6a', 56);
-        this.speedLines(f.x, gy, 12, '#ffe4ae', 0.24);
-        this.label(f, '破防', '#ffd27a', 0.74, true);
-        this.label(f, '−' + data.damage, '#ffe4ae', 0.5);
+        const postureBreak = !!(data && data.posture);
+        const self = !f.id;
+        if (postureBreak || self) {
+          // v14：己方架势打满（breakPlayerPosture）→「架势失衡」；data.damage 可能缺省，不能再拼出 NaN。
+          this.burst(f.x, gy, 36, ['#ffe9b0', '#ffb14a', '#ff6a3a'], 1.25);
+          this.burst(f.x, gy, 14, ['#ffe9b0', '#c88a52'], 1.5, 'shard');
+          this.ring(f.x, gy, '#ffcf6a', 118, 0.36, 6);
+          this.ring(f.x, gy, '#ff5a4e', 76, 0.28, 3);
+          this.shake = Math.max(this.shake, 11);
+          this.flash = Math.max(this.flash, 0.22);
+          this.zoom = Math.max(this.zoom, 0.04);
+          this.impactStar(f.x, gy, '#ffcf6a', 54);
+          this.speedLines(f.x, gy, 12, '#ffe4ae', 0.24);
+          this.label(f, self ? '架势失衡' : '破势', '#ffe9a8', 0.95, true);
+          if (self) this.label(f, '破绽 · 受伤 +50%', '#ffd27a', 0.82);
+          if (data && typeof data.damage === 'number' && data.damage > 0) this.label(f, '−' + data.damage, '#ffe4ae', 0.5);
+        } else {
+          this.burst(f.x, gy, 40, ['#fff3c0', '#ffb14a', '#ff5a36'], 1.35);
+          this.burst(f.x, gy, 16, ['#ffe9b0', '#c88a52'], 1.6, 'shard');
+          this.ring(f.x, gy, '#ffcf6a', 110, 0.34, 5);
+          this.shake = Math.max(this.shake, 12);
+          this.flash = Math.max(this.flash, 0.24);
+          this.zoom = Math.max(this.zoom, 0.042);
+          this.impactStar(f.x, gy, '#ffcf6a', 56);
+          this.speedLines(f.x, gy, 12, '#ffe4ae', 0.24);
+          this.label(f, '破防', '#ffd27a', 0.74, true);
+          if (data && typeof data.damage === 'number') this.label(f, '−' + data.damage, '#ffe4ae', 0.5);
+        }
         break;
       }
       case 'clash': {
@@ -2655,15 +2800,33 @@ class Stage {
         );
         if (data?.air) this.ring(f.x, FLOOR - f.y - 10, '#bff7ff', 46, 0.22, 3);
         break;
-      case 'land':
-      case 'dash':
+      case 'land': {
+        // v14：跳斩落地（f.attack 已收招时用 _jc 兜底）→ 大尘环 + 冲击环 + 震屏，和普通落地区分。
+        const jc = this._jc && this._jc[f.id];
+        const jumpLand = f.attack === 'jumpcut' || (jc && this.clock - jc.t < 1.0 && jc.y > 24);
         this.burst(
           f.x,
           FLOOR - f.y - 1,
-          name === 'dash' ? 18 : 9,
-          name === 'dash' ? cyan : ['#ff9865', '#c36255', '#ffc286'],
-          0.45,
+          jumpLand ? 20 : 9,
+          jumpLand ? ['#ffe0b0', '#c98b5a', '#ffcf6a'] : ['#ff9865', '#c36255', '#ffc286'],
+          jumpLand ? 0.55 : 0.45,
         );
+        if (jumpLand) {
+          const sw = WEAPONS[f.weapon] || WEAPONS.katana;
+          if (this._jc) this._jc[f.id] = null;
+          this.burst(f.x, FLOOR - 4, 16, [sw.color, sw.color2 || '#ffffff', '#ffe0b0'], 0.9);
+          this.burst(f.x, FLOOR - 4, 8, ['#fff6e0', sw.color2 || '#ffffff'], 1.35, 'shard');
+          this.ring(f.x, FLOOR - 4, sw.color, 136, 0.32, 5);
+          this.ring(f.x, FLOOR - 4, '#ffffff', 80, 0.22, 3);
+          this.impactStar(f.x, FLOOR - 10, sw.color2 || '#ffffff', 42);
+          this.speedLines(f.x, FLOOR - 8, 10, '#ffe4bd', 0.22);
+          this.shake = Math.max(this.shake, 9);
+          this.zoom = Math.max(this.zoom, 0.026);
+        }
+        break;
+      }
+      case 'dash':
+        this.burst(f.x, FLOOR - f.y - 1, 18, cyan, 0.45);
         break;
       case 'feint': {
         const bait = !!(data && data.bait);
@@ -2675,11 +2838,35 @@ class Stage {
         this.label(f, bait ? '骗招成功' : '虚招', bait ? '#ffe9a8' : '#d9c9ea', bait ? 0.72 : 0.42, bait);
         break;
       }
-      case 'blink':
-        this.burst(f.x, fy - 62 * this.sy, 26, ['#b48cff', '#e8d6ff', '#5a2a9a'], 1.1);
-        this.ring(f.x, fy - 62 * this.sy, '#c9a3ff', 86, 0.28, 4);
-        this.flash = Math.max(this.flash, 0.12);
+      case 'blink': {
+        // v14：闪身斩/瞬移——在「瞬移前位置」画暗烟 + 剪影残影 + 闪现线；落点由 slash(blinkcut) 画背刺弧。
+        const wb = WEAPONS[f.weapon] || WEAPONS.katana;
+        const isCut = f.attack === 'blinkcut' || f.attack === 'blinkCut' || !!(attacks[f.attack] && attacks[f.attack].blink);
+        const wc = isCut ? wb.color : '#b48cff';
+        const wc2 = isCut ? wb.color2 || '#ffffff' : '#e8d6ff';
+        const oldX = this.prevX && typeof this.prevX[f.id] === 'number' ? this.prevX[f.id] : null;
+        const fromX = oldX != null && Math.abs(oldX - f.x) > 2 ? oldX : f.x - 42 * (f.face || 1);
+        const cy = fy - 58 * this.sy;
+        this.burst(fromX, cy, isCut ? 34 : 24, isCut ? ['#1a0f26', '#3b2a5a', wc, '#e8d6ff'] : ['#b48cff', '#e8d6ff', '#5a2a9a'], 1.15);
+        if (isCut) this.burst(fromX, cy, 10, ['#0d0814', '#241638', '#b48cff'], 1.35, 'shard');
+        this.ring(fromX, cy, isCut ? '#7a4bd6' : '#c9a3ff', isCut ? 104 : 84, 0.3, 4);
+        if (isCut) {
+          // 原位暗影残影（翻转身体，随 t 淡出）
+          const art = this.art[f.id] && this.art[f.id][4];
+          if (art) this.trails.push({ x: fromX, y: f.y || 0, art, dir: -(f.face || 1), t: 0.24, wp: null, dark: true });
+          // 闪现线：旧位置 → 落点 + 落点小环/速度线
+          this.bolt(fromX, cy, f.x, cy, wc, 0.13);
+          this.speedLines(f.x, fy - 62 * this.sy, 10, wc, 0.2);
+          this.ring(f.x, fy - 62 * this.sy, wc, 72, 0.24, 3);
+          this.ring(f.x, fy - 62 * this.sy, wc2, 40, 0.18, 2);
+          this.burst(f.x, cy, 12, ['#1a0f26', wc, wc2], 0.9);
+          this.flash = Math.max(this.flash, 0.17);
+          this.shake = Math.max(this.shake, 5);
+        } else {
+          this.flash = Math.max(this.flash, 0.12);
+        }
         break;
+      }
       case 'chargeStart':
         this.ring(f.x + 20 * f.face, fy - 62 * this.sy, '#9ff6ff', 44, 0.3, 3);
         break;
@@ -2691,10 +2878,16 @@ class Stage {
         break;
       case 'warning': {
         const label = data?.label || '破';
+        const slowWarn = !!(attacks[f.attack] && attacks[f.attack].slow);
         const tone = label === '投' ? '#ffd6a8' : label === '突' ? '#c8f0ff' : label === '反' ? '#ffe2b8' : '#fff4d9';
-        this.label(f, label, tone, label === '突' ? 0.5 : 0.62, label !== '突');
+        this.label(f, label, tone, label === '突' ? (slowWarn ? 0.72 : 0.5) : slowWarn ? 0.95 : 0.62, label !== '突' || slowWarn);
         if (label === '投') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ff9b6a', 62, 0.3, 3);
-        if (label === '突') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#8fe6ff', 54, 0.26, 3);
+        if (label === '突') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#8fe6ff', slowWarn ? 86 : 54, slowWarn ? 0.42 : 0.26, slowWarn ? 5 : 3);
+        if (slowWarn) {
+          // v14 慢刀起手：外扩警示环 + 地面警示环（看到大环就知道是慢刀：可弹反/闪避/识破，别硬挡）。
+          this.ring(f.x + 22 * f.face, fy - 62 * this.sy, '#ffcf6a', 116, 0.42, 5);
+          this.ring(f.x, FLOOR - 4, '#ff5a2e', 96, 0.36, 3);
+        }
         if (label === '反') {
           // 弹反/格挡后的反击斩：给玩家清楚的读招提示（可弹反、可闪避、可拼刀）。
           this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ffd27a', 74, 0.3, 4);
@@ -2755,16 +2948,19 @@ class Stage {
       }
       case 'stagger': {
         const sy = fy - 64 * this.sy;
-        this.burst(f.x, sy, 48, ['#fff3c0', '#ffb14a', '#ff6a3a'], 1.45);
-        this.burst(f.x, sy, 20, ['#ffe9b0', '#ffd27a'], 1.7, 'shard');
-        this.ring(f.x, sy, '#ffd27a', 150, 0.42, 7);
+        const self = !f.id;
+        // v14：敌方「破势」→ 长僵直、可处决；己方若被 send('stagger') 也走同一表现（标签改「失衡」），不报错。
+        this.burst(f.x, sy, 48, self ? ['#e6f8ff', '#8fe6ff', '#ffd27a'] : ['#fff3c0', '#ffb14a', '#ff6a3a'], 1.45);
+        this.burst(f.x, sy, 20, self ? ['#ffffff', '#c8f4ff'] : ['#ffe9b0', '#ffd27a'], 1.7, 'shard');
+        this.ring(f.x, sy, self ? '#8fe6ff' : '#ffd27a', 150, 0.42, 7);
         this.ring(f.x, sy, '#ffffff', 100, 0.3, 3);
         this.shake = Math.max(this.shake, 15);
         this.flash = Math.max(this.flash, 0.3);
         this.zoom = Math.max(this.zoom, 0.058);
-        this.impactStar(f.x, sy, '#ffd27a', 72);
-        this.speedLines(f.x, sy, 18, '#ffe9a8', 0.34);
-        this.label(f, '破势', '#ffe9a8', 1.0, true);
+        this.impactStar(f.x, sy, self ? '#c8f4ff' : '#ffd27a', 72);
+        this.speedLines(f.x, sy, 18, self ? '#d2fbff' : '#ffe9a8', 0.34);
+        this.label(f, self ? '失衡' : '破势', self ? '#c8f4ff' : '#ffe9a8', 1.0, true);
+        if (!self) this.label(f, '可处决 · J', '#ffd27a', 0.86);
         break;
       }
       case 'evade': {
@@ -2824,7 +3020,7 @@ class Stage {
           (f.act === 'charge' && f.charge > 0.45) ||
           (ta && ['lunge', 'counter', 'blink', 'chargeMax', 'judgment', 'execute'].includes(f.attack) && f.age >= ta.wind - 0.06 && f.age < ta.wind + 0.14) ||
           (ta?.ult && f.age >= ta.wind - 0.08 && f.age < ta.wind + 0.13) ||
-          (f.act === 'attack' && ['chop', 'cleave', 'sweep', 'heavy', 'breaker'].includes(f.attack) && f.age >= ta.wind && f.age < ta.wind + ta.live) ||
+          (ta && f.act === 'attack' && ['chop', 'cleave', 'sweep', 'heavy', 'breaker', 'diag', 'fastDiag', 'slowDiag', 'crouch', 'fastCrouch', 'jumpcut', 'blinkcut', 'fastCut', 'slowCut'].includes(f.attack) && f.age >= ta.wind && f.age < ta.wind + ta.live) ||
           (f.act === 'charge' && f.charge > 0.8)
         )
           this.echo(f);
@@ -2865,6 +3061,9 @@ class Stage {
     this.rings = this.rings.filter((r) => r.t < r.life);
     this.bolts = this.bolts.filter((b) => b.t < b.life);
     this.particles = this.particles.filter((p) => p.life > 0);
+    // v14：记录本帧结束时的位置；下一帧若发生 blink 瞬移（duel.tick 内 send('blink')），
+    // 事件里用 prevX 还原「瞬移前位置」来画残影/黑烟/闪现线。
+    if (d && d.units) this.prevX = [d.units[0].x, d.units[1].x];
   }
   ambience(front) {
     const c = this.ctx,
@@ -2932,6 +3131,11 @@ class Stage {
     const c = this.ctx,
       t = this.clock;
     const a = attacks[f.attack];
+    // v14：记录最近一次跳斩时刻/高度，供落地事件（攻击可能已收招）识别「跳斩落地」。
+    if (a && f.act === 'attack' && f.attack === 'jumpcut') {
+      this._jc = this._jc || {};
+      this._jc[f.id] = { t: this.clock, y: f.y || 0 };
+    }
     const frame = visualPose(f);
     const art = this.art[f.id][frame];
     const breath = frame === 0 ? Math.round(Math.sin(t * 3.9 + f.id * 3) * 1.6) : 0;
@@ -2940,19 +3144,32 @@ class Stage {
     c.translate(Math.round(f.x), Math.round(FLOOR - f.y) - hop);
     c.scale(f.face * this.sx, this.sy);
     // v13：按动作类型给身体一个前冲/压低/后坐的位移（只影响画面；判定仍按 f.x），让连招的每一招体感不同。
+    // v14：新增斜斩/回身/蹲/跳/闪身；慢刀前冲更重，快刀更轻；蹲斩身体下压 8–10px。
     if (a && f.act === 'attack') {
       const mv = moveOf(f, a);
       const tt = clamp((f.age - a.wind) / Math.max(0.04, a.live), 0, 1);
       const e = easeOut(tt);
       const k = mv.kind;
+      const slowM = !!a.slow;
+      const fastM = !!a.fast;
       if (k === 'slash' || k === 'twin' || k === 'hook' || k === 'twinhook' || k === 'fan' || k === 'fanthrow' || k === 'fanult' || k === 'wave') {
-        c.translate(10 * e, 0);
+        c.translate((slowM ? 15 : fastM ? 7 : 10) * e, 0);
+      } else if (k === 'diag') {
+        c.translate((slowM ? 15 : fastM ? 9 : 12) * e, 0);
+      } else if (k === 'backhand') {
+        c.translate((slowM ? 12 : 8) * e, 0);
+      } else if (k === 'crouch') {
+        c.translate(4 * e, (fastM ? 8 : 9) * (0.35 + 0.65 * e));
+      } else if (k === 'jumpcut') {
+        c.translate(8 * e, 0);
+      } else if (k === 'blinkcut') {
+        c.translate(12 * e, 0);
       } else if (k === 'sweep' || k === 'twinsweep' || k === 'hooksweep') {
         c.translate(13 * e, 5 * e);
       } else if (k === 'thrust' || k === 'twinthrust' || k === 'thrustult') {
-        c.translate(18 * e, 0);
+        c.translate((slowM ? 22 : 18) * e, 0);
       } else if (k === 'overhead' || k === 'smash' || k === 'smashult' || k === 'solarult' || k === 'ultslash') {
-        c.translate(7 * e, 2 * e);
+        c.translate((slowM ? 11 : 7) * e, 2 * e);
       } else if (k === 'uppercut') {
         c.translate(8 * e, -5 * Math.sin(tt * Math.PI));
       } else if (k === 'spin' || k === 'spinult') {
@@ -2969,7 +3186,92 @@ class Stage {
     if (f.id && this.awake) this.scenery.aura(this, f);
     if (f.act === 'dash') c.globalAlpha = 0.62;
     if (f.act === 'stun') c.translate(Math.sin(f.age * 32) * 2, 0);
-    if (a && f.age < a.wind && (a.armor || a.ult || a.unblockable)) {
+    // v14：慢刀蓄力（红/金大环 + 旋转刻度 + 上升火星 + 抖动）；越接近落刀越亮，读招清晰。
+    if (a && f.age < a.wind && a.slow) {
+      const pw = clamp(f.age / a.wind, 0, 1);
+      const tone = a.warn === '突' ? '#6fe0ff' : a.warn === '破' ? '#ff5a2e' : '#ffcf6a';
+      const gold = '#ffe08a';
+      this.glow(0, -64, 82 + 56 * pw, tone + 'bb');
+      this.glow(0, -64, 40 + 30 * pw, gold + 'dd');
+      c.save();
+      // 暗色衬底大环：在亮背景（日轮/蚀日）上也能看清「慢刀蓄力」。
+      c.globalCompositeOperation = 'source-over';
+      c.strokeStyle = 'rgba(26,8,14,0.62)';
+      c.lineWidth = 9 + 7 * pw;
+      c.beginPath();
+      c.ellipse(0, -64, 126 - 68 * pw, (126 - 68 * pw) * 0.82, 0, 0, TAU);
+      c.stroke();
+      c.beginPath();
+      c.ellipse(0, -64, 156 - 62 * pw, (156 - 62 * pw) * 0.8, 0, 0, TAU);
+      c.stroke();
+      c.beginPath();
+      c.ellipse(0, 0, 74 - 22 * pw, 11, 0, 0, TAU);
+      c.stroke();
+      c.globalCompositeOperation = 'lighter';
+      // 收缩大环（由大到小汇聚到身体）
+      c.strokeStyle = tone;
+      c.globalAlpha = 0.45 + 0.55 * pw;
+      c.lineWidth = 5 + 4.5 * pw;
+      c.beginPath();
+      c.ellipse(0, -64, 122 - 68 * pw, (122 - 68 * pw) * 0.82, 0, 0, TAU);
+      c.stroke();
+      c.strokeStyle = gold;
+      c.globalAlpha = 0.4 + 0.55 * pw;
+      c.lineWidth = 3 + 2 * pw;
+      c.beginPath();
+      c.ellipse(0, -64, 152 - 62 * pw, (152 - 62 * pw) * 0.8, 0, 0, TAU);
+      c.stroke();
+      // 内圈金环 + 地面环
+      c.strokeStyle = '#fff6d8';
+      c.globalAlpha = 0.35 + 0.45 * pw;
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.ellipse(0, -64, 86 - 44 * pw, (86 - 44 * pw) * 0.86, 0, 0, TAU);
+      c.stroke();
+      c.strokeStyle = tone;
+      c.globalAlpha = 0.55 + 0.4 * pw;
+      c.lineWidth = 3.4;
+      c.beginPath();
+      c.ellipse(0, 0, 72 - 22 * pw, 10, 0, 0, TAU);
+      c.stroke();
+      // 旋转蓄力刻度（4 段弧，越近落刀转得越快）
+      for (let i = 0; i < 4; i++) {
+        const a0 = t * (2.4 + pw * 4.6) + i * (TAU / 4);
+        c.strokeStyle = i % 2 ? gold : tone;
+        c.globalAlpha = 0.55 + 0.4 * pw;
+        c.lineWidth = 5 + 2.6 * pw;
+        c.beginPath();
+        c.arc(0, -64, 44 + 32 * pw + i * 7, a0, a0 + 1.05);
+        c.stroke();
+      }
+      if (!lowMotion) {
+        // 环绕火星 + 垂直上升粒子（低动态下省略粒子，仅保留大环）
+        for (let i = 0; i < 14; i++) {
+          const aa = i * 0.63 + t * 0.9;
+          const rr = 28 + ((t * 96 + i * 23) % 78);
+          c.fillStyle = i % 2 ? gold : tone;
+          c.globalAlpha = (0.35 + 0.6 * pw) * (1 - rr / 118);
+          c.fillRect(Math.cos(aa) * rr, -64 + Math.sin(aa) * rr * 0.8 - ((t * 42 + i * 9) % 24), 2.5 + pw * 2.5, 2.5 + pw * 2.5);
+        }
+        for (let i = 0; i < 10; i++) {
+          const xx = -54 + i * 12;
+          const yy = -6 - ((t * 130 + i * 31) % 118);
+          c.fillStyle = i % 2 ? '#ffd27a' : tone;
+          c.globalAlpha = 0.42 + 0.5 * pw;
+          c.fillRect(xx + Math.sin(i * 2.1 + t * 4.2) * 7, yy, 2.5, 6 + pw * 7);
+        }
+        // 向心汇聚的短光刺（读招：力量向武器汇聚）
+        for (let i = 0; i < 6; i++) {
+          const aa = i * (TAU / 6) + t * 1.4;
+          const r1 = 96 - 32 * pw,
+            r0 = r1 - 16 - 10 * pw;
+          fxLine(c, Math.cos(aa) * r0, -64 + Math.sin(aa) * r0 * 0.82, Math.cos(aa) * r1, -64 + Math.sin(aa) * r1 * 0.82, i % 2 ? gold : tone, 2.6, 0.5 + 0.4 * pw);
+        }
+      }
+      c.restore();
+      // 抖动：越接近落刀越明显
+      if (pw > 0.32) c.translate(Math.round(Math.sin(t * 88) * (0.9 + 2.4 * pw)), Math.round(Math.cos(t * 71) * 0.7 * pw));
+    } else if (a && f.age < a.wind && (a.armor || a.ult || a.unblockable)) {
       const power = f.age / a.wind;
       this.glow(0, -61, 87, wc + 'ea');
       c.fillStyle = wc;
@@ -2994,6 +3296,25 @@ class Stage {
     }
     if (f.counterWindow > 0) this.glow(24, -62, 26 + Math.sin(t * 21) * 5, '#aefcffcc');
     if (f.energy >= 100) this.glow(3, -51, 66 + Math.sin(t * 7) * 6, '#ffb12368');
+    // v14：回身斩的翻转虚影（先于本体绘制；慢回身斩更明显）；低动态下省略
+    if (a && f.act === 'attack' && !lowMotion && f.age >= a.wind - 0.02) {
+      const mvG = moveOf(f, a);
+      if (mvG.kind === 'backhand') {
+        const ttG = clamp((f.age - a.wind) / Math.max(0.05, a.live), 0, 1);
+        const ea = easeOut(ttG);
+        c.save();
+        c.globalAlpha = (a.slow ? 0.42 : 0.32) * (1 - ea * 0.45);
+        c.translate(-28 - 10 * ea, 0);
+        c.scale(-1, 1);
+        c.drawImage(art.frame, -art.x, -art.y);
+        c.restore();
+        c.save();
+        c.globalAlpha = (a.slow ? 0.22 : 0.15) * (1 - ea * 0.45);
+        c.translate(16 + 8 * ea, 0);
+        c.drawImage(art.frame, -art.x, -art.y);
+        c.restore();
+      }
+    }
     c.drawImage(art.frame, -art.x, -art.y + breath, art.frame.width, art.frame.height - breath);
     if (f.glow > 0) {
       c.globalAlpha = f.glow * 6;
@@ -3053,11 +3374,21 @@ class Stage {
       c.globalCompositeOperation = 'source-over';
     }
     if (f.act === 'block' && f.guardWindow > 0) this.glow(17, -65, 44, '#6affffac');
-    if (f.id && a && f.age < a.wind && !lowMotion) {
-      // 起手刀光：落在武器尖端，方便读招（快招从第一帧就亮，慢招在落下前约 0.3 秒出现）。
+    if ((f.id || (a && a.slow)) && a && f.age < a.wind && (!lowMotion || a.slow)) {
+      // 起手刀光：落在武器尖端，方便读招。
+      // v13：快招从第一帧就亮，慢招在落下前约 0.3 秒出现；
+      // v14：慢刀 lead 提前到 ~0.5s 且更大（外加刀尖双环），快刀更小更短。
       const left = a.wind - f.age;
-      const lead = Math.min(0.2, a.wind * 0.8);
-      const size = Math.round(15 * Math.max(0, 1 - Math.abs(left - lead) * 11));
+      const lead = a.slow ? Math.min(0.55, a.wind * 0.7) : Math.min(0.2, a.wind * 0.8);
+      const sharp = a.slow ? 5.6 : a.fast ? 13 : 11;
+      const baseSize = a.slow ? 26 : a.fast ? 11 : 15;
+      // v14：慢刀刀尖闪光提前到 ~0.5s 出现，并保持/增大到落刀（不再中途熄灭）；普通/快刀仍是短促一瞬。
+      const fac = a.slow
+        ? left > lead
+          ? Math.max(0, 1 - (left - lead) * sharp)
+          : Math.min(1.3, 1 + 0.35 * (1 - left / Math.max(0.01, lead)))
+        : Math.max(0, 1 - Math.abs(left - lead) * sharp);
+      const size = Math.round(baseSize * fac);
       if (size > 0) {
         let x = frame === 3 ? -16 : 22,
           y = frame === 3 ? -131 : -114;
@@ -3072,6 +3403,19 @@ class Stage {
         c.fillStyle = a.warn === '突' ? '#e6f8ff' : a.warn ? '#ffe6cc' : '#fffcd6';
         c.fillRect(x - size, y - 1, size * 2, 2);
         c.fillRect(x - 1, y - size, 2, size * 2);
+        if (a.slow) {
+          const k = clamp(1 - left / Math.max(0.01, a.wind), 0, 1);
+          // 斜向十字星 + 双环：慢刀起手更醒目
+          c.save();
+          c.translate(x, y);
+          c.rotate(Math.PI / 4);
+          c.fillStyle = 'rgba(255,246,216,0.9)';
+          c.fillRect(-size * 0.72, -1.4, size * 1.44, 2.8);
+          c.fillRect(-1.4, -size * 0.72, 2.8, size * 1.44);
+          c.restore();
+          fxRingLocal(c, x, y, size * 2.2 + 10 * k, size * 2.2 + 10 * k, glint, 2.4, 0.6 * k);
+          fxRingLocal(c, x, y, size * 3.2 + 20 * k, size * 3.2 + 20 * k, '#fff6d8', 1.6, 0.45 * k);
+        }
       }
     }
     if (a && !(a.ult && f.hit) && f.age >= a.wind - 0.018 && f.age < a.wind + a.live + 0.085) {
@@ -3089,7 +3433,11 @@ class Stage {
   const mv = moveOf(f, a);
   const kind = mv.kind;
   const fam = w.family;
-  const big = a.ult ? 1.26 : 1;
+  // v14：快慢刀标志（来自 attacks[key].slow/.fast）；慢刀整体更重更大、快刀更短更轻。
+  const slow = !!a.slow,
+    fast = !!a.fast;
+  const warnTone = a.warn === '突' ? '#6fe0ff' : a.warn === '破' ? '#ff5a2e' : '#ffcf6a';
+  const big = a.ult ? 1.26 : slow ? 1.12 : 1;
   const unit = BODY_K[f.id] ?? 1;
   const u = unit;
   const arcFx = (o, pp = p) => {
@@ -3100,20 +3448,109 @@ class Stage {
     return res;
   };
 
-  if (kind === 'slash' || kind === 'twin') {
+  if (kind === 'diag') {
+    // v14 斜斩：斜向大弧（-1.16→0.64，椭圆倾斜约 40°）+ 斜劈速度线；慢版更大更厚并裂地，快版更短。
+    const r = (slow ? 196 : fast ? 150 : 176) * (fam === 'heavy' ? 1.06 : 1);
+    const base = { cx: 0, cy: -60, r, hh: slow ? 88 : fast ? 46 : 68, a0: -1.16, a1: slow ? 0.72 : 0.64, thick: slow ? 68 : fast ? 40 : 54, tilt: -0.55 };
+    arcFx(base, clamp(p * (fast ? 1.16 : 1), 0, 1));
+    if (slow) {
+      arcFx({ ...base, r: r - 28, hh: base.hh - 16, thick: 30, tilt: -0.63, alpha: 0.86 }, clamp(p * 1.2 - 0.1, 0, 1));
+      fxGround(c, 84 * u, p, w, { big: 1.22 });
+      if (p > 0.45) {
+        const q = clamp((p - 0.45) / 0.55, 0, 1);
+        fxRingLocal(c, 94 * u, -46, 22 + 70 * q, 15 + 44 * q, warnTone, 3.2, clamp(1.3 - p, 0, 1));
+        fxRingLocal(c, 94 * u, -46, 12 + 38 * q, 8 + 22 * q, c2, 2.2, clamp(1.15 - p, 0, 1));
+        for (let i = 0; i < 4; i++) fxSpark(c, 80 + i * 20, -84 + i * 14, 7 + (i % 2) * 4, i % 2 ? c2 : warnTone);
+      }
+    } else if (!fast && p > 0.6) fxDust(c, 70 * u, p, c1, 4, 80);
+    // 斜向速度线（跟随 -0.55 斜角）
+    const nL = fast ? 2 : slow ? 5 : 4;
+    for (let i = 0; i < nL; i++) fxLine(c, 18 + i * 10, -102 + i * 15, 112 + i * 8, -52 + i * 13, c2, fast ? 1.6 : 2.2, (fast ? 0.42 : 0.5) * (1 - p));
+    if (fast) for (let i = 0; i < 2; i++) fxLine(c, -10 - i * 8, -84 + i * 14, 56 + i * 9, -64 + i * 12, c2, 1.6, 0.45 * (1 - p));
+  } else if (kind === 'backhand') {
+    // v14 回身斩：身后低弧（从背后扫出）+ 反向大弧（绕身到前）＋翻转虚影（actor 里画）；慢版更大并震地。
+    const r = slow ? 198 : fast ? 160 : 178;
+    const hh = slow ? 86 : fast ? 60 : 74;
+    const thick = slow ? 68 : fast ? 42 : 54;
+    // 主弧：由身后上方绕过身侧扫到身前（反向宽弧）
+    arcFx({ cx: 0, cy: -58, r, hh, a0: -2.35, a1: 0.36, thick, tilt: -0.26 }, clamp(p * 1.02, 0, 1));
+    // 身后低弧：从背后扫向身前，强调「回身」
+    arcFx({ cx: -8, cy: -54, r: r * 0.84, hh: hh * 1.04, a0: 2.92, a1: 1.0, thick: thick * 0.7, tilt: 0.34 }, clamp(p * 1.12, 0, 1));
+    // 转身风 / 反向速度线
+    for (let i = 0; i < (fast ? 2 : 4); i++) fxLine(c, -82 + i * 9, -94 + i * 13, 34 + i * 10, -86 + i * 13, c2, 1.9, 0.4 * (1 - p));
+    if (slow) {
+      fxGround(c, 84 * u, p, w, { big: 1.3 });
+      if (p > 0.42) {
+        const q = clamp((p - 0.42) / 0.58, 0, 1);
+        fxRingLocal(c, 26 * u, -58, 34 + 82 * q, 28 + 62 * q, c2, 3.4, clamp(1.3 - p, 0, 1));
+        fxRingLocal(c, 26 * u, -58, 58 + 104 * q, 48 + 84 * q, warnTone, 2.6, clamp(1.12 - p, 0, 1) * 0.85);
+        for (let i = 0; i < 4; i++) fxSpark(c, -54 + i * 36, -96 - i * 8, 7 + (i % 2) * 4, i % 2 ? c2 : warnTone);
+      }
+      for (let i = 0; i < 3; i++) {
+        const aa = Math.PI - 0.5 + i * 0.3 - p * 1.1;
+        fxArc(c, { cx: 0, cy: -56, r: r * 0.64, hh: hh * 0.8, a0: aa, a1: aa + 0.8, thick: 18, tilt: 0.2, pal, p: 0.6, grow: 1, alpha: 0.55 * (1 - p) });
+      }
+    } else if (p > 0.5) {
+      fxDust(c, 78 * u, p, c1, fast ? 3 : 5, 100);
+      fxRingLocal(c, 18 * u, -58, 22 + 44 * (p - 0.5), 20 + 34 * (p - 0.5), c2, 2.4, clamp(1.35 - p * 1.2, 0, 1) * 0.8);
+    }
+  } else if (kind === 'crouch') {
+    // v14 蹲斩：贴地低平短弧 + 地面尘（与 sweep 的大横掠区分：更短、更低、身体压低）。
+    const r = fast ? 134 : 152;
+    arcFx({ cx: 0, cy: -26, r, hh: fast ? 20 : 26, a0: -0.95, a1: 0.98, thick: fast ? 34 : 42, tilt: 0.02 });
+    arcFx({ cx: 0, cy: -20, r: r * 0.72, hh: 16, a0: -0.8, a1: 0.86, thick: 18, tilt: 0.06 }, clamp(p * 1.18, 0, 1));
+    for (let i = 0; i < 4; i++) fxLine(c, 20 + i * 10, -14 + i * 3, 94 + i * 8, -12 + i * 3, c2, 2, 0.5 * (1 - p));
+    for (let i = 0; i < 5; i++) fxLine(c, 10 + i * 10, -8, r * 0.82, -8, c1, 2.6, 0.45 * (1 - p));
+    fxDust(c, 52 * u, p, c1, 7, 110);
+    if (p > 0.35) fxDust(c, 96 * u, p, c1, 5, 70);
+    fxRingLocal(c, 62 * u, -8, 16 + 44 * p, 5 + 12 * p, c2, 2.2, clamp(1.35 - p * 1.2, 0, 1) * 0.8);
+    if (fast) for (let i = 0; i < 2; i++) fxLine(c, -14 - i * 8, -30 + i * 8, 60 + i * 10, -26 + i * 8, c2, 1.6, 0.5 * (1 - p));
+  } else if (kind === 'jumpcut') {
+    // v14 跳斩：空中下劈大弧 + 下坠线 + 落点（地面在 actor 局部 y=air 处）尘环/冲击；
+    // 起跳/落地由物理处理，event('land') 补落地大尘环（用 _jc 兜底识别）。
+    const air = Math.max(0, f.y || 0);
+    arcFx({ cx: 0, cy: -46, r: 174, hh: 94, a0: -1.9, a1: 1.22, thick: 58, tilt: -0.08 });
+    for (let i = 0; i < 5; i++) fxLine(c, -44 + i * 20, -128, -36 + i * 22, -18, c2, 2, 0.42 * (1 - p));
+    if (p < 0.5) fxLine(c, 0, -164, 0, -6, c2, 2.6, 0.35 * (1 - p));
+    // 落点（地面）效果：翻译到 local y=air
+    c.save();
+    c.translate(0, air);
+    fxGround(c, 72 * u, Math.max(p, 0.62), w, { big: 1.16 });
+    if (p > 0.42) {
+      const q = clamp((p - 0.42) / 0.58, 0, 1);
+      fxRingLocal(c, 72 * u, -2, 24 + 98 * q, 8 + 28 * q, c1, 4, clamp(1.3 - q, 0, 1));
+      fxRingLocal(c, 72 * u, -2, 14 + 60 * q, 5 + 16 * q, c2, 2.4, clamp(1.15 - q, 0, 1));
+    }
+    if (air < 110) fxDust(c, 66 * u, p, c1, 8, 130);
+    if (air < 40 && p > 0.3) fxRingLocal(c, 64 * u, -3, 18 + 74 * p, 6 + 20 * p, c2, 3, clamp(1.2 - p, 0, 1));
+    c.restore();
+  } else if (kind === 'blinkcut') {
+    // v14 闪身斩：瞬移（event('blink') 画原位残影/黑烟）后，落点以背刺斜弧 + 贯穿细线 + 闪现竖线出手。
+    arcFx({ cx: 0, cy: -60, r: 168, hh: 58, a0: -1.32, a1: 0.5, thick: 40, tilt: -0.52 });
+    arcFx({ cx: 0, cy: -60, r: 142, hh: 44, a0: 0.62, a1: -0.9, thick: 24, tilt: 0.34, pal: ['rgba(30,16,48,0.55)', 'rgba(88,52,150,0.8)', '#e8d6ff'] }, clamp(p * 1.15 - 0.08, 0, 1));
+    fxBeam(c, 26 * u, -68 * u, 26 * u + 150 * u * easeOut(clamp(p * 2.4, 0, 1)), -68 * u, c1, c2, 4.5, 0.95, true);
+    if (p < 0.5) {
+      fxLine(c, 2, -150, 2, 14, c2, 2.6, 0.6 * (1 - p * 2));
+      fxGlow(c, 0, -64, 56, '#b48cff88', 0.7 * (1 - p * 2));
+    }
+    for (let i = 0; i < 5; i++) fxLine(c, -38 - i * 9, -98 + i * 12, 24, -86 + i * 12, '#b48cff', 2, 0.5 * (1 - p));
+    for (let i = 0; i < 6; i++) fxDiamond(c, 40 + Math.sin(i * 2.6 + p * 5) * 44, -70 + Math.cos(i * 1.9) * 34, 3 + (i % 2), i % 2 ? '#1a0f26' : c2, i + p * 3, 0.72 * (1 - p));
+    fxDust(c, 74 * u, p, c1, 5, 90);
+    if (p > 0.4) fxRingLocal(c, 80 * u, -58, 18 + 54 * (p - 0.4), 16 + 40 * (p - 0.4), c2, 2.6, clamp(1.4 - p * 1.2, 0, 1));
+  } else if (kind === 'slash' || kind === 'twin') {
     const isTwin = kind === 'twin';
     // 重横斩（hcut）/大斜斩：更宽、更厚、带地面尘与气环；普通横斩保持干净利落。
     const heavySlash = !isTwin && (!!mv.heavy || (fam === 'heavy' && !mv.counter));
-    const r = isTwin ? 150 : mv.counter ? 182 : mv.wide ? 190 : heavySlash ? 180 : 168;
-    // v13：横斩/斜斩画成「低平宽弧」（不再是从上到下的斜劈弧），与重劈的竖向长弧区分。
+    // v13 低平宽弧；v14 慢横斩更大更厚、快横斩更窄更短。
+    const r = isTwin ? 150 : mv.counter ? 182 : slow ? 200 : fast ? 146 : mv.wide ? 190 : heavySlash ? 180 : 168;
     const base = {
       cx: 0,
       cy: -56,
       r,
-      hh: isTwin ? 42 : mv.counter ? 74 : mv.wide ? 56 : heavySlash ? 50 : 44,
+      hh: isTwin ? 42 : mv.counter ? 74 : slow ? 66 : fast ? 34 : mv.wide ? 56 : heavySlash ? 50 : 44,
       a0: -0.72,
       a1: 0.72,
-      thick: isTwin ? 36 : mv.counter ? 58 : mv.wide ? 66 : heavySlash ? 60 : 50,
+      thick: isTwin ? 36 : mv.counter ? 58 : slow ? 76 : fast ? 36 : mv.wide ? 66 : heavySlash ? 60 : 50,
       tilt: -0.1,
     };
     if (isTwin) {
@@ -3133,9 +3570,19 @@ class Stage {
       }
     }
     if (mv.fast) {
-      for (let i = 0; i < 3; i++) fxLine(c, -6 - i * 8, -84 + i * 16, 68 + i * 10, -84 + i * 16, c2, 1.6, 0.45 * (1 - p));
+      for (let i = 0; i < 3; i++) fxLine(c, -6 - i * 8, -84 + i * 16, 66 + i * 10, -84 + i * 16, c2, 1.6, 0.45 * (1 - p));
     }
-    if (heavySlash || mv.wide) {
+    if (slow) {
+      // 慢横斩：更大弧 + 地面尘/裂地 + 落点气环（和快刀形成明显快慢对比）。
+      fxGround(c, 88 * u, p, w, { big: 1.3 });
+      if (p > 0.42) {
+        const q = clamp((p - 0.42) / 0.58, 0, 1);
+        fxRingLocal(c, 98 * u, -44, 26 + 84 * q, 16 + 48 * q, c2, 3.4, clamp(1.3 - p, 0, 1));
+        fxRingLocal(c, 98 * u, -44, 14 + 48 * q, 9 + 26 * q, warnTone, 2.4, clamp(1.15 - p, 0, 1));
+        for (let i = 0; i < 4; i++) fxSpark(c, 86 + i * 22, -74 + i * 10, 7 + (i % 2) * 4, i % 2 ? c2 : warnTone);
+      }
+      for (let i = 0; i < 5; i++) fxLine(c, 26 + i * 12, -104 + i * 12, 128 + i * 10, -86 + i * 12, c2, 2.2, 0.46 * (1 - p));
+    } else if (heavySlash || mv.wide) {
       // 重横斩：地面被刀风带起的尘与前方气环，和「重劈」的竖向落点冲击区分开。
       fxDust(c, 74 * u, p, c1, heavySlash ? 7 : 6, 130);
       if (p > 0.45) {
@@ -3147,11 +3594,27 @@ class Stage {
     }
   } else if (kind === 'overhead') {
     const heavy = !!mv.heavy;
-    const arc = { cx: 0, cy: -62, r: heavy ? 168 : 150, hh: heavy ? 98 : 88, a0: -1.96, a1: 1.22, thick: heavy ? 58 : 46, tilt: -0.06 };
-    arcFx(arc);
-    if (heavy || mv.charge) fxGround(c, 76 * u, p, w, { big: mv.charge ? 1.24 : 1 });
+    const bigO = slow ? 1.16 : 1;
+    const arc = { cx: 0, cy: -62, r: (heavy ? 168 : 150) * bigO, hh: (heavy ? 98 : 88) * bigO, a0: -1.96, a1: 1.22, thick: (heavy ? 58 : 46) * bigO, tilt: -0.06 };
+    arcFx(arc, clamp(p * (slow ? 1.06 : 1), 0, 1));
+    if (slow) {
+      // 慢重劈：更宽的双层弧 + 落点大冲击/裂地 + 气环 + 飞溅碎屑（与快刀形成明显对比）。
+      arcFx({ ...arc, r: arc.r - 30, hh: arc.hh - 16, thick: 36, tilt: 0.12, alpha: 0.88 }, clamp(p * 1.2 - 0.1, 0, 1));
+      fxGround(c, 90 * u, p, w, { big: 1.48 });
+      if (p > 0.46) {
+        const q = clamp((p - 0.46) / 0.54, 0, 1);
+        fxRingLocal(c, 92 * u, -4, 26 + 128 * q, 9 + 34 * q, c2, 4.4, clamp(1.3 - q, 0, 1));
+        fxRingLocal(c, 92 * u, -4, 16 + 78 * q, 6 + 20 * q, warnTone, 2.8, clamp(1.15 - q, 0, 1));
+        for (let i = 0; i < 7; i++) {
+          const aa = -2.7 + i * 0.46;
+          fxLine(c, 90 * u + Math.cos(aa) * 24, -8, 90 * u + Math.cos(aa) * (60 + 70 * q), -6 + Math.sin(aa) * 16, c2, 2.4, 0.55 * clamp(1.2 - q, 0, 1));
+        }
+        for (let i = 0; i < 5; i++) fxSpark(c, 70 + i * 16, -70 - (i % 3) * 14, 8 + (i % 2) * 5, i % 2 ? c2 : warnTone);
+      }
+      fxDust(c, 88 * u, p, c1, 9, 165);
+    } else if (heavy || mv.charge) fxGround(c, 76 * u, p, w, { big: mv.charge ? 1.24 : 1 });
     else if (p > 0.7) fxDust(c, 62, p, c1, 5, 70);
-    if (mv.charge) {
+    if (mv.charge || slow) {
       fxRingLocal(c, 28, -64, 50 + 86 * p, 44 + 74 * p, c2, 3, 0.8 * (1 - p));
       for (let i = 0; i < 4; i++) fxLine(c, 38 + i * 8, -108 + i * 10, 88 + i * 8, -108 + i * 10, c2, 2, 0.5 * (1 - p));
     }
@@ -3320,8 +3783,9 @@ class Stage {
       fxDust(c, 84 * u, p, c1, 8, 160);
     } else {
       const twin = kind === 'twinthrust';
-      const L = clamp((a.reach || 160) * (twin ? 0.82 : 0.98) + (a.step || 0) * 0.34, 110, 270) * (mv.long ? 1.08 : 1);
-      const done = easeOut(clamp(p * 2.35, 0, 1));
+      // v14：慢突刺更长更粗（贯穿线 + 落点气环/裂地），快突刺更短更细、收得更快。
+      const L = clamp((a.reach || 160) * (twin ? 0.82 : 0.98) + (a.step || 0) * 0.34, 110, 270) * (mv.long ? 1.08 : 1) * (slow ? 1.08 : fast ? 0.9 : 1);
+      const done = easeOut(clamp(p * (slow ? 2.0 : fast ? 2.7 : 2.35), 0, 1));
       const y0 = -70 * u;
       const x0 = 36 * u;
       const x1 = x0 + L * done;
@@ -3329,7 +3793,7 @@ class Stage {
         fxBeam(c, x0, y0 - 9, x1 - 6, y0 - 9, c1, c2, 5.5, 1, true);
         fxBeam(c, x0, y0 + 9, x1, y0 + 9, c1, c2, 5.5, 1, true);
       } else {
-        fxBeam(c, x0, y0, x1, y0, c1, c2, mv.long ? 8 : mv.execute ? 9 : fam === 'heavy' ? 8 : 6, 1, true);
+        fxBeam(c, x0, y0, x1, y0, c1, c2, mv.long ? 8 : mv.execute ? 9 : fam === 'heavy' ? 8 : slow ? 9 : fast ? 4.6 : 6, 1, true);
       }
       // 速度线
       for (let i = 0; i < 5; i++) fxLine(c, 8 - i * 5, -108 + i * 12, x0 + L * done * 0.62, -108 + i * 12, c2, 1.6, 0.36 * (1 - p));
@@ -3349,6 +3813,16 @@ class Stage {
         fxArc(c, { cx: 8, cy: -68, r: 176, hh: 62, a0: -0.92, a1: 0.92, thick: 30, tilt: -0.52, pal: ['rgba(255,220,150,0.4)', 'rgba(255,190,90,0.8)', '#fff8e0'], p, grow: 4 });
         fxArc(c, { cx: 8, cy: -68, r: 168, hh: 58, a0: 0.92, a1: -0.92, thick: 26, tilt: 0.52, pal: ['rgba(255,220,150,0.35)', 'rgba(255,190,90,0.7)', '#fff8e0'], p: clamp(p * 1.05, 0, 1), grow: 4 });
         fxRingLocal(c, x0 + L * done * 0.72, -70, 62 + 44 * p, 48 + 34 * p, '#ffe9b0', 4, clamp(1.25 - p, 0, 1));
+      }
+      if (slow) {
+        // 慢突刺：更长更粗的贯穿线 + 落点气环/裂地 + 冲刺残影
+        fxRingLocal(c, x1 - 10, y0, 22 + 50 * p, 36 + 46 * p, c2, 3.4, clamp(1.3 - p, 0, 1));
+        fxRingLocal(c, x1 - 10, y0, 12 + 28 * p, 20 + 26 * p, warnTone, 2.6, clamp(1.15 - p, 0, 1));
+        fxGround(c, Math.min(126, x0 + L * 0.6), p, w, { big: 1.24 });
+        for (let i = 0; i < 5; i++) fxLine(c, 8 - i * 6, -112 + i * 12, x0 + L * done * 0.7, -112 + i * 12, c2, 2, 0.4 * (1 - p));
+        for (let i = 0; i < 4; i++) fxSpark(c, x1 - 8 + (i % 2) * 14, y0 - 18 + i * 12, 8 + (i % 2) * 4, i % 2 ? c2 : warnTone);
+      } else if (fast) {
+        for (let i = 0; i < 3; i++) fxLine(c, 2 - i * 6, -100 + i * 16, x0 + L * done * 0.65, -100 + i * 16, c2, 1.6, 0.5 * (1 - p));
       }
     }
   } else if (kind === 'wave') {
@@ -3906,6 +4380,11 @@ class Stage {
     for (const g of this.trails) {
       c.save();
       c.globalAlpha = g.t * 2.7;
+      // v14：闪身斩原位残影偏暗（黑烟剪影），与本体/普通残影区分。
+      if (g.dark) {
+        c.globalAlpha = g.t * 2.1;
+        c.filter = 'brightness(0.32) saturate(0.45)';
+      }
       c.translate(g.x, FLOOR - g.y);
       c.scale(g.dir * this.sx, this.sy);
       c.drawImage(g.art.frame, -g.art.x, -g.art.y);

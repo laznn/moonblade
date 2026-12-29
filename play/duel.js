@@ -213,6 +213,57 @@ const attacks = {
     wind: 0.26, live: 0.22, end: 0.78, reach: 210, step: 120, damage: 20, push: 460, stun: 0.52, pose: 5, ult: true,
     fan: { count: 3, range: 430, speed: 640, damage: 8, push: 160, stun: 0.3, delay: 0.1, gap: 0.09 },
   },
+  // —— v14 新动作（玩家 / 通用 + Boss 快慢刀；键名固定）——
+  // 玩家/通用：斜斩 / 回身斩 / 蹲斩 / 跳斩 / 闪身斩
+  diag: { wind: 0.17, live: 0.11, end: 0.43, reach: 154, step: 30, damage: 9, push: 170, stun: 0.32, pose: 5, name: '斜斩' },
+  back: { wind: 0.22, live: 0.13, end: 0.52, reach: 160, step: 34, damage: 11, push: 240, stun: 0.36, pose: 5, name: '回身斩' },
+  // 蹲斩：低姿态——down:-46（spec）+ up:46：目标跳起（y>46）时落空，即「跳过可躲」；地面目标正常命中。
+  crouch: {
+    wind: 0.18, live: 0.12, end: 0.45, reach: 142, step: 22, damage: 8, push: 120, stun: 0.3, pose: 5, down: -46, up: 46,
+    name: '蹲斩',
+  },
+  // 跳斩：起跳 250（滞空 ≈0.541s < end 0.60，收招前落地；否则收招后仍滞空，按住 J 会变成下劈 dive 打断连段）。
+  jumpcut: {
+    wind: 0.23, live: 0.16, end: 0.6, reach: 162, step: 58, damage: 12, push: 280, stun: 0.38, pose: 5, jump: 250,
+    name: '跳斩',
+  },
+  blinkcut: {
+    wind: 0.26, live: 0.14, end: 0.56, reach: 168, step: 30, damage: 12, push: 220, stun: 0.38, pose: 4,
+    thrust: true, warn: '突', blink: 86, name: '闪身斩',
+  },
+  // 快刀（Boss 用；short windup；light hit-stop 档）
+  fastCut: { wind: 0.14, live: 0.085, end: 0.33, reach: 150, step: 34, damage: 8, push: 120, stun: 0.25, pose: 5, fast: true, name: '快横斩' },
+  fastStab: {
+    wind: 0.12, live: 0.085, end: 0.31, reach: 166, step: 46, damage: 8, push: 140, stun: 0.25, pose: 4,
+    thrust: true, warn: '突', fast: true, name: '快突刺',
+  },
+  fastDiag: { wind: 0.15, live: 0.09, end: 0.35, reach: 154, step: 36, damage: 9, push: 140, stun: 0.27, pose: 5, fast: true, name: '快斜斩' },
+  fastBack: { wind: 0.16, live: 0.1, end: 0.39, reach: 156, step: 30, damage: 9, push: 160, stun: 0.28, pose: 5, fast: true, name: '快回身斩' },
+  fastCrouch: {
+    wind: 0.14, live: 0.09, end: 0.34, reach: 140, step: 24, damage: 8, push: 110, stun: 0.25, pose: 5, down: -46, up: 46,
+    fast: true, name: '快蹲斩',
+  },
+  // 慢刀（Boss 用；长蓄力、霸体、可弹反/闪避/识破；heavy hit-stop 档）
+  slowCut: {
+    wind: 0.82, live: 0.16, end: 1.22, reach: 176, step: 40, damage: 17, push: 320, stun: 0.44, pose: 5,
+    slow: true, armor: true, warn: '破', name: '慢横斩',
+  },
+  slowChop: {
+    wind: 0.98, live: 0.18, end: 1.42, reach: 182, step: 44, damage: 20, push: 380, stun: 0.48, pose: 5,
+    slow: true, armor: true, guardBreak: true, warn: '破', name: '慢重劈',
+  },
+  slowStab: {
+    wind: 0.78, live: 0.15, end: 1.15, reach: 194, step: 72, damage: 16, push: 300, stun: 0.42, pose: 4,
+    slow: true, armor: true, thrust: true, warn: '突', name: '慢突刺',
+  },
+  slowDiag: {
+    wind: 0.86, live: 0.16, end: 1.26, reach: 178, step: 42, damage: 17, push: 330, stun: 0.44, pose: 5,
+    slow: true, armor: true, warn: '破', name: '慢斜斩',
+  },
+  slowBack: {
+    wind: 0.76, live: 0.16, end: 1.18, reach: 174, step: 38, damage: 16, push: 300, stun: 0.42, pose: 5,
+    slow: true, armor: true, warn: '破', name: '慢回身斩',
+  },
   // —— 敌人 ——
   sweep: {
     wind: 0.397,
@@ -357,6 +408,16 @@ const attacks = {
     armor: true,
   },
 };
+// 节奏型解析（v14）：字符串由 `A`（出招）与 `_`（停顿）组成；相邻两个 A 之间 `_` 的个数
+// = 两次出招开始时刻之间的间隔（单位 beat 秒）。例：`A___A_A` → [3, 1]。导出以便测试。
+function rhythmGaps(pattern) {
+  const s = String(pattern || '').replace(/[^A_]/g, '');
+  const pos = [];
+  for (let i = 0; i < s.length; i++) if (s[i] === 'A') pos.push(i);
+  const gaps = [];
+  for (let i = 1; i < pos.length; i++) gaps.push(pos[i] - pos[i - 1] - 1);
+  return gaps;
+}
 const newFighter = (id) => ({
   id,
   x: id ? 788 : 364,
@@ -382,6 +443,7 @@ const newFighter = (id) => ({
   staminaDelay: 0,
   dodgeGrace: 0,
   posture: 0,
+  postureMax: 100,
   postureDelay: 0,
   staggered: 0,
   move: 0,
@@ -416,6 +478,9 @@ const freshPlan = () => ({
   parryCd: 0,
   blinkCd: 0,
   grabCd: 0,
+  // v14：节奏型 / 当前缺口下标（bot 按 gap * beat * tempo 计算下一招延迟）
+  pattern: '',
+  qi: 0,
 });
 class Duel {
   constructor(signal, level = -1, difficulty = 'normal') {
@@ -442,6 +507,13 @@ class Duel {
       p.chain = 0;
       p.chainClock = 0;
     }
+    // v14：换武器重置全部被动状态（连珠/机括/锁魂/落雷计数…），避免跨武器继承。
+    this.passiveHits = 0;
+    this.pullArmed = false;
+    this.streak = 0;
+    this.lastHitAt = -9;
+    this.lastTarget = -1;
+    this.zapCount = 0;
     return w;
   }
   // 对手的武器：关卡配置；经典对决 = 赤鬼的鬼丸；训练木桩不改刀。
@@ -494,6 +566,19 @@ class Duel {
     this.units = [newFighter(0), newFighter(1)];
     const e = this.units[1];
     if (this.encounter) e.maxHp = e.hp = e.ghost = Math.round(this.encounter.hp * this.diff.hp);
+    // v14：架势条上限（白夜 100；敌方按关卡 140→420，经典/训练 160）与架势/被动状态重置。
+    this.units[0].postureMax = 100;
+    e.postureMax = this.encounter?.posture || 160;
+    for (const f of this.units) {
+      f.posture = 0;
+      f.postureDelay = 0;
+      f.staggered = 0;
+    }
+    this.passiveHits = 0;
+    this.pullArmed = false;
+    this.streak = 0;
+    this.lastHitAt = -9;
+    this.lastTarget = -1;
     this.hazards = [];
     this.shots = [];
     this.zapCount = 0;
@@ -561,6 +646,20 @@ class Duel {
     }
     this.set(f, 'attack', a.end);
     f.attack = key;
+    // v14：跳斩（起跳）与闪身斩（瞬移到对手身后 + send('blink')）；既有 AI 手动瞬移的 `blink` 招式无这些字段，保持原逻辑。
+    if (a.jump) {
+      f.vy = a.jump;
+      f.y = Math.max(f.y, 0.1);
+    }
+    if (a.blink) {
+      const foe = this.units[1 - f.id];
+      if (foe) {
+        const fromLeft = f.x <= foe.x;
+        f.x = clamp(fromLeft ? foe.x + a.blink : foe.x - a.blink, WORLD_MIN, WORLD_MAX);
+        f.face = fromLeft ? -1 : 1;
+        this.send('blink', f);
+      }
+    }
     if (a.ult) {
       f.energy = 0;
       if (!f.id) {
@@ -600,6 +699,7 @@ class Duel {
         speed: cfg.speed || 560,
         range: cfg.range || 360,
         kind: 'fan',
+        key: f.attack,
         boomerang: true,
         returning: false,
         pass: 0,
@@ -632,6 +732,7 @@ class Duel {
         life: 1.3,
         speed: sh.speed || 560,
         kind: sh.kind || 'arrow',
+        key: f.attack,
         big: !!a.ult || (sh.count || 1) > 1,
         ult: !!a.ult,
         damage: sh.damage ?? Math.max(4, Math.round(a.damage * 0.8)),
@@ -678,6 +779,7 @@ class Duel {
           life: 1.35,
           speed: v.speed || 600,
           kind: 'arrow',
+          key: f.attack,
           damage: v.damage || 7,
           push: v.push || 130,
           stun: v.stun || 0.28,
@@ -750,17 +852,28 @@ class Duel {
     const [p, e] = this.units;
     const w = WEAPONS[s.weapon] || this.pweapon();
     const wasStagger = e.staggered > 0;
-    // 格挡中的敌人可以挡下箭矢/剑气（只掉一点血）
+    // v14：来源招键（用于被动连段/额外架势判定；hit 事件的 key 仍是 fan/shot，保持旧契约）。
+    const key = s.key || (s.kind === 'fan' ? 'fan' : 'shot');
+    const a = attacks[key] || { damage: s.damage, name: s.kind, melee: false };
+    // 格挡中的敌人可以挡下箭矢/剑气（只掉一点血）；v14：架势按公式上涨（含来源伤害与被动加成）。
     if (!wasStagger && e.act === 'block' && e.face === -s.dir) {
+      const blockedDmg = Math.max(1, Math.round(s.damage * (w.stats.dmg || 1)));
       e.hp = Math.max(1, e.hp - 2);
       e.vx = s.dir * 90;
-      this.gainPosture(e, 6 * this.diff.postureEnemy);
+      this.postureHit(e, Math.max(8, e.postureMax * 0.025 + blockedDmg * 0.35) * this.postureBonus(p));
       this.freeze = Math.max(this.freeze, 0.03);
       this.send('guard', e, p, { armor: false });
       return;
     }
     const armor = wasStagger ? false : e.act === 'cast' || (!!attacks[e.attack]?.armor && e.age < attacks[e.attack].wind);
-    const damage = Math.max(1, Math.round(s.damage * (w.stats.dmg || 1) * (armor ? 0.6 : 1)));
+    const base = Math.max(1, Math.round(s.damage * (w.stats.dmg || 1) * (armor ? 0.6 : 1)));
+    // 飞行道具同样走共用被动 helper（来源单位 = 白夜 p，目标 = 敌方 e）。
+    const ctx = this.passiveCtx(p, e, key, w, { staggered: wasStagger, shot: true, fan: s.kind === 'fan', returning: !!s.returning });
+    let damage = base;
+    if (!p.id) {
+      this.passivePrepare(p, e, a, ctx, w);
+      damage = Math.max(1, Math.round(base * this.passiveMul(p, e, a, ctx, w)) + this.passiveFlat(p, a, ctx, w));
+    }
     e.hp = Math.max(0, e.hp - damage);
     e.glow = 0.108;
     if (!armor || wasStagger) {
@@ -781,12 +894,14 @@ class Duel {
     }
     p.strikes = 0;
     e.strikes++;
-    this.gainPosture(e, damage * 0.85 * this.diff.postureEnemy * (w.stats.posture || 1));
+    // v14：普攻/箭矢架势收益 0.55×（原 0.85×），统一走 postureHit（乘难度 postureEnemy）。
+    this.postureHit(e, damage * 0.55 * (w.stats.posture || 1) * this.postureBonus(p));
     this.stats.comboTime = 0.89;
     this.stats.best = Math.max(this.stats.best, ++this.stats.combo);
     this.gain(p, 8);
     this.freeze = Math.max(this.freeze, s.big ? 0.075 : 0.055);
-    if (w.trait === 'frost' || w.chill) e.chill = Math.max(e.chill || 0, 1.2);
+    // v14：武器被动（含霜月/霜羽冰缓、扇子回风、霜羽连珠、铜雀机括、蚀气、余烬等）。
+    if (!p.id) this.passiveAfter(p, e, a, damage, ctx, w);
     this.send('hit', e, p, {
       damage,
       armor,
@@ -828,32 +943,241 @@ class Duel {
   dmgPower(f) {
     return this.atkPower(f) * (f.id ? 1 : this.pstats().dmg || 1);
   }
-  // 敌人架势：被打、被弹反、被识破、被破防都会累积；满 100 即「破势」。
-  gainPosture(e, n) {
-    if (!e.id || e.hp <= 0) return;
-    if (e.staggered > 0) return;
-    e.posture = Math.min(100, e.posture + n);
-    e.postureDelay = 1.6;
-    if (e.posture >= 100) this.staggerBreak(e);
+  // —— v14 架势条 / 弹反 / 破势 ——
+  // 对敌方架势的加成统一走 postureHit：乘难度 postureEnemy（easy 1.35 → 敌方架势涨更快=更易破；shura .8=更难）。
+  postureHit(unit, n) {
+    this.gainPosture(unit, n * this.diff.postureEnemy);
   }
+  // 架势累积：被打、被弹反、被识破、被破防、格挡都会涨；满 → 敌方破势 / 己方失衡。
+  gainPosture(e, n) {
+    if (!e || e.hp <= 0 || e.staggered > 0) return;
+    const max = e.postureMax || 100;
+    e.posture = Math.min(max, Math.max(0, e.posture + n));
+    e.postureDelay = 1.6;
+    if (e.posture >= max) {
+      if (e.id) this.staggerBreak(e);
+      else this.breakPlayerPosture(e);
+    }
+  }
+  // 破势：敌方架势打满 → 长僵直（按关卡 2.3–3.4s）+ 受伤 ×1.5 + 可处决；不因吃招提前恢复。
   staggerBreak(e) {
+    const stagger = (this.encounter && this.encounter.stagger) || 2.6;
     e.posture = 0;
     e.postureDelay = 0;
-    e.staggered = 1.8;
+    e.staggered = stagger;
     e.feint = false;
     e.chain = 0;
     e.vx = 0;
     e.charge = 0;
-    this.set(e, 'stun', 1.8);
+    this.set(e, 'stun', stagger);
     this.plan.follow = false;
     this.plan.queue = [];
     this.plan.back = 0;
-    this.plan.delay = Math.max(this.plan.delay, 2.4);
+    this.plan.delay = Math.max(this.plan.delay, stagger + 0.6);
     this.plan.special = Math.max(this.plan.special, 1.0);
     this.stats.staggers++;
     this.slow = Math.max(this.slow, 0.24);
     this.freeze = 0.1;
     this.send('stagger', e, this.units[0]);
+  }
+  // 己方架势打满 → 短暂失衡 0.95s：受伤 ×1.5（staggered>0 走既有破势增伤）、清空连段/蓄力/反击窗口，
+  // 给对手一个惩罚节拍（plan.follow + 短 delay）；无敌方处决，tick 既有逻辑会递减 staggered 并保持 stun 到期。
+  breakPlayerPosture(f) {
+    f.posture = 0;
+    f.postureDelay = 0;
+    f.staggered = 0.95;
+    f.chain = 0;
+    f.charge = 0;
+    f.counterWindow = 0;
+    f.feint = false;
+    this.set(f, 'stun', 0.95);
+    f.vx = -f.face * 220;
+    this.slow = Math.max(this.slow, 0.14);
+    this.freeze = 0.08;
+    this.plan.follow = true;
+    this.plan.delay = Math.min(this.plan.delay ?? 0.3, 0.35);
+    this.send('guardbreak', f, this.units[1], { posture: true });
+  }
+  // —— v14 武器被动（白夜专用；impact / shotHit 共用同一套 helper）——
+  // 当前招在武器连段中的下标（用 f.chain 推算：f.chain>0 ? f.chain-1 : combo.length-1）；
+  // 只有 combo.includes(key) 才算连段内，否则 -1（不生效）。
+  passiveStep(f, key, w) {
+    if (!f || f.id) return -1;
+    const wep = w || WEAPONS[f.weapon] || this.pweapon();
+    if (!wep || !wep.combo || !wep.combo.includes(key)) return -1;
+    return f.chain > 0 ? f.chain - 1 : wep.combo.length - 1;
+  }
+  // 被动上下文：chilled / staggered / blocked 等均为「命中前」状态。
+  passiveCtx(f, t, key, w, extra) {
+    const c = {
+      key,
+      step: this.passiveStep(f, key, w),
+      distance: Math.abs(f.x - t.x),
+      chilled: (t.chill || 0) > 0,
+      staggered: (t.staggered || 0) > 0,
+      blocked: false,
+      execute: false,
+      shot: false,
+      fan: false,
+      w: w || null,
+    };
+    return extra ? Object.assign(c, extra) : c;
+  }
+  // 命中前：更新有状态被动（连珠 streak / 锁魂 next-hit 消耗）。仅干净命中调用；被格挡/破防格挡不消耗。
+  passivePrepare(f, t, a, ctx, w) {
+    if (f.id || !w || !w.passive) return;
+    if (w.id === 'shimohane') {
+      if (this.lastTarget === t.id && this.elapsed - this.lastHitAt <= 2) this.streak = Math.min(5, (this.streak || 0) + 1);
+      else this.streak = 0;
+      this.lastHitAt = this.elapsed;
+      this.lastTarget = t.id;
+      ctx.streak = this.streak;
+      ctx.touched = true;
+    } else if (w.id === 'meiyaku') {
+      if (this.pullArmed) {
+        ctx.lock = true;
+        this.pullArmed = false;
+      }
+    }
+  }
+  // 被动伤害倍率（纯函数；干净命中、格挡削血、破防格挡均复用）。固定加伤见 passiveFlat。
+  passiveMul(f, t, a, ctx, w) {
+    if (!f || f.id || !w || !w.passive) return 1;
+    let mul = 1;
+    switch (w.id) {
+      case 'katana':
+      case 'karasu':
+        if (ctx.step >= 0) mul *= 1 + 0.06 * Math.min(ctx.step, 5);
+        break;
+      case 'onimaru':
+        if (ctx.blocked || ctx.staggered) mul *= 1.15;
+        break;
+      case 'shimotsuki':
+        if (ctx.chilled) mul *= 1.18;
+        break;
+      case 'gokuen':
+        if (ctx.staggered) mul *= 1.15;
+        break;
+      case 'eclipse':
+        if (ctx.distance > 180) mul *= 1.2;
+        break;
+      case 'meiyaku':
+        if (ctx.lock) mul *= 1.2;
+        break;
+      case 'eclipseTrue':
+        if (t.hp < t.maxHp * 0.4) mul *= 1.2;
+        if (ctx.staggered || ctx.execute) mul *= 1.25;
+        break;
+      case 'rekkigan':
+        if (ctx.blocked) mul *= 1.25;
+        break;
+      case 'shimohane':
+        if (ctx.streak) mul *= 1 + 0.06 * Math.min(ctx.streak, 5);
+        break;
+      case 'yofukuro':
+        if (ctx.chilled || ctx.staggered || t.hp < t.maxHp * 0.5) mul *= 1.2;
+        if (f.hp < f.maxHp * 0.4) mul *= 1.15;
+        break;
+      case 'amaterasu':
+        if (ctx.staggered) mul *= 1.2;
+        break;
+    }
+    return mul;
+  }
+  // 固定加伤：鸦羽（乱舞）末段额外 +6 伤害（仅干净命中）。
+  passiveFlat(f, a, ctx, w) {
+    if (!f || f.id || !w || w.id !== 'karasu' || ctx.blocked) return 0;
+    return ctx.step >= 0 && ctx.step === w.combo.length - 1 ? 6 : 0;
+  }
+  // 命中后：回复/额外伤害/额外架势/落雷/机括连弩等（仅白夜、干净命中；t.hp>0 才追加伤害与架势）。
+  passiveAfter(f, t, a, damage, ctx, w) {
+    if (f.id || !w || !w.passive) return;
+    const id = w.id;
+    // 既有武器特性：冰缓（霜月 / 霜羽）
+    if (t.hp > 0 && (w.trait === 'frost' || w.chill)) t.chill = Math.max(t.chill || 0, 1.2);
+    switch (id) {
+      case 'fan':
+        f.stamina = Math.min(100, f.stamina + 4);
+        f.staminaDelay = 0;
+        if (ctx.fan) this.gain(f, 8);
+        break;
+      case 'gokuen':
+        if (t.hp > 0) {
+          // 余烬：+3 火伤（固定值，不参与护甲/倍率）与 +8 架势。
+          t.hp = Math.max(0, t.hp - 3);
+          this.postureHit(t, 8);
+          t.glow = 0.108;
+        }
+        break;
+      case 'eclipse':
+        this.gain(f, 6);
+        break;
+      case 'meiyaku':
+        if (a && a.pull) {
+          // 锁魂：拉拽命中回精力/剑气并给下一击 +20%；本次不消耗（本次由 prepare 消耗的是上一击的锁）。
+          f.stamina = Math.min(100, f.stamina + 6);
+          this.gain(f, 12);
+          this.pullArmed = true;
+        }
+        break;
+      case 'onibi':
+        // 黄泉引：吸血 1.5 / 破势目标 3。
+        f.hp = Math.min(f.maxHp, f.hp + (ctx.staggered ? 3 : 1.5));
+        break;
+      case 'rekkigan':
+        if (t.hp > 0 && ((a && a.guardBreak) || ctx.staggered)) this.postureHit(t, 20);
+        break;
+      case 'shimohane':
+        if (ctx.shot && t.hp > 0) this.postureHit(t, 4);
+        break;
+      case 'suzaku': {
+        this.gain(f, 4);
+        this.passiveHits = (this.passiveHits || 0) + 1;
+        if (this.passiveHits % 4 === 0 && t.hp > 0) {
+          // 机括：每第 4 次命中追加一发弩矢（6 伤害 + 6 架势，不递归触发被动）。
+          t.hp = Math.max(0, t.hp - 6);
+          this.postureHit(t, 6);
+          t.glow = 0.108;
+          this.freeze = Math.max(this.freeze, 0.06);
+          this.send('zap', t, f, { damage: 6 });
+        }
+        break;
+      }
+      case 'ryusei':
+        f.stamina = Math.min(100, f.stamina + 4);
+        if (a && a.thrust && t.hp > 0) this.postureHit(t, 20);
+        break;
+      case 'kyuyu': {
+        const heal = Math.min(4, Math.round(damage * 0.08 * 10) / 10);
+        f.hp = Math.min(f.maxHp, f.hp + heal);
+        if (t.hp > 0 && (ctx.key === 'hslam' || ctx.key === 'hchop')) this.postureHit(t, 20);
+        break;
+      }
+      case 'amaterasu':
+        this.gain(f, 6);
+        if (a && a.ult && t.hp > 0) this.postureHit(t, 20);
+        break;
+      case 'raikiri':
+        if (t.hp > 0) {
+          this.zapCount = (this.zapCount || 0) + 1;
+          if (this.zapCount % 3 === 0) {
+            // 引雷：额外伤害 max(2, round(6×stats.dmg)) + 14 架势；落雷后回 8 剑气。
+            const zap = Math.max(2, Math.round(6 * (w.stats.dmg || 1)));
+            t.hp = Math.max(0, t.hp - zap);
+            this.postureHit(t, 14);
+            t.glow = 0.108;
+            this.freeze = Math.max(this.freeze, 0.07);
+            this.gain(f, 8);
+            this.send('zap', t, f, { damage: zap });
+          }
+        }
+        break;
+    }
+  }
+  // 玩家武器「架势伤害」被动加成（鬼丸·破军：架势伤害 ×1.3）。
+  postureBonus(f) {
+    if (!f || f.id) return 1;
+    return (WEAPONS[f.weapon] || this.pweapon()).id === 'onimaru' ? 1.3 : 1;
   }
   // 前 L 对「突」类攻击：识破（踩刀身）——看准时机迎面闪避。
   tryPerceive(f, foe) {
@@ -890,7 +1214,9 @@ class Duel {
     this.plan.back = 0;
     this.plan.delay = Math.max(this.plan.delay, 1.9);
     this.plan.special = Math.max(this.plan.special, 0.9);
-    this.gainPosture(e, 54 * this.diff.postureEnemy);
+    // v14：识破 → 敌方架势大涨（max(30, 上限×16%)，L16 420 = 67.2）；己方架势 -20。
+    this.postureHit(e, Math.max(30, (e.postureMax || 160) * 0.16));
+    f.posture = Math.max(0, f.posture - 20);
     this.gain(f, 25);
     f.stamina = Math.min(100, f.stamina + 18);
     this.stats.perceives++;
@@ -930,10 +1256,12 @@ class Duel {
         f[name] = Math.max(0, f[name] - dt);
       if (f.act === 'charge') f.charge = Math.min(1, f.charge + dt / 0.72);
       if (!f.id) {
-        // 精力恢复；敌人则缓慢回落架势
+        // 精力恢复；己方架势自然衰减 14/s（postureDelay 1.6s 后）。
         if (f.staminaDelay <= 0) f.stamina = Math.min(100, f.stamina + 32 * dt);
+        if (f.postureDelay <= 0) f.posture = Math.max(0, f.posture - 14 * dt);
       } else if (f.postureDelay <= 0) {
-        f.posture = Math.max(0, f.posture - 13 * dt);
+        // 敌方架势自然衰减：max(14, 上限×4%)/s（L1 140 → 14/s；L16 420 → 16.8/s）。
+        f.posture = Math.max(0, f.posture - Math.max(14, (f.postureMax || 160) * 0.04) * dt);
       }
       f.age += dt;
     }
@@ -1060,7 +1388,9 @@ class Duel {
     const b = this.buffer;
     const active = f.act === 'attack';
     const a = active ? attacks[f.attack] : null;
-    const cancel = active && a && !a.ult && f.hit && f.age > a.wind + 0.107;
+    // 命中取消：命中后可提前接下一招。跳斩（a.jump）不参与命中取消：让它完整收招/落地，
+    // 这样按住 J 的下一招是连段下一式而不是空中下劈 dive（jump 250 时落地 0.541s < end 0.60）。
+    const cancel = active && a && !a.ult && !a.jump && f.hit && f.age > a.wind + 0.107;
     const slashPressed = b.slash || held.has('slash');
     if (f.act === 'hurt' || f.act === 'stun' || f.act === 'perceive') return;
     if (f.act === 'dash') {
@@ -1251,21 +1581,37 @@ class Duel {
     if (f.act !== state) this.set(f, state);
     f.move = dir * (f.y > 0 ? 192 : 174);
   }
+  // v14：选连招并带出对应节奏型。返回 { keys, pattern, beat, rest }。
+  // 普通分支：pattern = patterns[i] || pattern；breaker 分支按契约返回默认 pattern（prof.pattern || ''）。
   pickCombo(p, prof) {
     const pool = prof.combos || [];
+    const beat = prof.beat || 0.14;
+    const rest = prof.rest ?? 0.3;
     // 玩家龟缩格挡时，优先用破防/擒拿开场。
     if (p.act === 'block' && Math.random() < 0.45) {
-      const breakers = pool.filter((c) => ['breaker', 'grab', 'heavy'].includes(c[0]));
-      if (breakers.length) return breakers[Math.floor(Math.random() * breakers.length)].slice();
+      const breakers = [];
+      for (let i = 0; i < pool.length; i++) if (['breaker', 'grab', 'heavy'].includes(pool[i][0])) breakers.push(i);
+      if (breakers.length) {
+        const i = breakers[Math.floor(Math.random() * breakers.length)];
+        return { keys: pool[i].slice(), pattern: prof.pattern || '', beat, rest };
+      }
     }
-    if (!pool.length) return ['sweep'];
-    return pool[Math.floor(Math.random() * pool.length)].slice();
+    if (!pool.length) return { keys: ['sweep'], pattern: prof.pattern || '', beat, rest };
+    const i = Math.floor(Math.random() * pool.length);
+    return {
+      keys: pool[i].slice(),
+      pattern: (prof.patterns && prof.patterns[i]) || prof.pattern || '',
+      beat,
+      rest,
+    };
   }
   bot(e, p, dt) {
     const ai = this.plan;
     const level = this.encounter;
     const prof = level?.ai || classicAI;
     const tier = this.enrage ? 2 : this.awake ? 1 : 0;
+    // v14：节奏速度——终焉 0.86 / 二阶段 0.93 / 平时 1（可再用 prof.tempoRage / tempoAwake 覆盖）。
+    const tempo = tier === 2 ? (prof.tempoRage ?? 0.86) : tier === 1 ? (prof.tempoAwake ?? 0.93) : 1;
     const aiMul = this.diff.ai;
     // 被冰刃冻缓：出招/施法/闪避的节奏变慢（走位也慢）
     const chill = e.chill > 0 ? 0.45 : 1;
@@ -1396,20 +1742,38 @@ class Duel {
       ai.delay = attacks.blink.end + 0.28;
       return;
     }
-    // 10) 选招：满剑气放奥义，否则按连招队列出招
+    // 10) 选招：满剑气放奥义，否则按连招队列出招（队列为空时 pickCombo 并记录节奏型 / 拍长 / 休整）
     let key;
     if (full) key = level?.ult || 'inferno';
     else {
-      if (!ai.queue.length) ai.queue = this.pickCombo(p, prof);
+      if (!ai.queue.length) {
+        const pick = this.pickCombo(p, prof);
+        ai.queue = pick.keys;
+        ai.pattern = pick.pattern || '';
+        ai.beat = pick.beat || prof.beat || 0.14;
+        ai.rest = pick.rest ?? prof.rest ?? 0.3;
+        ai.qi = 0;
+      }
       key = ai.queue[0];
     }
     const a = attacks[key];
     const range = a.reach * (WEAPONS[level?.weapon]?.enemy?.reach || 1) + a.step * 0.52 - 12;
     if (dist < range && ai.delay <= 0) {
       if (!full) ai.queue.shift();
-      if (!full && (prof.feint || 0) > 0 && !a.ult && Math.random() < prof.feint * (1 + tier * 0.15) * aiMul) {
+      // v14：虚招只允许「连段第一招」且非快刀（lead 反馈：快刀 wind .12–.16，虚招在 wind×0.72≈.09s 就收刀，
+      // 几乎看不见还把节奏拍子打乱、拆散五连/七连）。快刀一律真出；慢刀/普通招的第一招仍可虚招骗弹反。
+      if (
+        !full &&
+        (prof.feint || 0) > 0 &&
+        !a.ult &&
+        !a.fast &&
+        ai.qi === 0 &&
+        Math.random() < prof.feint * (1 + tier * 0.15) * aiMul
+      ) {
         this.attack(e, key);
         e.feint = true;
+        // 虚招也占掉一个连段位置：保持 ai.qi 与 pattern 对齐（下一招之后的 gap 仍取正确下标）。
+        if (ai.queue.length) ai.qi++;
         ai.delay = 0.16 + Math.random() * 0.14;
         ai.urge = 0;
         return;
@@ -1418,11 +1782,18 @@ class Duel {
       ai.count++;
       ai.urge = 0;
       if (full || !ai.queue.length) {
-        ai.delay = a.end + (tier ? 0.16 : 0.3) + Math.random() * 0.32;
+        // 连招结束 / 奥义后：休整 a.end + rest + 随机 0~0.24s（tier 高时按 tempo 略减）。
+        const rest = ai.rest ?? prof.rest ?? 0.3;
+        ai.delay = a.end + (rest + Math.random() * 0.24) * tempo;
         if (!full && ai.count % 3 === 2) ai.back = ai.delay + 0.08;
       } else {
-        // 连段：上一招收招后紧接着下一招
-        ai.delay = a.end + 0.04 + Math.random() * 0.12;
+        // 连段内：下一招开始时刻 = 本次出招开始 + gap × beat × tempo（gap = pattern 中相邻 A 之间的 _ 数）。
+        // 若 gap 很短（≤ 当前招时长），则收招后立刻接上（a.end + 0.045）；gap 很长时原地蓄势，不额外移动。
+        // ai.delay 在 attack() 开始时设置、bot() 每帧递减（出招期间也减），所以语义正是「从本次出招开始算」。
+        const gaps = rhythmGaps(ai.pattern);
+        const gap = gaps[ai.qi];
+        ai.qi++;
+        ai.delay = Math.max(a.end + 0.045, (gap ?? 0) * (ai.beat || prof.beat || 0.14) * tempo);
       }
       return;
     }
@@ -1521,6 +1892,10 @@ class Duel {
   impact(f, t, a) {
     const dir = Math.sign(t.x - f.x) || f.face;
     const execute = !!a.execute;
+    // v14：当前招键 / 白夜武器（仅玩家侧有被动）/ 命中前是否破势（用于破势 1.5× 与被动判定）。
+    const key = f.attack;
+    const pw = f.id ? null : WEAPONS[f.weapon] || this.pweapon();
+    const wasStagger = t.staggered > 0;
     if (t.act === 'block' && t.face === -dir) {
       const perfect = t.guardWindow > 0 && !a.unparryable;
       if (perfect) {
@@ -1540,7 +1915,9 @@ class Duel {
           t.counterWindow = 0.9;
           t.stamina = Math.min(100, t.stamina + 8);
           t.staminaDelay = 0;
-          this.gainPosture(f, 32 * this.diff.postureEnemy);
+          // v14：完美弹反 → 敌方架势明显增长（max(26, 上限×8.5%)），并回复己方约半条架势。
+          this.postureHit(f, Math.max(26, (f.postureMax || 160) * 0.085));
+          t.posture = Math.max(0, t.posture - (t.postureMax || 100) * 0.55);
         } else {
           // 敌人弹反成功 → 下一手直接反击
           this.plan.follow = true;
@@ -1555,8 +1932,10 @@ class Duel {
       }
       if (!a.ult && !a.unblockable) {
         if (a.guardBreak) {
-          // 破防：普通格挡挡不住，会被震开并受重创
-          const dmg = Math.max(1, Math.ceil(a.damage * 0.45 * this.dmgPower(f)));
+          // 破防：普通格挡挡不住，会被震开并受重创（被动「对格挡目标伤害」在此生效）
+          const gbCtx = this.passiveCtx(f, t, key, pw, { blocked: true });
+          const gbBase = Math.max(1, Math.ceil(a.damage * 0.45 * this.dmgPower(f)));
+          const dmg = f.id ? gbBase : Math.max(1, Math.round(gbBase * this.passiveMul(f, t, a, gbCtx, pw)));
           t.hp = Math.max(1, t.hp - dmg);
           t.vx = dir * 235;
           t.chain = 0;
@@ -1570,7 +1949,12 @@ class Duel {
             this.plan.follow = false;
             this.plan.back = 0;
             this.plan.delay = 0.9;
-            this.gainPosture(t, 40 * this.diff.postureEnemy);
+            // v14：破防斩被格挡 → 敌方架势大涨（max(24, 上限×12%)）；碎甲（裂岩）额外 +20。
+            this.postureHit(t, Math.max(24, t.postureMax * 0.12) * this.postureBonus(f));
+            if (!f.id && pw && pw.id === 'rekkigan') this.postureHit(t, 20);
+          } else {
+            // v14：己方被破防时自身架势也上涨（可能触发失衡）。
+            this.gainPosture(t, 25);
           }
           this.slow = Math.max(this.slow, 0.14);
           this.freeze = 0.08;
@@ -1591,14 +1975,20 @@ class Duel {
             t.glow = 0.108;
             this.gain(t, 6);
             this.gain(f, 4);
+            // v14：精力耗尽破防也涨己方架势（连续硬挡更容易失衡）。
+            this.gainPosture(t, 15);
             this.slow = Math.max(this.slow, 0.14);
             this.freeze = 0.08;
             this.send('guardbreak', t, f, { damage: dmg, exhaust: true });
             return;
           }
         }
+        // 格挡削血：护甲招 6 点、普通招 1 点；「对格挡目标伤害」被动乘在这里（四舍五入，至少 1）。
+        const chipBase = a.armor ? 6 : 1;
+        const blockCtx = this.passiveCtx(f, t, key, pw, { blocked: true });
+        const chip = f.id ? chipBase : Math.max(1, Math.round(chipBase * this.passiveMul(f, t, a, blockCtx, pw)));
         t.vx = dir * (a.armor ? 275 : 148);
-        t.hp = Math.max(1, t.hp - (a.armor ? 6 : 1));
+        t.hp = Math.max(1, t.hp - chip);
         if (a.armor) this.set(t, 'recoil', 0.31);
         if (t.id) {
           this.plan.follow = true;
@@ -1607,6 +1997,13 @@ class Duel {
           this.set(f, 'recoil', 0.48);
           f.chain = 0;
           f.feint = false;
+        }
+        // v14：架势——玩家攻击被格挡：敌方架势上涨；玩家普通格挡：己方架势上涨（满则失衡）。
+        // 必须放在 recoil 之后：破势/失衡可正确覆盖硬直（breakPlayerPosture 在 gainPosture 里触发）。
+        if (t.id) {
+          this.postureHit(t, Math.max(8, t.postureMax * 0.025 + a.damage * 0.35) * this.postureBonus(f));
+        } else {
+          this.gainPosture(t, 8 + a.damage * 0.9);
         }
         this.gain(t, 6);
         this.gain(f, 4);
@@ -1617,14 +2014,20 @@ class Duel {
       // 不可格挡（擒拿 / 奥义）：格挡无效，直接吃下
     }
     const armor = t.act === 'cast' || (attacks[t.attack]?.armor && t.age < attacks[t.attack].wind);
-    const staggerMul = t.staggered > 0 && !execute ? 1.5 : 1;
+    const staggerMul = wasStagger && !execute ? 1.5 : 1;
     const power = this.dmgPower(f);
     const w = this.pweapon();
     const wDmg = f.id ? 1 : w.stats.dmg || 1;
     const pushMul = f.id ? 1 : w.stats.push || 1;
     const postureMul = f.id ? 1 : w.stats.posture || 1;
-    const damage =
-      armor && !a.ult ? Math.ceil(a.damage * 0.36 * wDmg) : Math.round(a.damage * power * staggerMul);
+    // v14：先算基础 damage（护甲 / 破势 / 武器 dmg / dmgPower），再乘被动伤害倍率 + 固定加伤（鸦羽末段 +6）。
+    const base = armor && !a.ult ? Math.ceil(a.damage * 0.36 * wDmg) : Math.round(a.damage * power * staggerMul);
+    const ctx = this.passiveCtx(f, t, key, pw, { staggered: wasStagger, execute });
+    let damage = base;
+    if (!f.id) {
+      this.passivePrepare(f, t, a, ctx, pw);
+      damage = Math.max(1, Math.round(base * this.passiveMul(f, t, a, ctx, pw)) + this.passiveFlat(f, a, ctx, pw));
+    }
     t.hp = Math.max(0, t.hp - damage);
     if (execute && t.id) {
       t.staggered = 0;
@@ -1672,25 +2075,12 @@ class Duel {
       if (f.attack === 'counter') this.stats.counters++;
       if (f.attack === 'execute') this.stats.executions++;
     } else this.stats.combo = 0;
-    if (t.id) this.gainPosture(t, (execute ? 0 : damage * 0.85 * postureMul) * this.diff.postureEnemy);
+    // v14：普攻架势收益降到 0.55×（原 0.85×），统一走 postureHit（乘难度 postureEnemy）；处决不加架势。
+    if (t.id && !execute) this.postureHit(t, damage * 0.55 * postureMul * this.postureBonus(f));
     this.freeze = a.ult ? 0.135 : execute ? 0.15 : a.damage > 10 ? 0.072 : 0.047;
     if (a.ult || f.attack === 'counter' || execute) this.slow = Math.max(this.slow, execute ? 0.3 : 0.2);
-    // —— 武器特性（白夜）——
-    if (!f.id && t.id && t.hp > 0) {
-      if (w.trait === 'frost' || w.chill) t.chill = Math.max(t.chill || 0, 1.2);
-      if (w.trait === 'sun' && !a.ult) this.gain(f, 6);
-      if (w.trait === 'lightning') {
-        this.zapCount = (this.zapCount || 0) + 1;
-        if (this.zapCount % 3 === 0) {
-          const zap = Math.max(2, Math.round(6 * (w.stats.dmg || 1)));
-          t.hp = Math.max(0, t.hp - zap);
-          this.gainPosture(t, 12 * postureMul * this.diff.postureEnemy);
-          t.glow = 0.108;
-          this.freeze = Math.max(this.freeze, 0.07);
-          this.send('zap', t, f, { damage: zap });
-        }
-      }
-    }
+    // —— v14 武器被动（白夜；18 把统一走共用 helper；额外伤害/架势不会重复乘 postureEnemy）——
+    if (!f.id && t.id) this.passiveAfter(f, t, a, damage, ctx, pw);
     this.send('hit', t, f, {
       damage,
       armor,

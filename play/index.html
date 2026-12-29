@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <meta name="theme-color" content="#140b16" />
     <title>刃月 · 月下对决</title>
-    <script>window.MOONBLADE_BUILD = 'v13';</script>
+    <script>window.MOONBLADE_BUILD = 'v14';</script>
     <link rel="icon" href="assets/crest.svg" />
-    <link rel="stylesheet" href="assets/fonts/brush.css?v=13" />
-    <link rel="stylesheet" href="style.css?v=13" />
-    <link rel="stylesheet" href="campaign.css?v=13" />
-    <script src="assets/bgm/bgm-bank.js?v=13" defer></script>
-    <script src="audio.js?v=13" defer></script>
-    <script src="campaign.js?v=13" defer></script>
-    <script src="duel.js?v=13" defer></script>
-    <script src="scenes.js?v=13" defer></script>
-    <script src="stage.js?v=13" defer></script>
-    <script src="training.js?v=13" defer></script>
-    <script src="game.js?v=13" defer></script>
+    <link rel="stylesheet" href="assets/fonts/brush.css?v=14" />
+    <link rel="stylesheet" href="style.css?v=14" />
+    <link rel="stylesheet" href="campaign.css?v=14" />
+    <script src="assets/bgm/bgm-bank.js?v=14" defer></script>
+    <script src="audio.js?v=14" defer></script>
+    <script src="campaign.js?v=14" defer></script>
+    <script src="duel.js?v=14" defer></script>
+    <script src="scenes.js?v=14" defer></script>
+    <script src="stage.js?v=14" defer></script>
+    <script src="training.js?v=14" defer></script>
+    <script src="game.js?v=14" defer></script>
   </head>
   <body>
     <main id="game" aria-label="刃月，月下对决" data-phase="loading">
@@ -60,6 +60,16 @@
                     aria-valuenow="33"
                   >
                     <div></div>
+                  </div>
+                  <div
+                    class="gauge posture"
+                    role="meter"
+                    aria-label="白夜架势"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="0"
+                  >
+                    <i></i>
                   </div>
                   <div
                     class="gauge stamina"
@@ -211,6 +221,7 @@
           <div id="tips"></div>
           <div class="options">
             <button id="go"></button>
+            <button id="pause-codex" title="武器图鉴与战斗说明 (H)">武器图鉴</button>
             <button id="restart">重新对战</button>
             <button id="choose">选择关卡</button>
             <button id="home">返回主页</button>
@@ -223,7 +234,10 @@
           <h1>选择关卡</h1>
           <div id="chapters"></div>
           <div class="weapon-bar">
-            <div class="weapon-bar-head"><b>武器</b><span id="weapon-info"></span></div>
+            <div class="weapon-bar-head">
+              <b>武器</b><span id="weapon-info"></span>
+              <button id="map-codex" class="weapon-codex-btn" title="武器图鉴与战斗说明 (H)">图鉴</button>
+            </div>
             <div id="weapons"></div>
           </div>
           <div class="options">
@@ -231,6 +245,38 @@
             <button id="back">返回</button>
             <button id="homeMap">返回主页</button>
           </div>
+        </section>
+      </div>
+      <div id="codex" hidden>
+        <section class="codex-panel" role="dialog" aria-modal="true" aria-labelledby="codex-title">
+          <header class="codex-head">
+            <div class="codex-heading">
+              <div class="codex-eyebrow">刃月 · 图鉴与说明</div>
+              <h1 id="codex-title">武器图鉴 · 战斗说明</h1>
+            </div>
+            <button id="codex-close" class="codex-close" aria-label="关闭图鉴" title="关闭 (Esc / H)">×</button>
+          </header>
+          <nav class="codex-tabs" role="tablist" aria-label="图鉴分类">
+            <button class="codex-tab on" data-codex-tab="weapons" role="tab" aria-selected="true" aria-controls="codex-weapons">
+              武器 <em id="codex-weapons-count">18</em>
+            </button>
+            <button class="codex-tab" data-codex-tab="bosses" role="tab" aria-selected="false" aria-controls="codex-bosses">
+              Boss 节奏 <em id="codex-bosses-count">16</em>
+            </button>
+            <button class="codex-tab" data-codex-tab="mechanics" role="tab" aria-selected="false" aria-controls="codex-mechanics">
+              战斗机制
+            </button>
+            <span class="codex-tabs-meta" id="codex-meta"></span>
+          </nav>
+          <div class="codex-body" id="codex-body" tabindex="0" aria-label="图鉴内容，可滚动">
+            <div class="codex-page" data-codex-page="weapons" id="codex-weapons" role="tabpanel"></div>
+            <div class="codex-page" data-codex-page="bosses" id="codex-bosses" role="tabpanel" hidden></div>
+            <div class="codex-page" data-codex-page="mechanics" id="codex-mechanics" role="tabpanel" hidden></div>
+          </div>
+          <footer class="codex-foot">
+            <span><kbd>H</kbd> 开关图鉴 · <kbd>Esc</kbd> 关闭 · 滚轮 / 方向键滚动 · 图鉴打开时不会触发战斗输入</span>
+            <button id="codex-close-foot" class="codex-foot-close">关闭图鉴</button>
+          </footer>
         </section>
       </div>
       <div id="start">
@@ -279,16 +325,17 @@
           </section>
           <div class="start-actions">
             <button id="start-go" class="start-go" disabled>载入中…</button>
+            <button id="start-codex" class="start-ghost" title="查看 18 把武器、16 关 Boss 节奏与战斗机制 (H)">武器图鉴</button>
             <button id="start-help" class="start-ghost">操作说明</button>
           </div>
           <p class="start-foot">
-            A/D 移动 · W 跳跃（×2 二段跳）· J 斩击（太刀五连 / 扇子三连 + 飞扇）· K 格挡/弹反 · L 闪避（前L 识破 / 后L 后撤）· S 蓄力 · 出刀前 K/L 虚招 · 空格 奥义 · Q/E 换武器
+            A/D 移动 · W 跳跃（×2 二段跳）· J 斩击（18 把武器专属连段：横/竖/斜/回身/蹲/跳/闪身）· K 格挡/弹反（弹反回复架势）· L 闪避（前L 识破 / 后L 后撤）· S 蓄力 · 出刀前 K/L 虚招 · 空格 奥义 · Q/E 换武器 · <b>H 图鉴</b>
           </p>
           <p class="start-foot start-links">
             <a href="https://laznn.github.io/armor-division/" target="_blank" rel="noopener">另一款游戏：坦克大战 ARMOR DIVISION ↗</a>
           </p>
           <p class="start-foot start-links" style="opacity: 0.72">
-            <span>v13 · Suno 8-bit 循环配乐</span><span id="start-bgm" style="margin-left: 0.9em"></span>
+            <span>v14 · Suno 8-bit 循环配乐</span><span id="start-bgm" style="margin-left: 0.9em"></span>
           </p>
         </div>
         <div id="start-helpbox" class="start-helpbox" hidden>
@@ -297,28 +344,28 @@
             <div class="help-grid">
               <div><b>A / D</b><span>左右移动</span></div>
               <div><b>W</b><span>跳跃；空中再按一次二段跳；空中按 J 下劈</span></div>
-              <div><b>J</b><span>当前武器的连段：太刀五连斩（斩 → 突刺 → 重斩 → 上挑 → 裂空斩）；扇子三连击 + 飞扇往返；十六把夺来兵器各有专属连段与特效</span></div>
-              <div><b>K</b><span>格挡（只掉 1 血，消耗精力）；命中前约 0.16 秒内按下 = 弹反</span></div>
+              <div><b>J</b><span>当前武器的专属连段（18 把各不相同，含斜斩/回身斩/蹲斩/跳斩/闪身斩与快慢刀）；命中可提前接下一招，未命中收招后再接，<b>换武器会重置连段</b></span></div>
+              <div><b>K</b><span>格挡（只掉 1 血，消耗精力）；命中前约 0.16 秒内按下 = 弹反。普通格挡会涨己方架势，<b>弹反回复约一半架势</b></span></div>
               <div><b>追击（J）</b><span>弹反 / 完美闪避 / 拼刀后按 J = 反击斩：自动转身面向对手，伤害更高、硬直更长</span></div>
               <div><b>虚招（K / L）</b><span>普通连段出刀前按 <b>K</b> 转格挡、或按 <b>L</b> 垫步取消：骗出对手的弹反 / 闪避（对手弹反冷却 1.5 秒）；骗到弹反窗口还会回 8 剑气</span></div>
               <div><b>反（被弹反）</b><span>对手弹反后会立刻打出「反」追击；被弹反只硬直 0.3 秒——按 <b>K</b> 弹反这一刀再按 J 反打，或按 <b>L</b> 用无敌帧闪开</span></div>
               <div><b>L</b><span>闪避（无敌帧）；<b>前 L</b> 迎向「突」= 识破；<b>后 L</b> 后撤；平时闪避中按 J = 突进斩；命中的瞬间闪开 = 完美闪避 → 按 J 反击追击</span></div>
               <div><b>S</b><span>按住蓄力，松开释放蓄力斩；蓄满 = 「破」招（霸体 + 破防）</span></div>
               <div><b>空格</b><span>剑气蓄满后释放奥义（不可格挡）；不同武器奥义不同</span></div>
-              <div><b>武器</b><span>白夜初始携带太刀与折扇；击败每关敌人可夺其兵器（共 18 把，连段/特效/特性/奥义皆不同）；<b>Q / E</b> 或选关界面切换</span></div>
-              <div><b>Esc / P</b><span>暂停；<b>M</b> 声音；<b>F</b> 全屏；<b>G</b> 选关（可换武器）</span></div>
+              <div><b>武器</b><span>白夜初始携带太刀与折扇；击败每关敌人可夺其兵器（共 18 把，连段/特效/被动/奥义皆不同）；<b>Q / E</b> 或选关界面切换</span></div>
+              <div><b>H 图鉴</b><span>打开「武器图鉴 · 战斗说明」：18 把武器被动、16 关 Boss 节奏表、架势/快慢刀/连招机制；开始页、暂停、选关均可打开</span></div>
+              <div><b>Esc / P</b><span>暂停；<b>H</b> 图鉴；<b>M</b> 声音；<b>F</b> 全屏；<b>G</b> 选关（可换武器）</span></div>
             </div>
-            <h2>敌人头上的字</h2>
+            <h2>架势 · 快慢刀 · 节奏</h2>
             <div class="help-grid">
-              <div><b>破</b><span>破防/霸体：普通格挡会被震开，用弹反、闪避或拉开</span></div>
-              <div><b>突</b><span>突刺：<b>前 L</b> 识破最佳；也可弹反/闪避</span></div>
-              <div><b>投</b><span>擒拿：不可格挡、不可弹反，只能闪避或跳开</span></div>
-              <div><b>反</b><span>弹反反击：对手弹反/格挡后的反斩；被弹反后按 <b>K</b> 弹反它、或按 <b>L</b> 闪避</span></div>
-              <div><b>架势</b><span>命中、弹反、识破、破防都会累积敌人架势；满 100 = 破势 → 按 J 处决</span></div>
-              <div><b>精力</b><span>闪避/蓄力/格挡消耗精力；耗尽会被破防</span></div>
+              <div><b>敌方架势</b><span>Boss 架势上限 140（L1）→ 420（L16）；普攻涨得慢，弹反/识破/破防涨得多；打满 = <b>破势</b> → 长僵直 2.3–3.4 秒、受伤 +50%，按 J 可处决</span></div>
+              <div><b>己方架势</b><span>普通格挡会涨，弹反回复约一半，识破回 20；打满会短暂失衡（0.95 秒）并更易受伤——别只龟缩格挡</span></div>
+              <div><b>快慢刀</b><span>L1–L5 无快慢刀；L6 起出现；L16 极快+极慢七连。快刀起手 0.12–0.16 秒；慢刀长蓄力 0.76–0.98 秒、霸体、带「破/突」，可弹反/闪避/识破，别用格挡硬吃</span></div>
+              <div><b>Boss 节奏</b><span>每个 Boss 有独立节奏型（A=出手，_=1 拍停顿）；同一套连招的出手间隔按节奏型拉开，看清拍子再弹反；详见 H 图鉴「Boss 节奏」</span></div>
+              <div><b>敌人头上的字</b><span><b>破</b> 破防/霸体：普通格挡会被震开，用弹反/闪避；<b>突</b> 突刺：前 L 识破最佳；<b>投</b> 擒拿：只能闪避/跳开；<b>反</b> 弹反反击：按 K 弹反或 L 闪开</span></div>
               <div><b>拼刀</b><span>双方出刀相差 45ms 内 → 互相震开、不掉血；约 1.1 秒内按 J = 反击追击（先出刀者占优）</span></div>
               <div><b>打击感</b><span>命中瞬间顿帧；重击/弹反/识破/破势/处决有更强的镜头冲击与慢动作；拼刀 / 完美闪避有更长的交互节拍</span></div>
-              <div><b>节奏</b><span>招式偏慢、重后摇——看清起手再出刀；贪刀会被反击</span></div>
+              <div><b>被动</b><span>18 把武器各有专属被动（吸血、连击增伤、连珠、机括等）；暂停与图鉴可见，换武器会重置连段与被动计数</span></div>
             </div>
             <button id="start-help-close" class="start-ghost">关闭</button>
           </div>

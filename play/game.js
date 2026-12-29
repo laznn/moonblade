@@ -17,6 +17,9 @@ let paused = false;
 let loaded = false;
 let atHome = true;
 let helpOpen = false;
+let codexOpen = false;
+let codexTab = 'weapons';
+let codexReturnFocus = null;
 let duel;
 let unlockedWeapon = null; // 本局刚夺得的武器（结算提示用）
 // 战斗节奏：<1 表示整体放慢（更重、更好读招）；顿帧（hit-stop）在命中瞬间冻结动作。
@@ -98,18 +101,50 @@ const COMBO_NAMES = {
   shotA: '单箭',
   shotB: '双箭',
   shotC: '三箭',
+  // v14：动作多样化 + Boss 快慢刀（图鉴/暂停共用）
+  diag: '斜斩',
+  back: '回身斩',
+  crouch: '蹲斩',
+  jumpcut: '跳斩',
+  blinkcut: '闪身斩',
+  blinkCut: '闪身斩',
+  fastCut: '快横斩',
+  fastStab: '快突刺',
+  fastDiag: '快斜斩',
+  fastBack: '快回身斩',
+  fastCrouch: '快蹲斩',
+  slowCut: '慢横斩',
+  slowChop: '慢重劈',
+  slowStab: '慢突刺',
+  slowDiag: '慢斜斩',
+  slowBack: '慢回身斩',
 };
+// v14：被动数据（campaign.js 落地前用兜底，图鉴/暂停/武器栏共用）
+function passiveOf(w) {
+  return (w && w.passive) || { name: '—', desc: '' };
+}
+function passiveText(w) {
+  const p = passiveOf(w);
+  return '被动：' + p.name + (p.desc ? ' — ' + p.desc : '');
+}
+// 招式中文名：优先 attacks[key].name（combat 落地的权威名称），再 COMBO_NAMES；九幽末段保留「大崩地」特判。
+function comboLabel(w, key, index) {
+  if (w && w.id === 'kyuyu' && index === 2 && key === 'hslam') return '大崩地';
+  const atk = typeof attacks !== 'undefined' && attacks ? attacks[key] : null;
+  return (atk && atk.name) || COMBO_NAMES[key] || key;
+}
+function comboText(w, sep = '→') {
+  return (w.combo || []).map((k, i) => comboLabel(w, k, i)).join(sep);
+}
 function weaponStatusText() {
   if (!duel || duel.practice) return '';
   const w = WEAPONS[duel.weaponId] || WEAPONS.katana;
-  const combo = (w.combo || [])
-    .map((k, i) => (w.id === 'kyuyu' && i === 2 && k === 'hslam' ? '大崩地' : COMBO_NAMES[k] || k))
-    .join('→');
-  return '当前武器：' + w.name + '「' + w.sub + '」· 连招 ' + combo + ' · 奥义 ' + w.ultName;
+  const base = '当前武器：' + w.name + '「' + w.sub + '」· 连招 ' + comboText(w) + ' · 奥义 ' + w.ultName;
+  return base + '\n' + passiveText(w);
 }
 function pauseWeaponLine() {
   if (!duel || duel.practice) return '';
-  return '<br><span id="pause-weapon" style="opacity: 0.92; font-size: 0.9em; color: #ffe2b0">' + weaponStatusText() + '</span>';
+  return '<br><span id="pause-weapon" style="opacity: 0.92; font-size: 0.9em; color: #ffe2b0; white-space: pre-line">' + weaponStatusText() + '</span>';
 }
 function updateWeaponStatus() {
   const el = document.getElementById('pause-weapon');
@@ -168,7 +203,7 @@ function refreshWeapons() {
   const hw = $('#hero-weapon');
   if (hw) {
     hw.innerHTML = '<i class="wicon" style="--g:' + pw.glyph + '"></i>' + pw.name;
-    hw.title = '当前武器（Q / E 切换）· ' + (pw.move || '') + '：' + pw.desc;
+    hw.title = '当前武器（Q / E 切换）· ' + (pw.move || '') + '：' + pw.desc + ' · ' + passiveText(pw);
   }
   const rw = $('#rival-weapon');
   if (rw) {
@@ -285,7 +320,7 @@ function onEvent(name, target, source, data) {
   }
 }
 function begin() {
-  if (!loaded || paused || mapOpen || atHome) return;
+  if (!loaded || codexOpen || paused || mapOpen || atHome) return;
   sound.unlock();
   if (duel.phase === 'ready') duel.start();
 }
@@ -311,17 +346,19 @@ function statsMarkup() {
 }
 function showMenu(end) {
   release();
+  $('#overlay').inert = false;
   $('#overlay').hidden = false;
   $('#arena').inert = $('#deck').inert = $('#touchpad').inert = true;
   const won = duel.winner === 0;
   $('#home').hidden = false;
+  $('#pause-codex').hidden = !!end;
   $('#headline').textContent = end ? (won ? '胜利' : '落败') : '暂停';
   if (duel.practice) {
     $('#subtitle').textContent = '训练模式 · 基础教学';
     $('#headline').textContent = '暂停';
     $('#score').textContent = '训练场 · 木桩陪练';
     $('#tips').innerHTML =
-      '按 Esc 或点「继续训练」回到训练<br>训练中不会死亡，木桩会自动回满<br>基础教学全部完成后，可返回主页或直接去闯关' + pauseBgmLine();
+      '按 Esc 或点「继续训练」回到训练<br>训练中不会死亡，木桩会自动回满<br>弹反回复己方架势；敌方架势满后按 J 可处决<br>基础教学全部完成后，可返回主页或直接去闯关' + pauseBgmLine();
     $('#go').textContent = '继续训练';
     $('#restart').hidden = true;
     $('#go').focus({ preventScroll: true });
@@ -330,7 +367,7 @@ function showMenu(end) {
   $('#score').innerHTML = '白夜<strong>' + duel.wins[0] + '  -  ' + duel.wins[1] + '</strong>赤鬼';
   $('#tips').innerHTML = end
     ? statsMarkup() + '<br>' + (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。') + pauseBgmLine()
-    : '三局两胜，时间耗尽时血量高者获胜<br>J 连段（太刀五连斩 / 扇子三连击 + 飞扇往返）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开' + pauseWeaponLine() + pauseBgmLine();
+    : '三局两胜，时间耗尽时血量高者获胜<br>J 连段（每把武器不同；命中可提前接、换武器重置）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br><span>弹反回复己方架势；敌方架势满 → 破势 → 按 J 处决</span> · H 图鉴<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开' + pauseWeaponLine() + pauseBgmLine();
   $('#go').textContent = end ? '再战一场' : duel.phase === 'ready' ? '开始对战' : '继续对战';
   $('#restart').hidden = end || duel.phase === 'ready';
   if (duel.encounter) {
@@ -375,7 +412,7 @@ function showMenu(end) {
       $('#tips').innerHTML =
         '<span>' +
         level.tip +
-        '</span><br>单局决胜，超时按剩余血量比例判定<br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；破势后按 J 处决<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已夺得的武器（每把兵器连段/特效不同）' +
+        '</span><br>单局决胜，超时按剩余血量比例判定<br><span>弹反回复己方架势；敌方架势满 → 破势（长僵直+受伤+50%）→ 按 J 处决</span><br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；快慢刀看「破 / 突」与蓄力光<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已获得的武器（换武器重置连段与被动计数）· H 图鉴' +
         pauseWeaponLine() +
         pauseBgmLine();
     }
@@ -452,11 +489,18 @@ function rematch() {
   playUi('uiRetry');
   selectLevel(duel.level, true);
 }
+function mapWeaponInfo(w, ownedCount) {
+  return (
+    w.name + '「' + w.sub + '」· ' + (w.move || '') + '：' + w.desc + ' · ' + passiveText(w) +
+    '（已解锁 ' + ownedCount + ' / ' + WEAPON_ORDER.length + '）'
+  );
+}
 function openMap() {
-  if (!loaded || mapOpen || atHome) return;
+  if (!loaded || codexOpen || mapOpen || atHome) return;
   playUi('uiMapOpen');
   mapOpen = true;
   release();
+  $('#map').inert = false;
   $('#map').hidden = false;
   $('#arena').inert = $('#deck').inert = $('#touchpad').inert = $('#overlay').inert = true;
   $('#progress').textContent =
@@ -512,7 +556,7 @@ function openMap() {
       b.className = 'weapon-chip' + (id === journey.weapon ? ' on' : '') + (ownedFlag ? '' : ' locked');
       b.dataset.weapon = id;
       b.disabled = !ownedFlag;
-      b.title = ownedFlag ? (w.move || '') + '：' + w.desc : '击败「' + w.owner + '」后解锁';
+      b.title = ownedFlag ? (w.move || '') + '：' + w.desc + ' · ' + passiveText(w) : '击败「' + w.owner + '」后解锁（按 H 打开图鉴可查看全部武器）';
       b.innerHTML =
         '<i class="wicon" style="--g:' +
         w.glyph +
@@ -528,7 +572,7 @@ function openMap() {
         sound.sfx('swap');
         wrow.querySelectorAll('.weapon-chip').forEach((el) => el.classList.toggle('on', el.dataset.weapon === id));
         const wi = $('#weapon-info');
-        if (wi) wi.textContent = w.name + '「' + w.sub + '」· ' + (w.move || '') + '：' + w.desc + '（已解锁 ' + owned.length + ' / ' + WEAPON_ORDER.length + '）';
+        if (wi) wi.textContent = mapWeaponInfo(w, owned.length);
         refreshWeapons();
       });
       wrow.append(b);
@@ -536,19 +580,7 @@ function openMap() {
     const wi = $('#weapon-info');
     if (wi) {
       const cw = WEAPONS[journey.weapon] || WEAPONS.katana;
-      wi.textContent =
-        cw.name +
-        '「' +
-        cw.sub +
-        '」· ' +
-        (cw.move || '') +
-        '：' +
-        cw.desc +
-        '（已解锁 ' +
-        owned.length +
-        ' / ' +
-        WEAPON_ORDER.length +
-        '）';
+      wi.textContent = mapWeaponInfo(cw, owned.length);
     }
   }
   (list.querySelector('.current') || $('#classic')).focus({ preventScroll: true });
@@ -562,6 +594,7 @@ function closeMap() {
   if (!$('#overlay').hidden) $('#go').focus({ preventScroll: true });
 }
 function togglePause() {
+  if (codexOpen) return;
   if (mapOpen) {
     closeMap();
     return;
@@ -590,6 +623,7 @@ function goHome() {
   $('#map').hidden = true;
   $('#begin').hidden = true;
   $('#arena').inert = $('#deck').inert = $('#touchpad').inert = true;
+  $('#start').inert = false;
   $('#start').hidden = false;
   refreshStart();
   setTimeout(() => {
@@ -639,7 +673,7 @@ function highlight() {
     button.classList.toggle('pressed', held.has(button.dataset.key));
 }
 function press(source, move) {
-  if (!loaded || paused || mapOpen || atHome || duel.phase === 'over' || sources.has(source)) return;
+  if (!loaded || codexOpen || paused || mapOpen || atHome || duel.phase === 'over' || sources.has(source)) return;
   begin();
   sources.set(source, move);
   highlight();
@@ -650,6 +684,354 @@ function release(source) {
   else sources.delete(source);
   highlight();
 }
+// ————— v14：武器图鉴 · 战斗说明（独立 overlay，动态生成） —————
+const WEAPON_TYPE_LABELS = { blade: '太刀 / 剑', fan: '折扇', heavy: '重兵', twin: '双刃', scythe: '锁镰', polearm: '长柄', ranged: '远程' };
+const escHTML = (v) =>
+  String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function codexWeaponCard(w, owned, currentId) {
+  if (!w) return '';
+  const p = passiveOf(w);
+  const isOn = w.id === currentId;
+  const steps = (w.combo || [])
+    .map((k, i) => '<span class="cw-step">' + escHTML(comboLabel(w, k, i)) + '</span>')
+    .join('<span class="cw-arrow">→</span>');
+  const lvl = w.level;
+  const stage = lvl >= 0 && route[lvl] ? '第 ' + (lvl + 1) + ' 关 · ' + route[lvl].place : '初始持有';
+  const unlock = owned
+    ? '<div class="cw-unlock ok">已获得 · ' + escHTML(stage) + '</div>'
+    : '<div class="cw-unlock">尚未获得 · 击败「' + escHTML(w.owner || '—') + '」获得' + (lvl >= 0 && route[lvl] ? '（' + escHTML(stage) + '）' : '') + '</div>';
+  return (
+    '<article class="codex-weapon' +
+    (isOn ? ' on' : '') +
+    (owned ? '' : ' locked') +
+    '" data-weapon="' +
+    escHTML(w.id) +
+    '" style="--wc:' +
+    escHTML(w.color || '#b5845c') +
+    '">' +
+    '<div class="cw-head"><i class="cw-icon" style="--g:' +
+    escHTML(w.glyph) +
+    '" aria-hidden="true"></i><div class="cw-name"><b>' +
+    escHTML(w.name) +
+    '</b><span>' +
+    escHTML(w.sub || '') +
+    '</span></div>' +
+    (isOn ? '<span class="cw-badge on">当前装备</span>' : owned ? '' : '<span class="cw-badge lock">尚未获得</span>') +
+    '</div>' +
+    '<div class="cw-meta"><span>类型 <b>' +
+    escHTML(WEAPON_TYPE_LABELS[w.family] || w.family || '—') +
+    '</b></span><span>持有者 <b>' +
+    escHTML(w.owner || '—') +
+    '</b></span></div>' +
+    '<div class="cw-combo"><span class="cw-combo-label">连招</span>' +
+    (steps || '<span class="codex-dim">—</span>') +
+    '</div>' +
+    '<div class="cw-ult">奥义 <b>' +
+    escHTML(w.ultName || '—') +
+    '</b></div>' +
+    '<div class="cw-passive"><div class="cw-passive-head"><em>被动</em><b>' +
+    escHTML(p.name) +
+    '</b></div><p>' +
+    escHTML(p.desc || '—') +
+    '</p></div>' +
+    '<p class="cw-desc">' +
+    escHTML(w.desc || '') +
+    '</p>' +
+    unlock +
+    '</article>'
+  );
+}
+
+function codexBossHTML() {
+  const rows = route
+    .map((level, i) => {
+      const w = WEAPONS[level.weapon] || {};
+      const ai = level.ai || {};
+      const combos = Array.isArray(ai.combos) ? ai.combos : [];
+      const pats = Array.isArray(ai.patterns) ? ai.patterns.filter(Boolean) : ai.pattern ? [ai.pattern] : [];
+      const keys = combos.flat();
+      const maxLen = combos.reduce((m, c) => Math.max(m, Array.isArray(c) ? c.length : 0), 0);
+      const fast = keys.filter((k) => /^fast/.test(k)).length;
+      const slow = keys.filter((k) => /^slow/.test(k)).length;
+      const hasFS = fast + slow > 0;
+      const rhythmLines = pats.length
+        ? pats
+            .map((pt, idx) => '<span class="codex-rhythm-line' + (idx ? ' alt' : '') + '">' + escHTML(pt) + '</span>')
+            .join('')
+        : '<span class="codex-dash">—</span>';
+      const beat = Number.isFinite(ai.beat) ? ai.beat : null;
+      const rest = Number.isFinite(ai.rest) ? ai.rest : null;
+      const posture = Number.isFinite(level.posture) ? level.posture : null;
+      const stagger = Number.isFinite(level.stagger) ? level.stagger : null;
+      const extra = [beat != null ? '拍长 ' + beat + 's' : '', rest != null ? '休整 ' + rest + 's' : ''].filter(Boolean).join(' · ');
+      const fsTags = hasFS
+        ? '<span class="codex-tag yes">有</span> <span class="codex-tag fast">快 ' +
+          fast +
+          '</span> <span class="codex-tag slow">慢 ' +
+          slow +
+          '</span>'
+        : '<span class="codex-tag no">无</span>';
+      return (
+        '<tr data-level="' +
+        (i + 1) +
+        '"><td class="codex-lv">L' +
+        String(i + 1).padStart(2, '0') +
+        '</td><td class="codex-boss-name"><b>' +
+        escHTML(level.name || '—') +
+        '</b><span>' +
+        escHTML(level.place || '') +
+        (level.boss ? ' · BOSS' : '') +
+        '</span></td><td class="codex-boss-weapon"><b>' +
+        escHTML(w.name || '—') +
+        '</b><span>' +
+        escHTML(w.sub || '') +
+        '</span></td><td>' +
+        rhythmLines +
+        '<span class="codex-rhythm-label">' +
+        escHTML(level.rhythmLabel || '—') +
+        '</span>' +
+        (extra ? '<span class="codex-rhythm-beat">' + escHTML(extra) + '</span>' : '') +
+        '</td><td><b>' +
+        (maxLen || '—') +
+        '</b> 招<br><span class="codex-dim">' +
+        combos.length +
+        ' 套变奏' +
+        (pats.length ? ' · ' + pats.length + ' 节奏型' : '') +
+        '</span></td><td>' +
+        fsTags +
+        '</td><td><b>' +
+        (posture != null ? posture : '—') +
+        '</b><br><span class="codex-dim">僵直 ' +
+        (stagger != null ? stagger + 's' : '—') +
+        '</span></td><td class="codex-tip">' +
+        escHTML(level.tip || '') +
+        '</td></tr>'
+      );
+    })
+    .join('');
+  return (
+    '<div class="codex-intro"><div><h2>Boss 节奏表</h2><p>16 关 Boss 的节奏型、连段长度、快慢刀、架势与僵直；全部来自关卡数据。A 的数量 = 该套连招的招数。</p></div><span class="codex-progress">' +
+    route.length +
+    ' 关 · ' +
+    route.length +
+    ' 套节奏</span></div>' +
+    '<div class="codex-legend"><span><b>A</b> = 出手</span><span><b>_</b> = 1 拍停顿（beat 秒）</span><span><b>快刀</b> = 短蓄力（0.12–0.16 秒）</span><span><b>慢刀</b> = 长蓄力（0.76–0.98 秒）+ 霸体 + 「破 / 突」提示</span><span>L1–L5 无快慢刀 · L6 起出现 · L16 极快 + 极慢七连</span><span>示例 <code>A___A_A</code>（beat .14）= 出手间隔 0.42s → 0.14s</span></div>' +
+    '<div class="codex-table-wrap"><table class="codex-table"><thead><tr><th>关</th><th>地点 / Boss</th><th>武器</th><th>节奏型 / 节奏说明</th><th>最长连段</th><th>快慢刀</th><th>架势 / 僵直</th><th>应对提示</th></tr></thead><tbody>' +
+    rows +
+    '</tbody></table></div>' +
+    '<p style="margin:9px 0 0;font-size:.76em;color:#a99280;line-height:1.7">节奏按「出招开始时刻」计算：相邻两个 A 之间的 _ 数 × beat 秒。连招结束会休整 rest 秒再起下一套；特殊招（破 / 投 / 法阵 / 瞬步等）仍按原逻辑插入，不改变节奏型本身。快慢刀出现后，慢刀带霸体与「破 / 突」提示，可弹反、闪避或识破，别用普通格挡硬吃。</p>'
+  );
+}
+
+function codexMechanicsHTML() {
+  const passives = WEAPON_ORDER.map((id) => {
+    const w = WEAPONS[id];
+    const p = passiveOf(w);
+    return '<li><b>' + escHTML(w.name) + ' · ' + escHTML(p.name) + '</b>：' + escHTML(p.desc || '—') + '</li>';
+  }).join('');
+  return (
+    '<div class="codex-intro"><div><h2>战斗机制 · 架势 / 快慢刀 / 连招</h2><p>看懂这四条，就能读招、弹反、破势、处决；18 把武器的被动与连招见「武器」页，逐关节奏见「Boss 节奏」页。</p></div><span class="codex-progress">v14 战斗规则</span></div>' +
+    '<div class="codex-mech-grid">' +
+    '<section class="codex-mech"><h3>架势条与破势（敌方）</h3><ul>' +
+    '<li>Boss 架势上限随关卡增长：<b>L1 = 140 → L16 = 420</b>，显示在 Boss 血条下的金色长条；开局为 0，停顿 1.6 秒后会自然衰减（约 14/秒）。</li>' +
+    '<li><b>普攻涨得慢</b>：命中只涨 <em>0.55 × 伤害</em>；普攻几乎打不满架势（L1 约 51 下、L16 约 153 下才满），主要靠弹反 / 识破 / 破防破势。</li>' +
+    '<li><b>弹反 / 识破 / 破防涨得多</b>：完美弹反 +<em>max(26, 上限×8.5%)</em>；识破 +<em>max(30, 上限×16%)</em>；破防斩被格挡 +<em>max(24, 上限×12%)</em>；命中正在格挡的 Boss 也有额外架势。</li>' +
+    '<li><b>破势</b>：打满后进入长僵直 <em>2.3–3.4 秒</em>（L1 2.3s → L16 3.4s），期间受伤 <em>+50%</em>，按 <kbd>J</kbd> 可处决；处决与追打都能吃到增伤。</li>' +
+    '</ul><div class="codex-callout">目标体验：<b>L1 纯弹反约 6 次（或 50+ 下普攻）破势；L16 纯弹反约 12 次（或 150+ 下普攻；弹反+反击约 10 次）</b>。<br>普攻几乎打不满架势，主要靠弹反 / 识破 / 破防破势。</div></section>' +
+    '<section class="codex-mech"><h3>己方架势与弹反回复</h3><ul>' +
+    '<li>白夜血条下新增第三条<b>己方架势条</b>（剑气 / 架势 / 精力）。</li>' +
+    '<li><b>普通格挡会涨</b>：每次格挡 +<em>8 + 0.9 × 伤害</em>；破防时额外 +25。连续硬挡 5–7 下就可能把自己架势打满。</li>' +
+    '<li><b>完美弹反回复约一半</b>：弹反后己方架势 <em>−55%</em>，并回 8 精力；识破回 20 架势。</li>' +
+    '<li><b>己方架势满 → 失衡</b>：僵直 0.95 秒、连段/蓄力/弹反窗口全部中断，期间受伤 ×1.5，还会把破绽交给 Boss。</li>' +
+    '</ul><div class="codex-callout">所以：能弹反就别只按 K 硬挡——弹反既涨敌方架势，又清自己的架势。</div></section>' +
+    '<section class="codex-mech"><h3>快慢刀（L6 起）</h3><ul>' +
+    '<li><b>L1–L5</b>：没有快慢刀，只有普通速度的横斩/突刺/重劈/冲刺。</li>' +
+    '<li><b>L6 起</b>：Boss 连招混入 <b>快刀</b>（快横/快突/快斜/快回身/快蹲，起手 0.12–0.16 秒）与 <b>慢刀</b>（慢横/慢重劈/慢突/慢斜/慢回身，蓄力 0.76–0.98 秒）。</li>' +
+    '<li><b>慢刀</b>：长蓄力 + 霸体（普通攻击打不断）+ 头顶「<b>破</b>」或「<b>突</b>」提示 + 更大的刀尖闪光；可以弹反、闪避或前 L 识破，<b>不要用普通格挡硬吃</b>。</li>' +
+    '<li><b>L16 天照</b>：极快刀与极慢刀混编的<b>七连</b>，节奏型例如 <code>A___A_A_A__________A______A_A</code>，全游戏最长的读招考验。</li>' +
+    '</ul></section>' +
+    '<section class="codex-mech"><h3>Boss 节奏型图例</h3><ul>' +
+    '<li>节奏型只由 <b>A</b>（出手）与 <b>_</b>（停顿）组成：<b>A = 出手</b>，<b>_ = 1 拍 beat 秒</b>；相邻两个 A 之间的 _ 数 × beat 秒 = 两次出手开始时刻的间隔。</li>' +
+    '<li>例：<code>A___A_A</code>、beat 0.14 → 第 1→2 招隔 3×0.14=0.42s，第 2→3 招隔 1×0.14=0.14s；三连 <code>A__A__A</code> 则是 0.28s → 0.28s。</li>' +
+    '<li>每套连招有独立节奏型（<code>ai.patterns</code>，与 <code>ai.combos</code> 等长）；同一招在不同套路的拍子也可能不同。</li>' +
+    '<li>连招结束会休整 <code>rest</code> 秒（约 0.3–0.4s+随机）再起下一套；特殊招（破 / 投 / 法阵 / 瞬步）按原逻辑插入，不改变节奏型。</li>' +
+    '<li>每个 Boss 的节奏都不同：L1 三连无快慢 → L6 五连 + 快慢 → L13 六连快弩 → L16 七连极快极慢。</li>' +
+    '</ul></section>' +
+    '<section class="codex-mech"><h3>连招与操作</h3><div class="codex-keylist">' +
+    '<div><b><kbd>A</kbd> / <kbd>D</kbd></b><span>左右移动</span></div>' +
+    '<div><b><kbd>W</kbd></b><span>跳跃（空中再按 = 二段跳；空中 J = 下劈）</span></div>' +
+    '<div><b><kbd>J</kbd></b><span>当前武器连招 / 斩击；按住或连按 J 推进连段</span></div>' +
+    '<div><b><kbd>K</kbd></b><span>格挡；命中前约 0.16 秒内按下 = 弹反</span></div>' +
+    '<div><b><kbd>L</kbd></b><span>闪避（无敌帧）；前 L 识破「突」，后 L 后撤</span></div>' +
+    '<div><b><kbd>S</kbd></b><span>蓄力斩；蓄满 = 破防（霸体 + 破防）</span></div>' +
+    '<div><b><kbd>空格</kbd></b><span>剑气满后放奥义</span></div>' +
+    '<div><b><kbd>Q</kbd> / <kbd>E</kbd></b><span>切换已获得的武器；<b>切换会重置连段与被动计数</b></span></div>' +
+    '<div><b><kbd>H</kbd></b><span>打开 / 关闭本图鉴</span></div>' +
+    '<div><b><kbd>G</kbd></b><span>选关（可换武器）</span></div>' +
+    '<div><b><kbd>Esc</kbd> / <kbd>P</kbd></b><span>暂停</span></div>' +
+    '<div><b><kbd>M</kbd> / <kbd>F</kbd></b><span>声音 / 全屏</span></div>' +
+    '</div>' +
+    '<p style="margin-top:8px"><b>连段规则</b>：命中后可提前接下一招；未命中则收招后再接；连段进度按当前武器记录，<b>换武器 / 回合重开 / 被破势</b>会清空连段。出刀前按 <kbd>K</kbd> 或 <kbd>L</kbd> 可取消为虚招；被对手弹反后按 <kbd>K</kbd> 弹反「反」追击、或按 <kbd>L</kbd> 闪开。</p>' +
+    '<p><b>v14 新动作</b>：<b>斜斩</b>（斜向大弧）、<b>回身斩</b>（旋身反向月牙）、<b>蹲斩</b>（低姿态，可跳过）、<b>跳斩</b>（跃起下劈）、<b>闪身斩</b>（瞬移到对手身后，带「突」提示 + 残影）。各武器的专属连招见「武器」页。</p>' +
+    '</section>' +
+    '<section class="codex-mech wide"><h3>武器被动规则（18 把）</h3>' +
+    '<p>每把武器有且只有一个专属被动，命中即按各自规则触发；多段普攻、飞行道具（箭 / 飞扇 / 剑气 / 火焰波）同样生效。依赖连段位置的被动（如太刀·月华、鸦羽·乱舞、霜羽·连珠、铜雀·机括）以当前连招下标计数；<b>换武器、回合重开、破势</b>会重置计数。被动在暂停菜单、武器栏与图鉴中均可查看。</p>' +
+    '<div class="codex-passive-rule"><ul>' +
+    passives +
+    '</ul></div></section>' +
+    '</div>'
+  );
+}
+
+function renderCodex() {
+  const curId = duel && duel.practice ? 'katana' : journey.weapon;
+  const owned = weaponList();
+  const wEl = $('#codex-weapons');
+  if (wEl) {
+    const cur = WEAPONS[curId] || WEAPONS.katana;
+    wEl.innerHTML =
+      '<div class="codex-intro"><div><h2>18 把武器 · 连招与被动</h2><p>每把武器都有独立连招（斜斩 / 回身斩 / 蹲斩 / 跳斩 / 闪身斩等）、奥义与被动；尚未获得的武器也可以提前查看。</p></div><span class="codex-progress">已解锁 ' +
+      owned.length +
+      ' / ' +
+      WEAPON_ORDER.length +
+      ' · 当前装备 ' +
+      escHTML(cur.name) +
+      '</span></div><div class="codex-weapon-grid">' +
+      WEAPON_ORDER.map((id) => codexWeaponCard(WEAPONS[id], owned.includes(id), curId)).join('') +
+      '</div>';
+  }
+  const bEl = $('#codex-bosses');
+  if (bEl) bEl.innerHTML = codexBossHTML();
+  const mEl = $('#codex-mechanics');
+  if (mEl) mEl.innerHTML = codexMechanicsHTML();
+  const wc = $('#codex-weapons-count');
+  if (wc) wc.textContent = String(WEAPON_ORDER.length);
+  const bc = $('#codex-bosses-count');
+  if (bc) bc.textContent = String(route.length);
+  const meta = $('#codex-meta');
+  if (meta) meta.textContent = '已解锁 ' + owned.length + ' / ' + WEAPON_ORDER.length + ' 武器 · ' + route.length + ' 关 Boss';
+  applyCodexTab(false);
+}
+
+function applyCodexTab(resetScroll = false) {
+  for (const b of document.querySelectorAll('[data-codex-tab]')) {
+    const on = b.dataset.codexTab === codexTab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+  for (const page of document.querySelectorAll('[data-codex-page]')) page.hidden = page.dataset.codexPage !== codexTab;
+  if (resetScroll) {
+    const body = $('#codex-body');
+    if (body) body.scrollTop = 0;
+  }
+}
+function setCodexTab(tab, user = false) {
+  if (!['weapons', 'bosses', 'mechanics'].includes(tab)) return;
+  codexTab = tab;
+  applyCodexTab(true);
+  if (user) {
+    playUi('uiMode');
+    const t = document.querySelector('[data-codex-tab="' + tab + '"]');
+    if (t) t.focus({ preventScroll: true });
+  }
+}
+
+// 图鉴打开时，背景层全部 inert；关闭时按当前 atHome / mapOpen / overlay 恢复。
+function syncBackgroundInert() {
+  const overlayOpen = !$('#overlay').hidden;
+  for (const sel of ['#start', '#overlay', '#map', '#arena', '#deck', '#touchpad']) {
+    const el = $(sel);
+    if (!el) continue;
+    if (codexOpen) el.inert = true;
+    else if (sel === '#start') el.inert = !atHome;
+    else if (sel === '#map') el.inert = !mapOpen;
+    else if (sel === '#overlay') el.inert = mapOpen || !overlayOpen;
+    else el.inert = atHome || mapOpen || overlayOpen;
+  }
+}
+function openCodex(from = '') {
+  if (!loaded || codexOpen) return;
+  if (atHome && helpOpen) {
+    helpOpen = false;
+    refreshStart();
+  }
+  codexReturnFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
+  codexOpen = true;
+  codexTab = 'weapons';
+  renderCodex();
+  $('#codex').hidden = false;
+  game.dataset.codex = 'open';
+  syncBackgroundInert();
+  playUi('uiHelpOpen');
+  const body = $('#codex-body');
+  if (body) body.scrollTop = 0;
+  const focusEl = document.querySelector('#codex .codex-tab.on') || $('#codex-close');
+  if (focusEl) focusEl.focus({ preventScroll: true });
+}
+function closeCodex() {
+  if (!codexOpen) return;
+  codexOpen = false;
+  $('#codex').hidden = true;
+  game.dataset.codex = 'closed';
+  syncBackgroundInert();
+  playUi('uiHelpClose');
+  const overlayOpen = !$('#overlay').hidden;
+  const fallback = atHome
+    ? $('#start-codex')
+    : mapOpen
+      ? $('#chapters .current') || $('#map-codex')
+      : overlayOpen
+        ? $('#pause-codex') && !$('#pause-codex').hidden
+          ? $('#pause-codex')
+          : $('#go')
+        : null;
+  const target =
+    codexReturnFocus && codexReturnFocus.isConnected && !codexReturnFocus.closest('[inert]') ? codexReturnFocus : fallback;
+  if (target && target.focus) target.focus({ preventScroll: true });
+  codexReturnFocus = null;
+}
+function toggleCodex() {
+  if (codexOpen) {
+    closeCodex();
+    return;
+  }
+  if (atHome) {
+    openCodex('home');
+    return;
+  }
+  if (mapOpen) {
+    openCodex('map');
+    return;
+  }
+  if (paused) {
+    openCodex('pause');
+    return;
+  }
+  if (duel && duel.phase !== 'over' && ['ready', 'fight', 'intro', 'awaken'].includes(duel.phase)) {
+    togglePause();
+    openCodex('pause');
+  }
+}
+
+// ——— 图鉴入口 / 关闭 / 标签（开始页、暂停、选关、H） ———
+$('#start-codex').addEventListener('click', () => {
+  helpOpen = false;
+  refreshStart();
+  openCodex('home');
+});
+$('#pause-codex').addEventListener('click', () => openCodex('pause'));
+$('#map-codex').addEventListener('click', () => openCodex('map'));
+$('#codex-close').addEventListener('click', closeCodex);
+$('#codex-close-foot').addEventListener('click', closeCodex);
+$('#codex').addEventListener('click', (e) => {
+  if (e.target === $('#codex')) {
+    closeCodex();
+    return;
+  }
+  const tabBtn = e.target && e.target.closest ? e.target.closest('[data-codex-tab]') : null;
+  if (tabBtn) setCodexTab(tabBtn.dataset.codexTab, true);
+});
 $('#go').addEventListener('click', () => {
   if (duel.practice) {
     playUi('uiResume');
@@ -752,18 +1134,49 @@ for (const button of document.querySelectorAll('button')) {
 }
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || !loaded) return;
+  const code = e.code;
+  const tagName = e.target && e.target.tagName;
+  const typing = tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || !!(e.target && e.target.isContentEditable);
+  // H：开始页 / 暂停 / 选关 / 战斗中（先暂停）/ 图鉴打开时切换；输入框内不抢键。
+  if (!typing && !e.repeat && code === 'KeyH') {
+    e.preventDefault();
+    toggleCodex();
+    return;
+  }
+  if (codexOpen) {
+    if (!e.repeat && code === 'Escape') {
+      e.preventDefault();
+      closeCodex();
+      return;
+    }
+    // 图鉴内允许键盘滚动；其它战斗键全部吞掉，避免泄漏到战斗。
+    if (!typing && ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(code)) {
+      const body = $('#codex-body');
+      if (body) {
+        const page = body.clientHeight * 0.85;
+        if (code === 'ArrowDown') body.scrollTop += 96;
+        else if (code === 'ArrowUp') body.scrollTop -= 96;
+        else if (code === 'PageDown') body.scrollTop += page;
+        else if (code === 'PageUp') body.scrollTop -= page;
+        else if (code === 'Home') body.scrollTop = 0;
+        else if (code === 'End') body.scrollTop = body.scrollHeight;
+        e.preventDefault();
+      }
+      return;
+    }
+    return;
+  }
   if (atHome) {
     // 开始页也支持 M 声音 / F 全屏；两者都要有 UI 音效。
-    if (!e.repeat && e.code === 'KeyM') {
+    if (!e.repeat && code === 'KeyM') {
       e.preventDefault();
       toggleSound();
-    } else if (!e.repeat && e.code === 'KeyF') {
+    } else if (!e.repeat && code === 'KeyF') {
       e.preventDefault();
       toggleFull();
     }
     return;
   }
-  const code = e.code;
   if (!e.repeat && code === 'KeyG') {
     e.preventDefault();
     if (mapOpen) closeMap();
@@ -820,7 +1233,7 @@ window.addEventListener('keyup', (e) => {
 });
 function onBlur() {
   release();
-  if (loaded && !paused && !mapOpen && !atHome && ['fight', 'intro', 'awaken'].includes(duel.phase))
+  if (loaded && !codexOpen && !paused && !mapOpen && !atHome && ['fight', 'intro', 'awaken'].includes(duel.phase))
     togglePause();
 }
 window.addEventListener('blur', onBlur);
@@ -842,7 +1255,7 @@ let previous = 0,
 function frame(now) {
   const dt = Math.min(0.075, (now - previous) / 1000);
   previous = now;
-  if (!paused && !mapOpen && !atHome && duel.phase !== 'over') {
+  if (!codexOpen && !paused && !mapOpen && !atHome && duel.phase !== 'over') {
     if (hitStop > 0) {
       // 顿帧：动作冻结，镜头冲击 / 闪白 / 火花继续缓慢推进 → 「停—爆—收」的打击感
       hitStop = Math.max(0, hitStop - dt);
