@@ -561,11 +561,39 @@ finish(Object.keys(out).length ? out : null, 'empty index');
 if (typeof document !== 'undefined' && document.createElement) {
 let settled = false;
 let timer = null;
+// 慢网络兜底：若 bank 在超时后才加载完、且此时已回退到旧合成，则“迟到采用”——
+// 脚本最终到达时立刻切到新样本库（重新预载），不必刷新页面。
+const adoptLate = () => {
+try {
+if (typeof window === 'undefined' || !window.SFX_BANK || typeof window.SFX_BANK !== 'object') return false;
+const out = {};
+for (const k of Object.keys(window.SFX_BANK)) {
+const v = window.SFX_BANK[k];
+if (typeof v === 'string' && v.length) out[k] = v;
+}
+const n = Object.keys(out).length;
+if (!n) return false;
+this._sfxUrls = out;
+this.sfxTotal = n;
+this.sfxError = null;
+this._sfxBootDone = true;
+this.sfxReady = false;
+this.sfxAllReady = false;
+this._sfxPreloadStarted = false;
+if (this.ctx) this._sfxStartPreload();
+if (this.debug) console.log('[sound] SFX bank adopted after late load: ' + n + ' keys');
+return true;
+} catch {}
+return false;
+};
 const s = document.createElement('script');
 s.src = base + '/sfx-bank.js';
 s.async = true;
 s.onload = () => {
-if (settled) return;
+if (settled) {
+adoptLate();
+return;
+}
 settled = true;
 if (timer) clearTimeout(timer);
 try {
@@ -586,7 +614,7 @@ timer = setTimeout(() => {
 if (settled) return;
 settled = true;
 tryIndex();
-}, 12000);
+}, 60000);
 try {
 (document.head || document.documentElement).appendChild(s);
 } catch (e) {

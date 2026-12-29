@@ -39,3 +39,12 @@
 
 - 试听页：`C:\ProgramData\Yueyue\sfx\preview.html`（内嵌 base64，双击即可播放）；工作区副本 `C:\Users\Administrator\Documents\deepseek-harness\default-workspace\sfx-preview.html`。
 - 验证报告：`C:\ProgramData\Yueyue\sfx\REPORT.md`。
+
+---
+
+## 线上打包与压缩（v10 交付后补充）
+
+- 线上使用 `sfx-bank.js`（`window.SFX_BANK = {key: dataURL}`，252 键）单请求加载；由 `C:\ProgramData\Yueyue\sfx\make_bank_m4a.cjs` 生成。
+- 压缩链路：原始 `*.wav`（44.1 kHz / 16-bit / mono，13.73 MiB）→ ffmpeg `libfdk_aac` 96 kbps mono M4A（`m4a/`，2.28 MiB，252/252 在 Chromium 解码通过、首音无延迟）→ base64 写入 `sfx-bank.js`（3.05 MiB，gzip ≈ 2.04 MiB）。
+- 3 个 AAC 解码后峰值略超 −1 dBFS 的键（`ult_raikiri`、`execute_hit`、`parry`）已预衰减 0.6 dB；解码后全库峰值 ≤ −1.1 dBFS。
+- 原始 WAV（`*.wav`）、M4A（`m4a/`）、`index.json` 与 `sfx-bank.js` 均保留在 `assets/sfx/`；线上只上传 `sfx-bank.js` 与 CREDITS.md。
