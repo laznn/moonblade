@@ -661,7 +661,7 @@ const WEAPONS = {
     color: '#cf9aff', color2: '#f6ecff', level: 3, move: '四连雷刃',
     combo: ['tslash', 'thrust', 'hchop', 'cleave'], ult: 'moon', ultName: '雷切·奔雷',
     stats: { dmg: 0.98, reach: 1, push: 0.95, posture: 1 }, enemy: { reach: 1.02, dmg: 1 },
-    desc: '雷刃：四连快斩（速斩 → 突刺 → 重斩 → 裂空斩），每第 3 次命中召来落雷追加伤害与架势。奥义「雷切·奔雷」。',
+    desc: '雷刃：四连快斩（速斩 → 突刺 → 重劈 → 裂空斩），每第 3 次命中召来落雷追加伤害与架势。奥义「雷切·奔雷」。',
   },
   gokuen: {
     id: 'gokuen', name: '狱炎', sub: '鬼金棒', owner: '狱鬼', glyph: 5, family: 'heavy', trait: 'heavy',
@@ -675,7 +675,7 @@ const WEAPONS = {
     color: '#ffc559', color2: '#fff4d6', level: 5, move: '五连剑气',
     combo: ['cut', 'beam', 'thrust', 'rise', 'beam'], ult: 'solar', ultName: '蚀日·天罚',
     stats: { dmg: 1.05, reach: 1.05, push: 1.05, posture: 1.1 }, enemy: { reach: 1.04, dmg: 1 },
-    desc: '神剑：重斩与末段会斩出飞行剑气（远程命中）。奥义「蚀日·天罚」。',
+    desc: '神剑：第 2、5 段会斩出飞行剑气（远程命中），可接连段压制。奥义「蚀日·天罚」。',
   },
   meiyaku: {
     id: 'meiyaku', name: '冥狱', sub: '锁镰', owner: '夜叉', glyph: 7, family: 'scythe', trait: 'pull',
@@ -703,7 +703,7 @@ const WEAPONS = {
     color: '#ffb060', color2: '#ffe7c4', level: 9, move: '四连劈砍',
     combo: ['hchop', 'psweep', 'hslam', 'psweep'], ult: 'quake', ultName: '裂岩·崩山',
     stats: { dmg: 1.28, reach: 1.12, push: 1.25, posture: 1.45 }, enemy: { reach: 1.06, dmg: 1 },
-    desc: '战斧：四连劈砍（重斩 → 横扫 → 崩地 → 横扫），大范围劈砍与崩地，破防、清架势都强。奥义「裂岩·崩山」。',
+    desc: '战斧：四连劈砍（重劈 → 横扫 → 崩地 → 横扫），大范围劈砍与崩地，破防、清架势都强。奥义「裂岩·崩山」。',
   },
   shimohane: {
     id: 'shimohane', name: '霜羽', sub: '长弓', owner: '白露', glyph: 11, family: 'ranged', trait: 'ranged',
@@ -745,7 +745,7 @@ const WEAPONS = {
     color: '#ffe27a', color2: '#fffbe8', level: 15, move: '五连日轮剑气',
     combo: ['cut', 'beam', 'hchop', 'psweep', 'beam'], ult: 'solar', ultName: '天照·日蚀',
     stats: { dmg: 1.22, reach: 1.12, push: 1.15, posture: 1.25 }, enemy: { reach: 1.06, dmg: 1.04 },
-    desc: '日轮神剑：五连日轮剑气（斩 → 剑气 → 重斩 → 横扫 → 剑气），终焉之刃——重斩与末段皆斩出灼热剑气，攻守兼备。奥义「天照·日蚀」。',
+    desc: '日轮神剑：五连日轮剑气（斩 → 剑气 → 重劈 → 横扫 → 剑气），终焉之刃——重劈与末段皆斩出灼热剑气，攻守兼备。奥义「天照·日蚀」。',
   },
 };
 const STARTER_WEAPONS = ['katana', 'fan'];

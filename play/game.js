@@ -81,8 +81,8 @@ const COMBO_NAMES = {
   fanslash: '扇击',
   fanflick: '回扇',
   fanthrow: '飞扇',
-  hcut: '重劈',
-  hchop: '重斩',
+  hcut: '重横斩',
+  hchop: '重劈',
   hslam: '崩地',
   tslash: '速斩',
   tstab: '突刺',
@@ -102,7 +102,9 @@ const COMBO_NAMES = {
 function weaponStatusText() {
   if (!duel || duel.practice) return '';
   const w = WEAPONS[duel.weaponId] || WEAPONS.katana;
-  const combo = (w.combo || []).map((k) => COMBO_NAMES[k] || k).join('→');
+  const combo = (w.combo || [])
+    .map((k, i) => (w.id === 'kyuyu' && i === 2 && k === 'hslam' ? '大崩地' : COMBO_NAMES[k] || k))
+    .join('→');
   return '当前武器：' + w.name + '「' + w.sub + '」· 连招 ' + combo + ' · 奥义 ' + w.ultName;
 }
 function pauseWeaponLine() {
