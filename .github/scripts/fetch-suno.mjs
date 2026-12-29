@@ -115,11 +115,14 @@ async function downloadAudio(clip, id) {
     const r = await fetchWithRetry(audioUrl);
     if (r.ok) return { buf: Buffer.from(await r.arrayBuffer()), ext: /\\.mp3/i.test(audioUrl) ? 'mp3' : 'm4a', how: 'audio_url' };
   }
-  // 2) media_urls plain
+  // 2) media_urls — only if it is actually a plain (unencrypted) media file; m4a-opus on cloudfront is the encrypted stream
   for (const m of clip.media_urls || []) {
-    if (m && m.url && /^https?:/.test(m.url) && !/api\/forbidden/.test(m.url)) {
-      const r = await fetchWithRetry(m.url);
-      if (r.ok) return { buf: Buffer.from(await r.arrayBuffer()), ext: /\\.mp3/i.test(m.url) ? 'mp3' : 'm4a', how: 'media_urls' };
+    const ct = String((m && m.content_type) || '').toLowerCase();
+    const u = String((m && m.url) || '');
+    const isPlain = /^https?:/.test(u) && !/api\/forbidden/.test(u) && !/m4a-opus|encrypted|opus/.test(ct) && !/\/1\/clip\//.test(u);
+    if (isPlain) {
+      const r = await fetchWithRetry(u);
+      if (r.ok) return { buf: Buffer.from(await r.arrayBuffer()), ext: /\\.mp3/i.test(u) ? 'mp3' : 'm4a', how: 'media_urls' };
     }
   }
   // 3) encrypted stream + guest rights
@@ -151,8 +154,15 @@ for (let i = 0; i < links.length; i++) {
     const base = `${idx}_${link.split('/').pop().replace(/[^A-Za-z0-9_-]/g, '')}`;
     const file = `${base}.${audio.ext}`;
     fs.writeFileSync(path.join(OUT, file), audio.buf);
+    // probe duration/format on runner (ffprobe usually preinstalled on ubuntu-latest)
+    let probed = {};
+    try {
+      const { execFileSync } = await import('node:child_process');
+      const dur = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration,bit_rate,format_name', '-of', 'default=nw=1', path.join(OUT, file)], { encoding: 'utf8' });
+      for (const line of dur.split('\n')) { const [k, v] = line.split('='); if (k) probed[k.trim()] = v && v.trim(); }
+    } catch (e) { probed.error = e.message.slice(0, 80); }
     const meta = {
-      idx, link, id, file, how: audio.how, bytes: audio.buf.length,
+      idx, link, id, file, how: audio.how, bytes: audio.buf.length, probed,
       title,
       duration: clip.duration,
       tags: clip.tags || clip.metadata?.tags || '',
