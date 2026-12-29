@@ -2,7 +2,9 @@
 
 用 Chrome 或 Edge 打开 **index.html**（或单文件版 **刃月.html**）即可游玩。打开后**一定先进入初始页面**（青蓝月夜的开始页）——在那里选择模式、难度与声音（画面固定为像素风 2D 宽景舞台）。
 
-你是白发剑客白夜，从枫月台出发，连闯**十六关**（四幕：月下 · 黄泉 · 天劫）。**十六关有十六个各不相同的对手、十六把各不相同的兵器**——每关 Boss 的武器、招式与法阵都不同，越往后越狠；**击败敌人就能夺走并使用他的武器**；白夜还随身带着**太刀**与**扇子**（共 18 把可换用，Q/E 或选关界面切换）。战场加宽到 1152（镜头横向跟随），16 个舞台场景（后 8 关为全新手绘主题：三途川、黑铁狱、镜月湖、血枫林、铜雀台、陨星原、九幽鬼门、高天原）。按动作游戏 / 魂系的方向做：读招、弹反、虚招、识破、破势、处决、精力与架势缺一不可。画面固定为 **像素风 2D**（宽景舞台 1152 + 镜头跟随）。配乐为 **8-bit 原创芯片音乐**；音效在 v10 已全部重做，每个动作独立、可分辨（非 8-bit，详见下）。
+你是白发剑客白夜，从枫月台出发，连闯**十六关**（四幕：月下 · 黄泉 · 天劫）。**十六关有十六个各不相同的对手、十六把各不相同的兵器**——每关 Boss 的武器、招式与法阵都不同，越往后越狠；**击败敌人就能夺走并使用他的武器**；白夜还随身带着**太刀**与**扇子**（共 18 把可换用，Q/E 或选关界面切换）。战场加宽到 1152（镜头横向跟随），16 个舞台场景（后 8 关为全新手绘主题：三途川、黑铁狱、镜月湖、血枫林、铜雀台、陨星原、九幽鬼门、高天原）。按动作游戏 / 魂系的方向做：读招、弹反、虚招、识破、破势、处决、精力与架势缺一不可。画面固定为 **像素风 2D**（宽景舞台 1152 + 镜头跟随）。配乐为 **Suno 生成的 8-bit 循环曲**（原 8-bit 合成曲保留兜底；胜负短乐句仍为原合成）；音效在 v10 已全部重做，每个动作独立、可分辨（非 8-bit，详见下）。
+
+> **v11 更新**：**配乐换成 Suno 生成的 8-bit 短循环**——4 首原曲（用户 Suno 链接，已解密取回；纯 8-bit、无人声）按段落/BPM 切成 **8 个 13–17.5 秒无缝循环**并接进游戏：开始页/训练用曲1，前 8 关战斗用曲2、终焉用曲3，后 8 关战斗/残血用曲4、终焉用曲3 后段；Boss 半血/残血/终焉按档位实时切换，越往后越快（110 → 148 → 188 → 196 BPM）。原 8-bit 合成曲保留为兜底；win/lose 短乐句仍用原合成。分析与切点见 `BGM/分析-映射.md`；原曲/循环文件在 `BGM/原曲`、`BGM/loops`。
 
 > **v10 更新**：① **彻底移除 3D 舞台选项**，只保留像素风 2D（宽景舞台 1152 + 镜头跟随）；开始页不再有画面切换，`render3d.js` 及相关设置/样式/文案已清理，旧存档里的 `render` 字段自动忽略。② **音效全部重做**——废弃旧 8-bit 合成音效，每个动作都有自己独立、可分辨的音效（18 把武器挥砍/命中、23 种法阵起手与爆发、18+9 奥义、防守/位移/UI 等；非 8-bit；BGM 仍为 8-bit 原创配乐），音效细节见下方音效段落。
 
@@ -15,7 +17,7 @@
 - **模式**：闯关（十六关剧情 · 四幕终焉 · 夺敌武器）· 训练模式（基础教学）· 经典对决（赤鬼三局两胜）
 - **难度**：幼儿园 / 初出茅庐 / 刀口舔血 / **修罗（默认）** / 炼狱（最难） —— 影响敌人生命、伤害、反应与连段、弹反窗口、架势与精力
 - **画面**：**像素风 2D**（宽景舞台 1152 + 镜头跟随；仅此一种画面）
-- **声音**：开 / 关（8-bit 原创配乐 + v10 重做的独立动作音效）
+- **声音**：开 / 关（Suno 8-bit 循环配乐 + v10 重做的独立动作音效）
 - **操作说明**：内置操作与判定速查
 - 进度保存在浏览器本地存储；游戏中随时可按 **Esc** → 「返回主页」回到开始页。
 
@@ -137,15 +139,23 @@
 
 ## 配乐与音效
 
-### 配乐：8-bit 原创芯片音乐（Suno 重制版制作中）
+### 配乐：Suno 生成 8-bit 循环 + 原 8-bit 合成兜底
 
-配乐仍由 `audio.js` 用 WebAudio 实时合成（**无音频文件、无外部请求**）：NES 风格编制——2 路脉冲波（占空比 12.5% / 25% / 50%，带轻微颤音与滑音）+ 三角波低音 + 噪声通道鼓/镲/木鱼；旋律与编曲均为**原创**（只借鉴经典 8-bit 冒险游戏的气质与编制，不引用任何现成曲目）。
+- **现役配乐**：用户用 Suno 生成的 4 首 8-bit 曲（纯器乐、无人声；原曲经分享链接取回，见 `BGM/分析-映射.md`）按段落切成 **8 个 13–17.5 秒无缝循环**。`assets/bgm/bgm-bank.js`（`window.BGM_BANK`，8 槽位）→ `audio.js` 用 AudioBuffer 循环播放（切档 0.45s 淡入/0.34s 淡出交叉淡化；BGM 走 `musicBus`，重音 duck）。
 
-- **开始页**：《月下启程 · Moonlit Departure》126 BPM 冒险主题（A/B 两段循环）
-- **训练模式**：《竹影小试 · Bamboo Grove Practice》116 BPM 轻快练习曲
-- **战斗六档**：前八关 原野《月下对决 · 荒原》148 BPM → 紧张（Boss 觉醒 / 残血）《刀锋迫近》160 BPM → Boss/终焉《赤月终焉》176 BPM；**后八关新三首**：原野《三途川 · 彼岸行》168 BPM → 紧张《黑铁血枫 · 鬼哭》178 BPM → 终焉《九幽高天 · 终焉》192 BPM（A/B/C 三段）
-- **胜负**：胜利《月华凯歌》160 BPM、失败《月蚀挽歌》144 BPM（单次 jingle）
-- **说明**：配乐正在用 Suno 重做一版完整制作的「和风暗黑奇幻 × 摇滚/管弦」版本——11 首提示词见 `BGM/SUNO_PROMPTS.md`，成品放 `BGM/`（08_win / 09_lose 短乐句一起换）；**当前线上仍为上面这套 8-bit 合成曲**，Suno 成品到了之后替换并更新本节。
+| 槽位 | 长度 | BPM | 来源 | 用在哪 |
+| --- | --- | --- | --- | --- |
+| menu | 17.43s | 110.15 | 曲1 2.4–19.8s | 开始页 / 选关 / 主页 |
+| training | 17.42s | 110.25 | 曲1 66.7–84.1s（间奏） | 训练模式 |
+| field | 13.04s | 147.3 | 曲2 14.0–27.1s | 前 8 关 · 普通战斗 |
+| tense | 13.03s | 147.4 | 曲2 102.3–115.3s | 前 8 关 · Boss 觉醒/残血 |
+| final | 13.00s | 147.65 | 曲3 6.3–19.3s | 前 8 关 · 终焉 |
+| sanzu | 15.33s | 187.9 | 曲4 6.0–21.3s | 后 8 关(9–12) · 普通战斗 |
+| kurogane | 15.29s | 188.35 | 曲4 40.5–55.8s | 后 8 关(9–12) · Boss/残血 |
+| kyuyu | 14.67s | 196.25 | 曲3 41.3–56.0s | 后 8 关(13–16) · 终焉（含第 16 关天照） |
+
+  **越往后越紧张**：110（主题）→ 148（前 8 关）→ 188（后 8 关）→ 196（终焉）；同一场战斗内 Boss 半血/残血/终焉还会再切到下一档。切点 = 精确 BPM 估计 + 整小节对齐 + 60–90ms 交叉淡化；AAC 112k M4A 解码无间隙（样本数与原 WAV 一致/差 <0.4ms），响度统一 RMS −17.5 dBFS、峰值 ≤ −1.5 dBFS。
+- **兜底**：BGM bank 未加载/加载失败时自动继续播放旧的 8-bit 合成曲；**胜负短乐句**（`win`/`lose`）仍用原合成 jingle（Suno 4 首里没有明确单独的胜负句）。旧合成曲目（《月下启程》《竹影小试》《月下对决·荒原》《刀锋迫近》《赤月终焉》《三途川·彼岸行》《黑铁血枫·鬼哭》《九幽高天·终焉》《月华凯歌》《月蚀挽歌》）仍完整保留在 `audio.js` 里。
 - 首次点击后解锁音频（浏览器自动播放策略）；开始页与右下角都可开关；静音状态记在 localStorage；切到后台会自动暂停、回来继续。
 
 ### 音效（v10 全部重做：252 个独立音效，非 8-bit）
@@ -164,13 +174,15 @@
 
 ## 修改与验证
 
-源文件版入口是 [index.html](index.html)，需保留同目录下的脚本、样式和 assets 文件夹（`assets/chars/` = 12 套派生角色立绘，`assets/stages/` = 后 8 关宽景舞台图，`assets/weapons.png` = 18 个武器图标（含折扇），`assets/sfx/` = 252 个 WAV 原始音效（13.73 MiB）+ `m4a/`（AAC 2.28 MiB）+ `sfx-bank.js`（3.05 MiB）+ `index.json` + `CREDITS.md`）。战斗规则/武器招式在 duel.js，16 关数据/武器表/难度/AI 档案/23 法阵/存档在 campaign.js，像素画面与宽景镜头在 stage.js 和 scenes.js，训练模式在 training.js，输入与流程在 game.js，配乐及音效引擎在 audio.js（音效样本库在 assets/sfx/；**不再有 3D 渲染器 render3d.js**，画面固定像素风）。配乐 Suno 提示词在 `BGM/SUNO_PROMPTS.md`。
+源文件版入口是 [index.html](index.html)，需保留同目录下的脚本、样式和 assets 文件夹（`assets/chars/` = 12 套派生角色立绘，`assets/stages/` = 后 8 关宽景舞台图，`assets/weapons.png` = 18 个武器图标（含折扇），`assets/sfx/` = 252 个 WAV 原始音效（13.73 MiB）+ `m4a/`（AAC 2.28 MiB）+ `sfx-bank.js`（3.05 MiB）+ `index.json` + `CREDITS.md`，`assets/bgm/` = 8 个循环（`bgm-bank.js` 2.17 MiB + `m4a/` 1.62 MiB + `loops.json` + `README.md` + `src/` 原曲））。战斗规则/武器招式在 duel.js，16 关数据/武器表/难度/AI 档案/23 法阵/存档在 campaign.js，像素画面与宽景镜头在 stage.js 和 scenes.js，训练模式在 training.js，输入与流程在 game.js，配乐及音效引擎在 audio.js（音效样本库在 assets/sfx/；**不再有 3D 渲染器 render3d.js**，画面固定像素风）。配乐 Suno 提示词在 `BGM/SUNO_PROMPTS.md`；Suno 原曲/切点分析在 `BGM/分析-映射.md`、`BGM/原曲/`、`BGM/loops/`；仓库 `bgm-src/` 与 `.github/scripts/fetch-suno.mjs` 保留原曲抓取/解密脚本。
 
-> 单文件版 `刃月.html` 会把 16 个舞台 / 18 把武器 / 12 套派生角色 / 旧素材 / 字体 / **252 键音效 bank** 全部内联，体积约 **71.2 MB**（首次打开稍慢，功能与在线版一致，无任何外部请求）；日常分享直接用 GitHub Pages 的 `play/` 版本（线上音效走 `assets/sfx/sfx-bank.js`，仅 3.05 MiB / gzip ~2.04 MiB，首屏更轻）。
+> 单文件版 `刃月.html` 会把 16 个舞台 / 18 把武器 / 12 套派生角色 / 旧素材 / 字体 / **252 键音效 bank** 全部内联，体积约 **73.3 MB**（首次打开稍慢，功能与在线版一致，无任何外部请求）；日常分享直接用 GitHub Pages 的 `play/` 版本（线上音效走 `assets/sfx/sfx-bank.js` 3.05 MiB / gzip ~2.04 MiB，配乐走 `assets/bgm/bgm-bank.js` 2.17 MiB / gzip ~1.6 MiB，首屏更轻）。
 
 在项目目录用 Node.js 运行 `node scripts/check.cjs` 可测试战斗逻辑（五连斩、弹反反击、破防、擒拿、拼刀（更长交互 + 追击）、二段跳、下劈冲击、蓄力、虚招、识破、架势/破势/处决、精力/破防、完美闪避慢镜 + 自动转身追击、**18 把武器：每关角色与武器唯一、18 套互不相同的连段动作模组全部可走完、扇子三连 + 飞扇去/回各命中一次、虚招骗弹反、被弹反 0.30s 硬直 + 弹反「反」追击 + 反击斩、难度命名 幼儿园→炼狱、全武器连招与奥义命中、冰缓/雷击/剑气/拉拽/远程特性、敌人武器距离与专属奥义、8 种新法阵、加宽世界 1152、夺武解锁与存档**、难度档位、训练模式规则、打击感顿帧权重、十六关流程、Boss 多阶段、全部 23 法阵、AI 压力测试）。修改源文件后运行 `node scripts/build.cjs` 会重新生成单文件版。两个脚本均不需要额外安装 npm 包。
 
-本轮验证摘要（v10）：**3D 舞台已彻底移除**（源码 grep `Stage3D|render3d|mode3d|data-render|start-render|settings.render|3D 舞台` 为 0，仅 README 的 v10 更新条目除外；`render3d.js` 已删（备份在 `C:\ProgramData\Yueyue\3dtest\`）；旧存档 `render:'3d'` 自动忽略；开始页只剩「模式 / 难度 / 声音」）；**`check.cjs` 全绿**（新增 step / death→finish / 平局无 death / hazard hit 带 kind·weapon / step·death 不顿帧 / super 字段，60s AI 压测仍过）；**音效库**：252 键（211 必需 + 36 可选增强 + 5 叠加层）缺 0，252/252 哈希互异，sample peak ≤ −1.10 dBFS，总 13.73 MiB；无头 Edge 实测：加载后 `sfxReady` 0.28s / 全库 `sfxAllReady` 0.55s、`_sfxBuffers` 252、259 次事件调用覆盖全部 252 键、BGM 六档与胜负曲无回归、强制旧合成 fallback / 无素材 404 fallback / 单文件 `SFX_BANK` 路径均正常、试听页 252 卡（HTTP 与 file://）可播 0 报错；**我独立复测（本地 1280×800 无头 Edge）**：开始页无 3D/画面切换、252 键 bank 就绪、UI 序列 `uiMode×2/uiDiff×2/uiHelpOpen/uiHelpClose/uiSoundOff/uiSoundOn/uiStart`、战斗内 `step_a/step_b/estep`、`jump/djump/land`、`dash_fwd`、`charge_start/charge_release`、`swing_katana/hit_katana_light`、被弹反 `eparry`（硬直 0.30s）、玩家弹反 `parry`、挨打 `hurt_heavy`（HP 100→94）、胜利链路 `counter_swing/counter_hit/death_enemy/finish/pickup` → `uiNext` → L2「幽篁谷 / 鬼丸」、选关 `uiMapOpen/swap/uiLevel`、暂停 `uiPause/uiResume`，**0 JS 报错、0 失败请求**；叠放（终焉 BGM + KO + 奥义命中 + 拼刀 + 重击 + 弹反）主输出峰值 0.72 不削波；**单文件 刃月.html（71.17 MB）**：`window.SFX_BANK` 内联 252 键、`sfxAllReady` 真、**0 外部请求、0 报错**；**线上音效 bank 压缩为 AAC96/M4A 后仅 3.05 MiB（gzip ~2.04 MiB）**（252/252 解码通过、无首音延迟；3 个过冲峰值已预衰减 0.6 dB，解码后峰值 ≤ −1.1 dBFS），本地复测整条链路（252 键就绪、UI/战斗/夺武/下一关/选关/暂停全过、叠放峰值 0.63）0 报错 0 失败请求。**线上（GitHub Pages，commit 0f5e2fe）**：11 个文本文件（index/audio/game/campaign/duel/scenes/stage/training/style/campaign.css/README）与 `sfx-bank.js` 下载后哈希与本地完全一致（bank 线上 gzip 2.16 MB → 3.05 MB / 252 键）；`play/render3d.js` 为 404、`index.html` 无 `render3d`/`data-render`；真实线上浏览器实测（本机直连 Pages 很慢，重资源图片/字体由本地同字节资源代答，HTML/CSS/JS/bank 均来自线上）：60s 超时回退旧合成 → bank 到达后**自动“迟到采用”**（bank 脚本 273s 才到，随后 252 键全部解码、`sfxAllReady` 真、0 报错），之后 UI（uiMode×2 / uiDiff×2 / uiSoundOff / uiSoundOn / uiStart）、跑动 step_a·step_b、连斩 swing_katana / hit_katana_light、跳/二段跳、蓄力、被弹反 eparry、挨打 hurt_heavy、弹反 parry、胜利 counter→death_enemy→finish→pickup、下一关 uiNext→L2 幽篁谷/鬼丸、选关 uiMapOpen/swap/uiLevel、暂停 uiPause/uiResume 全部走新音效库；叠放峰值 0.633 不削波；**0 JS 报错、0 失败请求**。（注：本机到 GitHub Pages 直连约 15–30 KB/s，线上实测才耗时 4 分钟；正常家宽下 2 MB 级 bank 通常几秒内加载。）
+本轮验证摘要（v11 · 配乐）：4 首 Suno 原曲（用户分享链接）经 GitHub Actions 解密取回（分享页→clip id→匿名 guest rights→AES-CTR 解密云端 M4A；4/4 成功，`ftyp` 校验通过；本机直连 suno.com 被墙，故走 Actions）；BPM/段落分析后切 **8 个循环**（13.00–17.43s；BPM 110.15/110.25/147.3/147.4/147.65/187.9/188.35/196.25；整小节对齐 + 60–90ms 交叉淡化；AAC 112k 解码后样本数与原 WAV 一致/差 <0.4ms、无首尾静音；响度统一 RMS −17.5 dBFS、峰值 ≤ −1.5 dBFS）；`audio.js` 新增 BGM 循环引擎（AudioBuffer loop、槽位切换 0.45s/0.34s 交叉淡化、复用 `musicBus`/duck/静音/后台逻辑；bank 缺失或解码失败自动回退旧合成曲；win/lose 仍用原合成 jingle）；本地无头 Edge 实测：开始页 `menu` 循环、L1 `field→低血 tense→enrage final`、L9 `sanzu→觉醒 kurogane→enrage kyuyu` 全部自动切换（`trackId`/`_bgmKey`/buffer 就绪、0 报错）；全文 SFX 回归流程 0 报错、叠放峰值 0.656；**单文件 刃月.html 73.34 MB**（含 BGM bank 2.2 MiB + SFX bank 3.0 MiB）：0 外部请求、BGM 内联播放正常、0 报错；**线上（GitHub Pages）复测**：见下。
+
+本轮验证摘要（v10）：**3D 舞台已彻底移除**（源码 grep `Stage3D|render3d|mode3d|data-render|start-render|settings.render|3D 舞台` 为 0，仅 README 的 v10 更新条目除外；`render3d.js` 已删（备份在 `C:\ProgramData\Yueyue\3dtest\`）；旧存档 `render:'3d'` 自动忽略；开始页只剩「模式 / 难度 / 声音」）；**`check.cjs` 全绿**（新增 step / death→finish / 平局无 death / hazard hit 带 kind·weapon / step·death 不顿帧 / super 字段，60s AI 压测仍过）；**音效库**：252 键（211 必需 + 36 可选增强 + 5 叠加层）缺 0，252/252 哈希互异，sample peak ≤ −1.10 dBFS，总 13.73 MiB；无头 Edge 实测：加载后 `sfxReady` 0.28s / 全库 `sfxAllReady` 0.55s、`_sfxBuffers` 252、259 次事件调用覆盖全部 252 键、BGM 六档与胜负曲无回归、强制旧合成 fallback / 无素材 404 fallback / 单文件 `SFX_BANK` 路径均正常、试听页 252 卡（HTTP 与 file://）可播 0 报错；**我独立复测（本地 1280×800 无头 Edge）**：开始页无 3D/画面切换、252 键 bank 就绪、UI 序列 `uiMode×2/uiDiff×2/uiHelpOpen/uiHelpClose/uiSoundOff/uiSoundOn/uiStart`、战斗内 `step_a/step_b/estep`、`jump/djump/land`、`dash_fwd`、`charge_start/charge_release`、`swing_katana/hit_katana_light`、被弹反 `eparry`（硬直 0.30s）、玩家弹反 `parry`、挨打 `hurt_heavy`（HP 100→94）、胜利链路 `counter_swing/counter_hit/death_enemy/finish/pickup` → `uiNext` → L2「幽篁谷 / 鬼丸」、选关 `uiMapOpen/swap/uiLevel`、暂停 `uiPause/uiResume`，**0 JS 报错、0 失败请求**；叠放（终焉 BGM + KO + 奥义命中 + 拼刀 + 重击 + 弹反）主输出峰值 0.72 不削波；**单文件 刃月.html（73.34 MB）**：`window.SFX_BANK` 内联 252 键、`sfxAllReady` 真、**0 外部请求、0 报错**；**线上音效 bank 压缩为 AAC96/M4A 后仅 3.05 MiB（gzip ~2.04 MiB）**（252/252 解码通过、无首音延迟；3 个过冲峰值已预衰减 0.6 dB，解码后峰值 ≤ −1.1 dBFS），本地复测整条链路（252 键就绪、UI/战斗/夺武/下一关/选关/暂停全过、叠放峰值 0.63）0 报错 0 失败请求。**线上（GitHub Pages，commit 0f5e2fe）**：11 个文本文件（index/audio/game/campaign/duel/scenes/stage/training/style/campaign.css/README）与 `sfx-bank.js` 下载后哈希与本地完全一致（bank 线上 gzip 2.16 MB → 3.05 MB / 252 键）；`play/render3d.js` 为 404、`index.html` 无 `render3d`/`data-render`；真实线上浏览器实测（本机直连 Pages 很慢，重资源图片/字体由本地同字节资源代答，HTML/CSS/JS/bank 均来自线上）：60s 超时回退旧合成 → bank 到达后**自动“迟到采用”**（bank 脚本 273s 才到，随后 252 键全部解码、`sfxAllReady` 真、0 报错），之后 UI（uiMode×2 / uiDiff×2 / uiSoundOff / uiSoundOn / uiStart）、跑动 step_a·step_b、连斩 swing_katana / hit_katana_light、跳/二段跳、蓄力、被弹反 eparry、挨打 hurt_heavy、弹反 parry、胜利 counter→death_enemy→finish→pickup、下一关 uiNext→L2 幽篁谷/鬼丸、选关 uiMapOpen/swap/uiLevel、暂停 uiPause/uiResume 全部走新音效库；叠放峰值 0.633 不削波；**0 JS 报错、0 失败请求**。（注：本机到 GitHub Pages 直连约 15–30 KB/s，线上实测才耗时 4 分钟；正常家宽下 2 MB 级 bank 通常几秒内加载。）
 
 本轮验证摘要（v9）：`check.cjs` 全绿（含 **18 把武器 / 18 套互不相同的连段动作模组全部可走完**、扇子三连 + 飞扇去/回各命中一次、虚招 K/L 骗弹反、被弹反 0.30s 硬直 + 按住 K 弹反「反」追击 + J 反击斩、难度命名 幼儿园→炼狱、16 关 / 23 法阵 / 宽世界 / 夺武解锁与存档 / AI 压力测试）；无头 Edge 本地实测（1280×800 与 1920×1080）— 开始页（难度按钮 幼儿园/初出茅庐/刀口舔血/修罗/炼狱、武器 2 / 18）、选关面板（1280×800 下约 707×577、居中、18 枚武器芯片 2 行全部可见；1920×1080 下 1080×883）、扇子三连 + 飞扇去程/回程可见、箭矢/霜月波/双焰浪/日轮剑气/回风·千羽、夺武自动装备与 Q/E 切换（提示「武器 · 扇子 · 三连击 + 飞扇往返」）、被弹反提示「弹反! / 被弹反 · K 弹反 / L 闪避」+ 弹反「反」+ 反击斩，全部 0 JS 报错。**线上（GitHub Pages，commit 1237b2d）复测**：开始页难度按钮/操作说明（含虚招/反/18 武器）正确；扇子三连击 + 飞扇去程（x=458）/回程（x=785）均可见并命中；L1 胜利夺武「鬼丸」→ 结算显示「武器：鬼丸『大太刀』· 三连重斩 ✦ 新武器已入手」；选关面板 1256×708 下 707×577、1920×1080 下 1080×883，18 枚武器芯片 2 行全部可见且无滚动；强制 AI 弹反后提示「弹反! / 被弹反 · K 弹反 / L 闪避 / 反」，按住 K 成功弹反「反」追击（parries=1），再按 J 反击（counters=1，敌人 −15）；全程 0 JS 报错、0 失败请求。
 
