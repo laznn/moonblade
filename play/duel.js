@@ -131,17 +131,22 @@ const attacks = {
     guardBreak: true,
     warn: '破',
   },
+  // v16：太刀奥义「月影一闪」= 一闪——起手瞬身到敌人背后，0.13s 后一闪斩落（step 141→30 防瞬移后穿过去）。
+  // blinkWeapon:'katana'：只有太刀瞬移；霜月/雷切虽共用 moon（伤害/击退/硬直/顿帧不变），但只作正常突进斩。
   moon: {
-    wind: 0.247,
-    live: 0.205,
-    end: 0.73,
+    wind: 0.13,
+    live: 0.1,
+    end: 0.66,
     reach: 201,
-    step: 141,
+    step: 30,
     damage: 22,
     push: 415,
     stun: 0.56,
     pose: 4,
     ult: true,
+    blink: 92,
+    blinkWeapon: 'katana',
+    name: '月影一闪',
   },
   // —— 夺来的武器：招式池（白夜用；数值会再乘武器 stats）——
   // 重武器：重劈 / 崩地
@@ -463,6 +468,8 @@ const newFighter = (id) => ({
   weapon: null,
   weaponFamily: null,
   chill: 0,
+  // v15：体型（相对主角倍数；主角 1.0；Boss 按关卡 1.0–3.0；无 encounter/训练=1）。
+  size: 1,
 });
 const freshPlan = () => ({
   delay: 0.62,
@@ -516,7 +523,7 @@ class Duel {
     this.zapCount = 0;
     return w;
   }
-  // 对手的武器：关卡配置；经典对决 = 赤鬼的鬼丸；训练木桩不改刀。
+  // 对手的武器：关卡配置；无 encounter 的测试/训练对手 = 赤鬼的鬼丸；训练木桩不改刀。
   enemyWeapon() {
     if (this.encounter && this.encounter.weapon) return WEAPONS[this.encounter.weapon] || WEAPONS.katana;
     if (this.level < 0 && !this.practice) return WEAPONS.onimaru;
@@ -537,6 +544,7 @@ class Duel {
   reset(level = this.level) {
     this.level = level;
     this.encounter = level < 0 ? null : route[level];
+    // v15：单局制——wins/round 仅保留作记录/兼容，不再参与流程；round 恒为 1。
     this.wins = [0, 0];
     this.round = 1;
     this.stats = {
@@ -566,7 +574,10 @@ class Duel {
     this.units = [newFighter(0), newFighter(1)];
     const e = this.units[1];
     if (this.encounter) e.maxHp = e.hp = e.ghost = Math.round(this.encounter.hp * this.diff.hp);
-    // v14：架势条上限（白夜 100；敌方按关卡 140→420，经典/训练 160）与架势/被动状态重置。
+    // v15：体型——主角恒 1.0；Boss 取关卡 route[i].size；无 encounter / 训练木桩 = 1.0（practice 不套用关卡 size）。
+    this.units[0].size = 1;
+    e.size = this.practice ? 1 : this.encounter?.size || 1;
+    // v14：架势条上限（白夜 100；敌方按关卡 140→420，无 encounter/训练 160）与架势/被动状态重置。
     this.units[0].postureMax = 100;
     e.postureMax = this.encounter?.posture || 160;
     for (const f of this.units) {
@@ -639,11 +650,14 @@ class Duel {
   }
   attack(f, key, comboIndex) {
     const a = attacks[key];
+    const foe = this.units[1 - f.id];
     // 反击斩 / 处决：自动转身面向对手（完美闪避穿到身后也能「乘胜追击」）
     if (key === 'counter' || key === 'execute') {
-      const foe = this.units[1 - f.id];
       if (foe && Math.abs(foe.x - f.x) > 4) f.face = Math.sign(foe.x - f.x);
     }
+    // v16 §B：敌人每次出招（含连招下一招）起手时面向对手；玩家侧不自动改面向。
+    // AI 手动绕背的 `blink` 保持既定朝向；瞬移招式（blinkcut / 太刀月影一闪）由下方 blink 分支自行设 face。
+    if (f.id && foe && key !== 'blink' && !a.blink && Math.abs(foe.x - f.x) > 4) f.face = Math.sign(foe.x - f.x);
     this.set(f, 'attack', a.end);
     f.attack = key;
     // v14：跳斩（起跳）与闪身斩（瞬移到对手身后 + send('blink')）；既有 AI 手动瞬移的 `blink` 招式无这些字段，保持原逻辑。
@@ -652,10 +666,15 @@ class Duel {
       f.y = Math.max(f.y, 0.1);
     }
     if (a.blink) {
-      const foe = this.units[1 - f.id];
-      if (foe) {
+      // v16 §A：只有「无 blinkWeapon 限制」或武器匹配时才瞬移（太刀月影一闪 blinkWeapon:'katana'；
+      // 霜月/雷切同用 moon 但武器不是太刀 → 不瞬移，只正常突进斩）。blinkcut 无 blinkWeapon → 任意武器可瞬移。
+      const warps = !a.blinkWeapon || f.weapon === a.blinkWeapon;
+      if (warps && foe) {
+        // v15：体型越大瞬移越远——a.blink + (foe.size-1)×12（blinkcut 86；月影一闪 92，L16 3× → 116）；仍 clamp 场地。
+        const blinkDist = a.blink + ((foe.size || 1) - 1) * 12;
         const fromLeft = f.x <= foe.x;
-        f.x = clamp(fromLeft ? foe.x + a.blink : foe.x - a.blink, WORLD_MIN, WORLD_MAX);
+        f.x = clamp(fromLeft ? foe.x + blinkDist : foe.x - blinkDist, WORLD_MIN, WORLD_MAX);
+        // 瞬移后面对面：原在左 → 落到对手右侧、面向左；原在右反之。
         f.face = fromLeft ? -1 : 1;
         this.send('blink', f);
       }
@@ -1195,7 +1214,8 @@ class Duel {
   }
   perceive(f, e) {
     const toward = Math.sign(e.x - f.x) || f.face;
-    f.x = clamp(e.x - toward * 78, 46, 722);
+    // v15：识破站位随 Boss 体型拉远——78 + (e.size-1)×12（L16 → 102）；clamp 到世界范围（旧 722 上限作废）。
+    f.x = clamp(e.x - toward * (78 + ((e.size || 1) - 1) * 12), WORLD_MIN, WORLD_MAX);
     f.face = toward;
     f.vy = 0;
     f.y = 0;
@@ -1268,14 +1288,10 @@ class Duel {
     if (this.phase === 'finish') {
       for (const f of this.units) this.move(f, dt);
       if (this.elapsed > 1.85) {
-        if (this.wins.includes(this.encounter ? 1 : 2)) {
-          this.phase = 'over';
-          this.send('over');
-        } else {
-          if (this.winner !== -1) this.round++;
-          this.spawn('intro');
-          this.send('round');
-        }
+        // v15：单局制——无论胜负/平局/超时，收尾 1.85s 后直接结束（send('over') 恰好一次）；
+        // 不再判断 wins、不再 round++、不再 spawn('intro')/send('round')（没有第 2 回合/连战）。
+        this.phase = 'over';
+        this.send('over');
       }
       return;
     }
@@ -1305,6 +1321,13 @@ class Duel {
         }
       }
       const foe = this.units[1 - f.id];
+      // v16 §B：敌人攻击「起手」阶段持续追踪对手——被绕背 / 玩家瞬移到背后时转向继续打（下一 tick 生效）；
+      // 已进入 live/收招则保持原朝向（这一刀落空 = 绕背/一闪的收益）；收招后由下面的自动面向 + 连段下一招起手面向接手。
+      // AI 手动绕背的 `blink` 与瞬移招式（其 face 由 blink 分支设定）不参与追踪。
+      if (f.id && f.act === 'attack') {
+        const a = attacks[f.attack];
+        if (a && f.age < a.wind && !a.blink && Math.abs(foe.x - f.x) > 4) f.face = Math.sign(foe.x - f.x);
+      }
       if (['idle', 'run', 'block', 'charge'].includes(f.act) && Math.abs(foe.x - f.x) > 4)
         f.face = Math.sign(foe.x - f.x);
     }
@@ -1862,13 +1885,17 @@ class Duel {
     });
   }
   separate(p, e) {
+    // v15：站位间距随 Boss 体型放大——sep = 66 + 20×((e.size||1)-1)
+    // （1.0→66 与旧完全一致；1.35→73；1.9→84；2.2→90；2.4→94；3.0→106）。
+    // 只改站位间距，不改 reach/命中/伤害：玩家最小近战 karasu tslash 126×0.95=119.7、Boss 最小 grab 110×1.06=116.6 均 > 106。
+    const sep = 66 + 20 * ((e.size || 1) - 1);
     const d = e.x - p.x;
-    if (Math.abs(d) >= 66 || Math.abs(e.y - p.y) > 86 || p.act === 'dash') return;
-    const push = (66 - Math.abs(d)) * (Math.sign(d) || p.face);
+    if (Math.abs(d) >= sep || Math.abs(e.y - p.y) > 86 || p.act === 'dash') return;
+    const push = (sep - Math.abs(d)) * (Math.sign(d) || p.face);
     const weight = p.act === 'run' && e.act !== 'run' ? 0.8 : e.act === 'run' && p.act !== 'run' ? 0.2 : 0.5;
     p.x = clamp(p.x - push * weight, WORLD_MIN, WORLD_MAX);
-    e.x = clamp(p.x + 66 * (Math.sign(d) || p.face), WORLD_MIN, WORLD_MAX);
-    p.x = e.x - 66 * (Math.sign(d) || p.face);
+    e.x = clamp(p.x + sep * (Math.sign(d) || p.face), WORLD_MIN, WORLD_MAX);
+    p.x = e.x - sep * (Math.sign(d) || p.face);
   }
   clash(a, b) {
     const dir = Math.sign(b.x - a.x) || a.face;

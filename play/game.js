@@ -139,7 +139,9 @@ function comboText(w, sep = '→') {
 function weaponStatusText() {
   if (!duel || duel.practice) return '';
   const w = WEAPONS[duel.weaponId] || WEAPONS.katana;
-  const base = '当前武器：' + w.name + '「' + w.sub + '」· 连招 ' + comboText(w) + ' · 奥义 ' + w.ultName;
+  // v16：奥义后附 ultNote（如太刀「月影一闪 — 瞬身背后一闪斩落」）；旧数据无 ultNote 时自动省略。
+  const base =
+    '当前武器：' + w.name + '「' + w.sub + '」· 连招 ' + comboText(w) + ' · 奥义 ' + w.ultName + (w.ultNote ? ' — ' + w.ultNote : '');
   return base + '\n' + passiveText(w);
 }
 function pauseWeaponLine() {
@@ -263,8 +265,11 @@ function phaseUI() {
   game.dataset.phase = duel.phase;
   $('#begin').hidden = duel.phase !== 'ready';
   $('#route').disabled = !['ready', 'fight', 'intro', 'awaken'].includes(duel.phase);
-  $('#route').ariaLabel =
-    '选择关卡，当前为' + (duel.practice ? '训练场' : duel.encounter?.place || '经典对决');
+  // v15：单局制——只有闯关 / 训练，不再有「经典对决」；#place 始终显示关卡地点或训练场。
+  const placeNow = duel.practice ? '训练场' : duel.encounter?.place || '训练场';
+  const placeEl = $('#place');
+  if (placeEl) placeEl.textContent = placeNow;
+  $('#route').ariaLabel = '选择关卡，当前为' + placeNow;
   refreshWeapons();
 }
 function onEvent(name, target, source, data) {
@@ -282,10 +287,6 @@ function onEvent(name, target, source, data) {
     case 'start':
       phaseUI();
       announce();
-      break;
-    case 'round':
-      phaseUI();
-      announce('第' + '一二三'[duel.round - 1] + '回合');
       break;
     case 'awaken':
       phaseUI();
@@ -364,10 +365,11 @@ function showMenu(end) {
     $('#go').focus({ preventScroll: true });
     return;
   }
-  $('#score').innerHTML = '白夜<strong>' + duel.wins[0] + '  -  ' + duel.wins[1] + '</strong>赤鬼';
+  // v15：单局制——不再显示三局两胜比分；赢=击败对手，输=本局落败可重试。
+  $('#score').textContent = end ? (won ? '击败 对手' : '本局落败 · 重试') : '单局决胜';
   $('#tips').innerHTML = end
     ? statsMarkup() + '<br>' + (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。') + pauseBgmLine()
-    : '三局两胜，时间耗尽时血量高者获胜<br>J 连段（每把武器不同；命中可提前接、换武器重置）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br><span>弹反回复己方架势；敌方架势满 → 破势 → 按 J 处决</span> · H 图鉴<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开' + pauseWeaponLine() + pauseBgmLine();
+    : '单局制：打赢即过关 / 下一关，落败重打本关；时间耗尽按剩余血量比例判定<br>J 连段（每把武器不同；命中可提前接、换武器重置）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br><span>弹反回复己方架势；敌方架势满 → 破势 → 按 J 处决</span> · H 图鉴<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开' + pauseWeaponLine() + pauseBgmLine();
   $('#go').textContent = end ? '再战一场' : duel.phase === 'ready' ? '开始对战' : '继续对战';
   $('#restart').hidden = end || duel.phase === 'ready';
   if (duel.encounter) {
@@ -382,7 +384,12 @@ function showMenu(end) {
       ' · ' +
       DIFFICULTIES[duel.diffKey].label +
       '难度';
-    $('#score').textContent = '白夜  VS  ' + level.name;
+    // v15：单局制结算——赢显示「击败 对手名」，输显示「本关失败 · 重试」；暂停时仍显示对阵。
+    $('#score').textContent = end
+      ? won
+        ? '击败 ' + level.name + (complete ? ' · 通关' : '')
+        : '本关失败 · 重试'
+      : '白夜  VS  ' + level.name;
     $('#restart').textContent = '重试本关';
     if (end) {
       $('#headline').textContent = complete ? '通关' : won ? '胜利' : '落败';
@@ -406,13 +413,14 @@ function showMenu(end) {
           : won
             ? '下一关 · ' + route[duel.level + 1].place + '　' + route[duel.level + 1].name
             : level.tip) +
+        '<br><span style="opacity: .84">太刀奥义「月影一闪」= 瞬身到敌人背后一闪斩落；敌人起手会转向追踪、已挥出的招落空；18 把武器奥义各有专属演出，越到后面越华丽</span>' +
         pauseBgmLine();
       $('#go').textContent = complete ? '再闯十六关' : won ? '下一关' : '重试本关';
     } else {
       $('#tips').innerHTML =
         '<span>' +
         level.tip +
-        '</span><br>单局决胜，超时按剩余血量比例判定<br><span>弹反回复己方架势；敌方架势满 → 破势（长僵直+受伤+50%）→ 按 J 处决</span><br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；快慢刀看「破 / 突」与蓄力光<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已获得的武器（换武器重置连段与被动计数）· H 图鉴' +
+        '</span><br>单局制：打赢即过关 / 下一关，落败重打本关；超时按剩余血量比例判定<br><span>弹反回复己方架势；敌方架势满 → 破势（长僵直+受伤+50%）→ 按 J 处决</span><br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；快慢刀看「破 / 突」与蓄力光<br>太刀奥义「月影一闪」= 瞬身到敌人背后一闪斩落；被绕背 / 瞬移时敌人<b>未出手</b>的招会转向追踪、<b>已挥出</b>的招落空<br>18 把武器奥义各有专属演出，越到后面越华丽；每把武器招式都有专属签名特效<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已获得的武器（换武器重置连段与被动计数）· H 图鉴' +
         pauseWeaponLine() +
         pauseBgmLine();
     }
@@ -457,8 +465,8 @@ function refreshStart() {
   $('#start-sound').classList.toggle('on', !sound.muted);
   const go = $('#start-go');
   go.disabled = false;
-  go.textContent =
-    settings.mode === 'training' ? '开始训练' : settings.mode === 'classic' ? '开始对决' : '开始闯关';
+  // v15：模式只剩闯关 / 训练；旧对决入口已移除。
+  go.textContent = settings.mode === 'training' ? '开始训练' : '开始闯关';
   $('#start-helpbox').hidden = !helpOpen;
   const helpBtn = $('#start-help');
   if (helpBtn) helpBtn.textContent = helpOpen ? '关闭说明' : '操作说明';
@@ -583,7 +591,9 @@ function openMap() {
       wi.textContent = mapWeaponInfo(cw, owned.length);
     }
   }
-  (list.querySelector('.current') || $('#classic')).focus({ preventScroll: true });
+  // v15：无经典模式卡片；优先当前关，其次返回按钮（容错，元素缺失不报错）。
+  const focusTarget = list.querySelector('.current') || $('#back') || $('#homeMap');
+  if (focusTarget && focusTarget.focus) focusTarget.focus({ preventScroll: true });
 }
 function closeMap() {
   if (mapOpen) playUi('uiMapClose');
@@ -638,11 +648,10 @@ function startChosen() {
   $('#start').hidden = true;
   $('#arena').inert = $('#deck').inert = $('#touchpad').inert = false;
   sound.unlock();
+  // v15：单局制——只有闯关 / 训练；旧档 mode='classic' 已在 readSettings 迁移为 campaign。
   if (settings.mode === 'training') {
     selectLevel(-1, true, true);
     training.enter(duel);
-  } else if (settings.mode === 'classic') {
-    selectLevel(-1);
   } else {
     selectLevel(Math.min(journey.selected, journey.cleared));
   }
@@ -729,7 +738,9 @@ function codexWeaponCard(w, owned, currentId) {
     '</div>' +
     '<div class="cw-ult">奥义 <b>' +
     escHTML(w.ultName || '—') +
-    '</b></div>' +
+    '</b>' +
+    (w.ultNote ? ' <span class="cw-ult-note">— ' + escHTML(w.ultNote) + '</span>' : '') +
+    '</div>' +
     '<div class="cw-passive"><div class="cw-passive-head"><em>被动</em><b>' +
     escHTML(p.name) +
     '</b></div><p>' +
@@ -831,7 +842,7 @@ function codexMechanicsHTML() {
     return '<li><b>' + escHTML(w.name) + ' · ' + escHTML(p.name) + '</b>：' + escHTML(p.desc || '—') + '</li>';
   }).join('');
   return (
-    '<div class="codex-intro"><div><h2>战斗机制 · 架势 / 快慢刀 / 连招</h2><p>看懂这四条，就能读招、弹反、破势、处决；18 把武器的被动与连招见「武器」页，逐关节奏见「Boss 节奏」页。</p></div><span class="codex-progress">v14 战斗规则</span></div>' +
+    '<div class="codex-intro"><div><h2>战斗机制 · 架势 / 快慢刀 / 连招 / 奥义</h2><p>看懂这几条，就能读招、弹反、破势、处决；18 把武器的被动、连招与奥义见「武器」页，逐关节奏见「Boss 节奏」页。</p></div><span class="codex-progress">v16 战斗规则</span></div>' +
     '<div class="codex-mech-grid">' +
     '<section class="codex-mech"><h3>架势条与破势（敌方）</h3><ul>' +
     '<li>Boss 架势上限随关卡增长：<b>L1 = 140 → L16 = 420</b>，显示在 Boss 血条下的金色长条；开局为 0，停顿 1.6 秒后会自然衰减（约 14/秒）。</li>' +
@@ -865,18 +876,24 @@ function codexMechanicsHTML() {
     '<div><b><kbd>K</kbd></b><span>格挡；命中前约 0.16 秒内按下 = 弹反</span></div>' +
     '<div><b><kbd>L</kbd></b><span>闪避（无敌帧）；前 L 识破「突」，后 L 后撤</span></div>' +
     '<div><b><kbd>S</kbd></b><span>蓄力斩；蓄满 = 破防（霸体 + 破防）</span></div>' +
-    '<div><b><kbd>空格</kbd></b><span>剑气满后放奥义</span></div>' +
+    '<div><b><kbd>空格</kbd></b><span>剑气满后放奥义（18 把武器各有专属演出，越到后面越华丽；太刀「月影一闪」= 瞬身背后一闪斩）</span></div>' +
     '<div><b><kbd>Q</kbd> / <kbd>E</kbd></b><span>切换已获得的武器；<b>切换会重置连段与被动计数</b></span></div>' +
     '<div><b><kbd>H</kbd></b><span>打开 / 关闭本图鉴</span></div>' +
     '<div><b><kbd>G</kbd></b><span>选关（可换武器）</span></div>' +
     '<div><b><kbd>Esc</kbd> / <kbd>P</kbd></b><span>暂停</span></div>' +
     '<div><b><kbd>M</kbd> / <kbd>F</kbd></b><span>声音 / 全屏</span></div>' +
     '</div>' +
-    '<p style="margin-top:8px"><b>连段规则</b>：命中后可提前接下一招；未命中则收招后再接；连段进度按当前武器记录，<b>换武器 / 回合重开 / 被破势</b>会清空连段。出刀前按 <kbd>K</kbd> 或 <kbd>L</kbd> 可取消为虚招；被对手弹反后按 <kbd>K</kbd> 弹反「反」追击、或按 <kbd>L</kbd> 闪开。</p>' +
-    '<p><b>v14 新动作</b>：<b>斜斩</b>（斜向大弧）、<b>回身斩</b>（旋身反向月牙）、<b>蹲斩</b>（低姿态，可跳过）、<b>跳斩</b>（跃起下劈）、<b>闪身斩</b>（瞬移到对手身后，带「突」提示 + 残影）。各武器的专属连招见「武器」页。</p>' +
+    '<p style="margin-top:8px"><b>连段规则</b>：命中后可提前接下一招；未命中则收招后再接；连段进度按当前武器记录，<b>换武器 / 重开本关 / 被破势</b>会清空连段。出刀前按 <kbd>K</kbd> 或 <kbd>L</kbd> 可取消为虚招；被对手弹反后按 <kbd>K</kbd> 弹反「反」追击、或按 <kbd>L</kbd> 闪开。</p>' +
+    '<p><b>新动作</b>：<b>斜斩</b>（斜向大弧）、<b>回身斩</b>（旋身反向月牙）、<b>蹲斩</b>（低姿态，可跳过）、<b>跳斩</b>（跃起下劈）、<b>闪身斩</b>（瞬移到对手身后，带「突」提示 + 残影）。各武器的专属连招见「武器」页。</p>' +
     '</section>' +
+    '<section class="codex-mech wide"><h3>奥义与一闪 · 18 把各有专属演出</h3><ul>' +
+    '<li><b>太刀奥义「月影一闪」</b>：瞬身到敌人背后，0.13 秒后一闪斩落——消失残影 → 背后现身 → 细白一闪斩线与延迟十字斩 + 月环 + 慢镜。霜月 / 雷切的同名奥义不瞬移，只作正常突进斩。</li>' +
+    '<li><b>被绕背 / 瞬移后的敌人面向</b>：敌人<b>还没挥出</b>（起手阶段）的招会转向追踪背后的你，能打中；<b>已经挥出</b>（攻击 / 收招阶段）的招保持原朝向落空——这就是闪身斩、一闪与绕背的收益；连段下一招会重新面向你。</li>' +
+    '<li><b>18 把武器奥义各有专属演出</b>：太刀一闪、折扇千羽风暴、鬼丸赤焰裂地、霜月冰月牙、雷切奔雷、鬼灯穿魂、裂岩崩山、霜羽箭雨、夜枭旋舞、铜雀万箭、陨星坠、九幽震狱、日轮「天照·日蚀」……越到后面的关卡越华丽（多段、全屏、慢镜、震屏、屏闪）。</li>' +
+    '<li><b>每把武器招式都有专属签名特效</b>：太刀月白细弧 + 樱瓣、鬼灯多段枪线 + 鬼火、九幽青焰 + 地裂、日轮日珥弧、铜雀齿轮环、夜枭血羽旋等；与通用刀光叠加，出招即可认出武器。</li>' +
+    '</ul></section>' +
     '<section class="codex-mech wide"><h3>武器被动规则（18 把）</h3>' +
-    '<p>每把武器有且只有一个专属被动，命中即按各自规则触发；多段普攻、飞行道具（箭 / 飞扇 / 剑气 / 火焰波）同样生效。依赖连段位置的被动（如太刀·月华、鸦羽·乱舞、霜羽·连珠、铜雀·机括）以当前连招下标计数；<b>换武器、回合重开、破势</b>会重置计数。被动在暂停菜单、武器栏与图鉴中均可查看。</p>' +
+    '<p>每把武器有且只有一个专属被动，命中即按各自规则触发；多段普攻、飞行道具（箭 / 飞扇 / 剑气 / 火焰波）同样生效。依赖连段位置的被动（如太刀·月华、鸦羽·乱舞、霜羽·连珠、铜雀·机括）以当前连招下标计数；<b>换武器、重开本关、破势</b>会重置计数。被动在暂停菜单、武器栏与图鉴中均可查看。</p>' +
     '<div class="codex-passive-rule"><ul>' +
     passives +
     '</ul></div></section>' +
@@ -1055,10 +1072,6 @@ $('#route').addEventListener('click', (e) => {
 });
 $('#choose').addEventListener('click', openMap);
 $('#back').addEventListener('click', closeMap);
-$('#classic').addEventListener('click', () => {
-  playUi('uiLevel');
-  selectLevel(-1);
-});
 $('#restart').addEventListener('click', rematch);
 $('#pause').addEventListener('click', togglePause);
 $('#arena').addEventListener('click', begin);

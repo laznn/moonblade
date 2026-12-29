@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <meta name="theme-color" content="#140b16" />
     <title>刃月 · 月下对决</title>
-    <script>window.MOONBLADE_BUILD = 'v14';</script>
+    <script>window.MOONBLADE_BUILD = 'v16';</script>
     <link rel="icon" href="assets/crest.svg" />
-    <link rel="stylesheet" href="assets/fonts/brush.css?v=14" />
-    <link rel="stylesheet" href="style.css?v=14" />
-    <link rel="stylesheet" href="campaign.css?v=14" />
-    <script src="assets/bgm/bgm-bank.js?v=14" defer></script>
-    <script src="audio.js?v=14" defer></script>
-    <script src="campaign.js?v=14" defer></script>
-    <script src="duel.js?v=14" defer></script>
-    <script src="scenes.js?v=14" defer></script>
-    <script src="stage.js?v=14" defer></script>
-    <script src="training.js?v=14" defer></script>
-    <script src="game.js?v=14" defer></script>
+    <link rel="stylesheet" href="assets/fonts/brush.css?v=16" />
+    <link rel="stylesheet" href="style.css?v=16" />
+    <link rel="stylesheet" href="campaign.css?v=16" />
+    <script src="assets/bgm/bgm-bank.js?v=16" defer></script>
+    <script src="audio.js?v=16" defer></script>
+    <script src="campaign.js?v=16" defer></script>
+    <script src="duel.js?v=16" defer></script>
+    <script src="scenes.js?v=16" defer></script>
+    <script src="stage.js?v=16" defer></script>
+    <script src="training.js?v=16" defer></script>
+    <script src="game.js?v=16" defer></script>
   </head>
   <body>
     <main id="game" aria-label="刃月，月下对决" data-phase="loading">
@@ -25,7 +25,7 @@
         <div id="world">
           <canvas id="landscape" width="1672" height="941" aria-hidden="true"></canvas>
           <div class="shading"></div>
-          <canvas width="768" height="432" id="action" aria-label="白夜与赤鬼的月下决斗"></canvas>
+          <canvas width="960" height="540" id="action" aria-label="白夜与赤鬼的月下决斗"></canvas>
           <div id="flash"></div>
         </div>
         <div id="hud">
@@ -82,7 +82,6 @@
                     <i></i>
                   </div>
                 </div>
-                <div class="wins" aria-label="白夜胜局"><i></i><i></i></div>
               </div>
             </div>
           </div>
@@ -100,7 +99,7 @@
               <path d="m16 36 7 8-7 7-7-7Zm120 0 7 8-7 7-7-7Z" fill="#f5bd62" />
             </svg>
             <canvas id="time" width="31" height="19" role="timer" aria-label="剩余99秒"></canvas>
-            <div id="round">第一回合</div>
+            <div id="round">第1关</div>
           </div>
           <div class="fighter rival">
             <div class="portrait">
@@ -141,7 +140,6 @@
                     <i></i>
                   </div>
                 </div>
-                <div class="wins" aria-label="赤鬼胜局"><i></i><i></i></div>
               </div>
             </div>
           </div>
@@ -241,7 +239,6 @@
             <div id="weapons"></div>
           </div>
           <div class="options">
-            <button id="classic">经典对决 · 三局两胜</button>
             <button id="back">返回</button>
             <button id="homeMap">返回主页</button>
           </div>
@@ -300,10 +297,8 @@
               <button class="mode-card" data-mode="training">
                 <b>训练模式</b><span>基础教学 · 木桩陪练</span><em>7 节基础课</em>
               </button>
-              <button class="mode-card" data-mode="classic">
-                <b>经典对决</b><span>赤鬼 · 三局两胜</span><em>自由对战</em>
-              </button>
             </div>
+            <p class="start-hint">闯关为单局制：每关只打一局——打赢即过关 / 下一关，落败直接重打本关，一局定胜负。</p>
           </section>
           <section class="start-section">
             <div class="start-label">难度</div>
@@ -335,7 +330,7 @@
             <a href="https://laznn.github.io/armor-division/" target="_blank" rel="noopener">另一款游戏：坦克大战 ARMOR DIVISION ↗</a>
           </p>
           <p class="start-foot start-links" style="opacity: 0.72">
-            <span>v14 · Suno 8-bit 循环配乐</span><span id="start-bgm" style="margin-left: 0.9em"></span>
+            <span>v16 · Suno 8-bit 循环配乐</span><span id="start-bgm" style="margin-left: 0.9em"></span>
           </p>
         </div>
         <div id="start-helpbox" class="start-helpbox" hidden>
@@ -351,8 +346,12 @@
               <div><b>反（被弹反）</b><span>对手弹反后会立刻打出「反」追击；被弹反只硬直 0.3 秒——按 <b>K</b> 弹反这一刀再按 J 反打，或按 <b>L</b> 用无敌帧闪开</span></div>
               <div><b>L</b><span>闪避（无敌帧）；<b>前 L</b> 迎向「突」= 识破；<b>后 L</b> 后撤；平时闪避中按 J = 突进斩；命中的瞬间闪开 = 完美闪避 → 按 J 反击追击</span></div>
               <div><b>S</b><span>按住蓄力，松开释放蓄力斩；蓄满 = 「破」招（霸体 + 破防）</span></div>
-              <div><b>空格</b><span>剑气蓄满后释放奥义（不可格挡）；不同武器奥义不同</span></div>
+              <div><b>空格</b><span>剑气蓄满后释放奥义（不可格挡）；<b>18 把武器奥义各有专属演出，越到后面的关卡越华丽</b>——太刀「月影一闪」= 瞬身到敌人背后一闪斩落</span></div>
+              <div><b>一闪 · 太刀奥义</b><span>「月影一闪」：瞬身到敌人背后，0.13 秒后一闪斩落——消失残影 → 背后现身 → 细白一闪斩线与延迟十字斩 + 月环 + 慢镜；霜月 / 雷切的同名奥义不瞬移，只作正常突进斩</span></div>
+              <div><b>绕背 / 瞬移</b><span>敌人<b>还没挥出</b>（起手阶段）的招会转向追踪背后的你、能打中；<b>已经挥出</b>（攻击 / 收招阶段）的招保持原朝向落空——闪身斩、一闪与绕背的收益；连段下一招会重新面向你</span></div>
+              <div><b>专属演出</b><span>每把武器每一招都叠加专属签名特效（太刀樱瓣、鬼灯多段枪线、九幽青焰地裂、日轮日珥弧、铜雀齿轮环、夜枭血羽旋等），与通用刀光叠加；18 奥义从一闪到「天照·日蚀」各有组合演出</span></div>
               <div><b>武器</b><span>白夜初始携带太刀与折扇；击败每关敌人可夺其兵器（共 18 把，连段/特效/被动/奥义皆不同）；<b>Q / E</b> 或选关界面切换</span></div>
+              <div><b>单局制</b><span>闯关每关只打一局：打赢即结算 / 下一关，落败直接重打本关，<b>一局定胜负</b>；训练模式不结算胜负</span></div>
               <div><b>H 图鉴</b><span>打开「武器图鉴 · 战斗说明」：18 把武器被动、16 关 Boss 节奏表、架势/快慢刀/连招机制；开始页、暂停、选关均可打开</span></div>
               <div><b>Esc / P</b><span>暂停；<b>H</b> 图鉴；<b>M</b> 声音；<b>F</b> 全屏；<b>G</b> 选关（可换武器）</span></div>
             </div>

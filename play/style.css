@@ -1,4 +1,4 @@
-﻿@font-face {
+@font-face {
   font-family: Pixel;
   src: url(assets/fonts/pixel.woff2) format('woff2');
   font-display: swap;
@@ -354,30 +354,7 @@ button:disabled {
 .power.ready div::before {
   animation: charge 0.55s steps(3) infinite alternate;
 }
-.wins {
-  display: flex;
-  gap: 12em;
-}
-.rival .wins {
-  flex-direction: row-reverse;
-}
-.wins i {
-  width: 12em;
-  height: 12em;
-  border: 2em solid #e1ae66;
-  background: #291322;
-  transform: rotate(45deg);
-  box-shadow:
-    0 0 0 2em var(--ink),
-    inset 0 0 0 2em #170e1b;
-}
-.wins i.won {
-  background: #fff2bd;
-  border-color: #ffd357;
-  box-shadow:
-    0 0 0 2em #41261b,
-    0 0 12em #ff9a23;
-}
+/* v15：单局制，旧计分点样式已随 DOM 移除。 */
 #clock {
   position: absolute;
   left: 50%;
@@ -705,7 +682,10 @@ button:disabled {
 .sheet {
   text-align: center;
   position: relative;
-  padding: 31em 48em 37em;
+  /* v16：暂停/结算提示多了一闪/转向/18 奥义行；略收纵向留白并允许极端小屏滚动，避免面板超出视口。 */
+  padding: 25em 48em 29em;
+  max-height: 96%;
+  overflow-y: auto;
   min-width: 466em;
   background: linear-gradient(#281321f7, #150e1cf7);
   border: solid 3em #deb275;
@@ -747,10 +727,10 @@ h1 {
 }
 #tips {
   border-block: 2px solid #694047;
-  padding: 0.7em 0;
+  padding: 0.62em 0;
   font-size: 19em;
   color: #f0c9ad;
-  line-height: 1.8;
+  line-height: 1.68;
 }
 #tips span {
   color: #6bffed;
@@ -1179,7 +1159,8 @@ h1 {
 }
 .start-modes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* v15：只有 闯关 / 训练 两种模式（原 3 列 → 2 列）。 */
+  grid-template-columns: repeat(2, 1fr);
   gap: 0.7em;
 }
 .mode-card {
@@ -1377,10 +1358,11 @@ h1 {
     width: 92%;
   }
 }
-/* —— 十六关 / 宽景（世界 1152，视野 768）/ 武器 —— */
+/* —— 十六关 / 宽景（世界 1152，视野 960 = 960×540 画布）/ 武器 —— */
 #landscape {
   right: auto;
-  width: 150%;
+  /* v15：画面拉远——1152 世界像素铺满 960 视野 = 120%（原 150%）；与 stage.draw 的 -camX/W*100% 平移配套。 */
+  width: 120%;
   height: 100%;
   object-fit: fill;
   object-position: 0 0;
@@ -1799,6 +1781,12 @@ h1 {
 .cw-ult b {
   font-weight: normal;
   color: #fff0c4;
+}
+/* v16：图鉴武器卡「奥义名 — ultNote」的说明文字。 */
+.cw-ult-note {
+  color: #d9bd94;
+  font-size: 0.94em;
+  line-height: 1.5;
 }
 .cw-passive {
   margin-top: 1px;

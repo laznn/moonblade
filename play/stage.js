@@ -2,10 +2,32 @@
 
 const $ = (selector) => document.querySelector(selector);
 const rnd = (a, b) => a + (b - a) * Math.random();
-const FLOOR = 341,
+// v15：视野 960×540（原 768×432），地面 FLOOR=426（原 341）；世界宽仍 1152，镜头平移 0..192。
+const FLOOR = 426,
   W = 1152,
-  H = 432;
-const VW = 768; // 视野宽（16:9 画面）；世界宽 W=1152，镜头横向跟随
+  H = 540;
+const VW = 960; // 视野宽（16:9 画面）；世界宽 W=1152，镜头横向跟随
+// v15：Boss 体型（1.0–3.0× 主角，按「渲染后的站姿身高 = size × 主角身高」验收）。
+// 各角色底图原始身高不同（赤鬼 138 / 霜牙 146 / 蚀日 164 / 白夜 124 世界像素），
+// 因此 bodyK(f) = size × 主角站姿身高 / 该角色底图站姿身高 → 渲染高度比精确等于 route[i].size。
+// 外部环/星/文字的放大系数 = bodyK^0.82（柔和放大，3× → 约 2.1×）。
+const CAM_BIG_BIAS = 16; // 巨型 Boss 给右侧留出的镜头余量（camX 0..192 内），保证 3× Boss 不越右缘
+// 量一张站姿图（frame 0）不透明像素的包围盒高度；用于体型归一化（与 QA 像素测量同一基准）。
+function frameBodyH(art) {
+  const f = art && art[0];
+  if (!f || !f.frame) return 0;
+  try {
+    const cv = f.frame;
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let y0 = 1e9, y1 = -1;
+    for (let y = 0; y < cv.height; y++)
+      for (let x = 0; x < cv.width; x++)
+        if (d[(y * cv.width + x) * 4 + 3] > 24) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return y1 >= y0 ? y1 - y0 + 1 : 0;
+  } catch {
+    return 0;
+  }
+}
 const lowMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六'];
 const rgba = (hex, a) => {
@@ -56,6 +78,7 @@ class HUD {
       current: area.querySelector('em'),
       ghost: area.querySelector('.track i'),
       power: area.querySelector('.power'),
+      // v15：单局制已删除 .wins 胜局点（index.html 不再有该元素）；保留空集合仅为兼容，渲染时容错跳过。
       pips: area.querySelectorAll('.wins i'),
       stamina: area.querySelector('.gauge.stamina'),
       posture: area.querySelector('.gauge.posture'),
@@ -80,11 +103,12 @@ class HUD {
       this.awake = d.awake;
       this.enrage = d.enrage;
       this.practice = d.practice;
+      // v15：单局制——闯关显示「第X关」、训练显示「训练模式」，没有 encounter 的测试对手显示「对战」（不再出现「回合」）。
       $('#round').textContent = d.practice
         ? '训练模式'
         : d.encounter
           ? '第' + (CN_NUM[d.level] || String(d.level + 1)) + '关'
-          : '第' + '一二三'[d.round - 1] + '回合';
+          : '对战';
       $('#boss-stage').textContent = d.encounter?.boss
         ? d.enrage
           ? '终焉'
@@ -114,9 +138,10 @@ class HUD {
         }
         prev.energy = f.energy;
       }
-      if (prev.wins !== d.wins[i]) {
+      // v15：单局制——已移除胜局点 .wins；元素不存在时整段跳过（不访问 pips[0].parentNode，避免 TypeError）。
+      if (pips && pips.length && d.wins && prev.wins !== d.wins[i]) {
         pips.forEach((el, j) => el.classList.toggle('won', j < d.wins[i]));
-        pips[0].parentNode.setAttribute('aria-label', (i ? '赤鬼' : '白夜') + '胜' + d.wins[i] + '局');
+        if (pips[0].parentNode) pips[0].parentNode.setAttribute('aria-label', (i ? '赤鬼' : '白夜') + '胜' + d.wins[i] + '局');
         prev.wins = d.wins[i];
       }
       const { stamina, posture } = this.sides[i];
@@ -302,7 +327,8 @@ const WEAPON_VIEW = {
   amaterasu: { len: 104 },
 };
 // 角色体量系数（武器随角色大小缩放；锚点本身已按各角色原图握点换算）。
-const BODY_K = [1, 1.03, 1.06, 1.1, 1.16];
+// v15：BODY_K 全设 1——角色体型统一由 f.size 在 actor 上下文缩放（避免二次放大）；weaponPose 的 unit 仍取 1。
+const BODY_K = [1, 1, 1, 1, 1];
 
 // 每角色 × 9 帧的握点锚点 [x, y, 角度]（相对脚底；x 朝面向为正，y 向上为负；角度 0=向前平指，负=上扬）。
 // 由各角色旧持刀姿势的握点/刀尖推导：0 待机 / 1、2 跑(2 跳) / 3 举械 / 4 突刺 / 5 下劈 / 6 格挡 / 7 受击 / 8 倒地。
@@ -1969,7 +1995,10 @@ function weaponPose(stage, f, frame, a) {
     }
   }
   // 目标长度与地面限位（武器尖不深插入地面；倒地/下劈时略收）
-  let target = (v.len || 90) * unit * lenK;
+  // v15：大 Boss 的武器随身体 k 放大，但略收一点（k^-0.22），避免 3× Boss 的兵器过度出框/遮挡。
+  const bodyScale = stage && stage.bodyK ? stage.bodyK(f) : f.size || 1;
+  const sizeDamp = bodyScale > 1 ? Math.pow(bodyScale, -0.22) : 1;
+  let target = (v.len || 90) * unit * lenK * sizeDamp;
   const tipY = y + Math.sin(ang) * target;
   if (tipY > 14 && Math.sin(ang) > 0.22) {
     const lim = (14 - y) / Math.sin(ang);
@@ -2232,6 +2261,7 @@ function fxCrescent(c, x, y, r, hh, pal, thick = 28, alpha = 1, tilt = 0, a0 = -
 // 命中时按武器补一点小差异（不改变原 hit 的闪白/速度线/冲击星/法阵/伤害逻辑）。
 function weaponHitFlavor(stage, wid, f, source, sx, sy, wc, wc2, data) {
   const fy = FLOOR;
+  const kx = Math.pow(stage && stage.bodyK ? stage.bodyK(f) : 1, 0.82); // v15：命中附带的环随目标（归一化）体型放大
   switch (wid) {
     case 'raikiri':
       stage.bolt(sx - 26, sy - 30, sx + 24, sy + 22, '#e8d4ff', 0.16);
@@ -2246,15 +2276,15 @@ function weaponHitFlavor(stage, wid, f, source, sx, sy, wc, wc2, data) {
       break;
     case 'eclipse':
     case 'eclipseTrue':
-      stage.ring(sx, sy, '#9a6cff', 86, 0.3, 3);
+      stage.ring(sx, sy, '#9a6cff', 86 * kx, 0.3, 3);
       stage.burst(sx, sy, 8, ['#c9a3ff', '#ffe08a'], 1.1, 'shard');
       break;
     case 'amaterasu':
-      stage.ring(sx, sy, '#ffe27a', 132, 0.36, 4);
+      stage.ring(sx, sy, '#ffe27a', 132 * kx, 0.36, 4);
       stage.burst(sx, sy, 9, ['#fff6c8', '#ffd25a'], 1.1, 'shard');
       break;
     case 'onibi':
-      stage.ring(sx, sy, '#7fffe0', 88, 0.3, 3);
+      stage.ring(sx, sy, '#7fffe0', 88 * kx, 0.3, 3);
       stage.burst(sx, sy, 8, ['#d6fff8', '#7fffe0'], 0.9);
       break;
     case 'karasu':
@@ -2267,7 +2297,7 @@ function weaponHitFlavor(stage, wid, f, source, sx, sy, wc, wc2, data) {
       stage.burst(sx, sy, 8, ['#eaffff', '#bfe9ff'], 1.0);
       break;
     case 'suzaku':
-      stage.ring(sx, sy, '#e8b955', 76, 0.26, 3);
+      stage.ring(sx, sy, '#e8b955', 76 * kx, 0.26, 3);
       stage.burst(sx, sy, 8, ['#d8ffe8', '#e8b955'], 1.1, 'shard');
       break;
     case 'ryusei':
@@ -2275,6 +2305,39 @@ function weaponHitFlavor(stage, wid, f, source, sx, sy, wc, wc2, data) {
       break;
     case 'fan':
       stage.burst(sx, sy, 8, ['#fff3c8', '#ffd76c'], 1.0, 'shard');
+      break;
+    default:
+      break;
+  }
+  // v16：每把武器命中签名（与 slash 签名呼应；奥义命中由 ULT_STYLE/event hit 处理，避免过载）。
+  if (data && data.ult) return;
+  switch (wid) {
+    case 'katana':
+      stage.burst(sx, sy, 7, ['#ffd7e6', '#ffffff'], 0.9, 'shard');
+      break;
+    case 'onimaru':
+      stage.burst(sx, sy, 7, ['#ff7a3a', '#ffe0a0'], 0.95);
+      stage.ring(sx, sy, '#ff8a3a', 68 * kx, 0.24, 2.6);
+      break;
+    case 'shimotsuki':
+      stage.burst(sx, sy, 8, ['#eaffff', '#8feaff'], 0.95, 'shard');
+      stage.ring(sx, sy, '#bff6ff', 74 * kx, 0.26, 2.4);
+      break;
+    case 'meiyaku':
+      stage.bolt(sx + 30, sy - 16, sx - 34, sy + 20, '#b07cff', 0.16);
+      stage.burst(sx, sy, 7, ['#b07cff', '#ffb15c'], 0.95, 'shard');
+      break;
+    case 'eclipseTrue':
+      stage.ring(sx, sy, '#ffe08a', 92 * kx, 0.3, 3);
+      stage.burst(sx, sy, 8, ['#ffe08a', '#b58bff'], 1.05, 'shard');
+      break;
+    case 'rekkigan':
+      stage.burst(sx, sy, 8, ['#c98b5a', '#ffe0b0'], 0.9, 'shard');
+      stage.burst(sx, FLOOR - 4, 6, ['#8a6a4a', '#c9a27a'], 0.5);
+      break;
+    case 'kyuyu':
+      stage.ring(sx, sy, '#6ff2c8', 78 * kx, 0.26, 2.6);
+      stage.burst(sx, sy, 8, ['#6ff2c8', '#d8fff8'], 0.95, 'shard');
       break;
     default:
       break;
@@ -2385,6 +2448,508 @@ function pose(f) {
       return f.y ? 2 : 0;
   }
 }
+// ============================================================================
+// v16：18 把武器奥义专属演出配置（按武器 id；tier 越后越华丽：1 精炼 2 多层 3 全屏+二段 4 天照级）。
+// tier 驱动：屏闪/震屏/暗场强度、全屏要素、二段爆发；weapon id 驱动各自专属组合（见 drawUltWorld / specialBackdrop）。
+// ============================================================================
+const ULT_STYLE = {
+  katana: { tier: 4, kind: 'taito', dim: '#05060f', dimA: 0.78, c1: '#eaf6ff', c2: '#bfe9ff', screen: 'moon', world: ['taito'] },
+  fan: { tier: 1, dim: '#1a1420', dimA: 0.34, c1: '#ffe9a8', c2: '#fff6d8', world: ['fanstorm'] },
+  onimaru: { tier: 1, dim: '#241008', dimA: 0.42, c1: '#ff7a3a', c2: '#ffe0a0', world: ['pillars', 'cracks', 'ember'] },
+  karasu: { tier: 2, dim: '#0c1210', dimA: 0.46, c1: '#53ffba', c2: '#ff3d4d', world: ['shadowcuts', 'feathers'] },
+  shimotsuki: { tier: 2, dim: '#0a1424', dimA: 0.46, c1: '#bfe9ff', c2: '#ffffff', world: ['icemoon', 'frost'] },
+  raikiri: { tier: 2, dim: '#120e24', dimA: 0.46, c1: '#e8d4ff', c2: '#ffffff', world: ['thunder', 'arcs'] },
+  gokuen: { tier: 2, dim: '#220c08', dimA: 0.5, c1: '#ff8a2e', c2: '#ffe9a0', world: ['pillars', 'cracks', 'firering', 'ember'] },
+  eclipse: { tier: 3, dim: '#120a24', dimA: 0.56, c1: '#c9a3ff', c2: '#ffe08a', screen: 'void', world: ['rifts', 'pillars', 'crosscuts'] },
+  meiyaku: { tier: 2, dim: '#140c22', dimA: 0.5, c1: '#b07cff', c2: '#ffb15c', world: ['chains', 'soulring'] },
+  eclipseTrue: { tier: 4, dim: '#06040e', dimA: 0.66, c1: '#ffe08a', c2: '#b58bff', screen: 'blackhole', world: ['blackhole', 'bigarcs', 'rifts', 'pillars'] },
+  onibi: { tier: 3, dim: '#06181a', dimA: 0.52, c1: '#7fffe0', c2: '#fff6c0', world: ['spears', 'ghostfire', 'starburst'] },
+  rekkigan: { tier: 3, dim: '#1e140a', dimA: 0.5, c1: '#ffcf8a', c2: '#c98b5a', world: ['spikes', 'cracks', 'rockfall', 'shockring'] },
+  shimohane: { tier: 3, dim: '#081422', dimA: 0.5, c1: '#bfe9ff', c2: '#ffffff', world: ['arrowrain', 'icering', 'bigarrow'] },
+  yofukuro: { tier: 3, dim: '#1c0810', dimA: 0.52, c1: '#ff8a98', c2: '#ffd0d8', world: ['vortex', 'bloodfeathers', 'rings'] },
+  suzaku: { tier: 3, dim: '#1a1408', dimA: 0.5, c1: '#e8b955', c2: '#d8ffe8', world: ['gears', 'arrowrain', 'bolts'] },
+  ryusei: { tier: 3, dim: '#100a1e', dimA: 0.54, c1: '#c39bff', c2: '#fff1c1', world: ['meteors', 'halberd', 'starring', 'explosion'] },
+  kyuyu: { tier: 3, dim: '#061514', dimA: 0.56, c1: '#6ff2c8', c2: '#d8fff8', world: ['tripleslam', 'ghostpillars', 'cracks', 'shockring'] },
+  amaterasu: { tier: 4, dim: '#1a0e04', dimA: 0.64, c1: '#ffe27a', c2: '#fffbe8', screen: 'eclipse', world: ['sun', 'pillars', 'solarblades', 'explosion', 'ember'] },
+};
+
+// ===== v16：奥义世界空间 helper（岩刺 / 光柱 / 陨石 / 齿轮 / 落箭 / 星爆）=====
+function postV(age, a) {
+  return clamp((age - (a.wind + a.live + 0.1)) / 0.32, 0, 1);
+}
+function fxBigStar(c, x, y, r, col, col2, alpha = 1, rot = 0) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  for (const [rr, w, fill] of [[r, r * 0.16, col], [r * 0.62, r * 0.1, col2]]) {
+    c.fillStyle = fill;
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      const r2 = i % 2 ? w : rr;
+      if (i) c.lineTo(Math.cos(a) * r2, Math.sin(a) * r2 * 0.82);
+      else c.moveTo(Math.cos(a) * r2, Math.sin(a) * r2 * 0.82);
+    }
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+}
+function fxPillar(c, x, baseY, p, w, h, col, col2, alpha = 1) {
+  if (p <= 0) return;
+  const e = easeOut(clamp(p, 0, 1));
+  const hh = h * e;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha * Math.min(1, p * 2.2);
+  const g = c.createLinearGradient(0, baseY - hh, 0, baseY);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(0.25, rgba(col, 0.45));
+  g.addColorStop(0.8, rgba(col, 0.85));
+  g.addColorStop(1, rgba(col2, 0.95));
+  c.fillStyle = g;
+  c.fillRect(x - w * 0.7, baseY - hh, w * 1.4, hh);
+  c.fillStyle = rgba(col2, 0.9);
+  c.fillRect(x - w * 0.28, baseY - hh, w * 0.56, hh);
+  c.fillRect(x - w * 0.1, baseY - hh, w * 0.2, hh);
+  c.globalAlpha = alpha * 0.9 * e;
+  c.fillStyle = rgba(col, 0.6);
+  c.beginPath();
+  c.ellipse(x, baseY, w * 2.2, w * 0.5, 0, 0, TAU);
+  c.fill();
+  for (let i = 0; i < 5; i++) {
+    c.fillStyle = i % 2 ? col : col2;
+    c.fillRect(x + Math.sin(i * 2.1 + baseY * 0.1) * w * 0.9, baseY - hh - (i % 2) * 12, 3, 6);
+  }
+  c.restore();
+}
+function fxSpike(c, x, baseY, p, h, w, col, col2, alpha = 1) {
+  if (p <= 0) return;
+  const e = easeOut(clamp(p, 0, 1));
+  const hh = h * e;
+  c.save();
+  c.globalAlpha = alpha * Math.min(1, p * 2.6);
+  c.fillStyle = col;
+  c.beginPath();
+  c.moveTo(x - w, baseY);
+  c.lineTo(x - w * 0.55, baseY - hh * 0.55);
+  c.lineTo(x - w * 0.16, baseY - hh);
+  c.lineTo(x + w * 0.3, baseY - hh * 0.72);
+  c.lineTo(x + w * 0.5, baseY - hh * 0.42);
+  c.lineTo(x + w, baseY);
+  c.closePath();
+  c.fill();
+  c.fillStyle = col2;
+  c.beginPath();
+  c.moveTo(x - w * 0.32, baseY);
+  c.lineTo(x - w * 0.08, baseY - hh * 0.82);
+  c.lineTo(x + w * 0.12, baseY - hh * 0.66);
+  c.lineTo(x + w * 0.28, baseY);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+function fxMeteor(c, x, y, p, size, col, col2, alpha = 1) {
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  const ang = -0.9;
+  for (let i = 1; i <= 5; i++) {
+    const d = i * size * 1.2;
+    c.fillStyle = i < 3 ? col : col2;
+    c.globalAlpha = alpha * (0.36 - i * 0.05);
+    c.beginPath();
+    c.ellipse(x - Math.cos(ang) * d, y - Math.sin(ang) * d, size * (1.1 - i * 0.12), size * (0.6 - i * 0.07), ang, 0, TAU);
+    c.fill();
+  }
+  c.globalAlpha = alpha;
+  const g = c.createRadialGradient(x - size * 0.2, y - size * 0.2, size * 0.1, x, y, size * 1.5);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.35, col2);
+  g.addColorStop(0.75, col);
+  g.addColorStop(1, rgba(col, 0));
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(x, y, size * 1.5, 0, TAU);
+  c.fill();
+  c.fillStyle = col;
+  c.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU;
+    const rr = size * (0.62 + (i % 2) * 0.3);
+    if (i) c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    else c.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+function fxGearShape(c, x, y, r, rot, col, col2, alpha = 1) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.globalAlpha = alpha;
+  c.fillStyle = col;
+  for (let i = 0; i < 12; i++) {
+    c.rotate(TAU / 12);
+    c.beginPath();
+    c.moveTo(-r * 0.24, -r * 0.78);
+    c.lineTo(0, -r * 1.08);
+    c.lineTo(r * 0.24, -r * 0.78);
+    c.closePath();
+    c.fill();
+  }
+  c.beginPath();
+  c.arc(0, 0, r * 0.8, 0, TAU);
+  c.fill();
+  c.fillStyle = col2;
+  c.beginPath();
+  c.arc(0, 0, r * 0.56, 0, TAU);
+  c.fill();
+  c.fillStyle = '#3a2a16';
+  c.beginPath();
+  c.arc(0, 0, r * 0.42, 0, TAU);
+  c.fill();
+  for (let i = 0; i < 6; i++) {
+    c.rotate(TAU / 6);
+    c.fillStyle = rgba(col2, 0.85);
+    c.fillRect(-r * 0.07, -r * 0.4, r * 0.14, r * 0.2);
+  }
+  c.fillStyle = col2;
+  c.beginPath();
+  c.arc(0, 0, r * 0.12, 0, TAU);
+  c.fill();
+  c.restore();
+}
+function fxArrowFall(c, x, y, p, len, col, col2, alpha = 1) {
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha;
+  c.strokeStyle = col;
+  c.lineWidth = 2.4;
+  c.beginPath();
+  c.moveTo(x, y - len * 1.7);
+  c.lineTo(x, y);
+  c.stroke();
+  c.strokeStyle = col2;
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(x, y - len * 1.6);
+  c.lineTo(x, y - len * 0.2);
+  c.stroke();
+  c.fillStyle = col2;
+  c.beginPath();
+  c.moveTo(x - 5, y - 9);
+  c.lineTo(x, y + 3);
+  c.lineTo(x + 5, y - 9);
+  c.closePath();
+  c.fill();
+  c.fillStyle = col;
+  c.fillRect(x - 4, y - len * 1.55, 8, 4);
+  c.fillStyle = col2;
+  c.fillRect(x - 1, y - len * 1.6, 2, len * 1.5);
+  c.restore();
+}
+
+// ============================================================================
+// v16：每把武器招式签名（WEAPON_SIG，18 项）—— 每次出招由 weaponSig() 叠加专属元素（月白樱瓣/金羽/赤焰余烬/
+// 黑羽双影/冰晶霜雾/电弧雷花/火舌火星/虚空裂痕/锁链残影/黑金裂空/青焰枪线鬼火/碎石岩尘/冰羽箭尾/血羽红弧/
+// 齿轮铜屑/星屑星轨/青焰裂纹/日辉日珥），并对 1–2 个招牌招额外强化（sig 列表）。仅视觉，不改判定。
+// ============================================================================
+const WEAPON_SIG = {
+  katana: { c: '#ffd7e6', c2: '#ffffff', petal: 'sakura', sig: ['cut', 'fastCut', 'slowCut', 'back', 'fastBack', 'slowBack'] },
+  fan: { c: '#ffe6a8', c2: '#fff6d8', petal: 'feather', sig: ['fanslash', 'fanflick', 'fanthrow'] },
+  onimaru: { c: '#ff7a3a', c2: '#ffd9a0', petal: 'ember', sig: ['hcut', 'hslam', 'slowChop'] },
+  karasu: { c: '#53ffba', c2: '#0e1b14', petal: 'blackfeather', sig: ['cut', 'blinkcut', 'tslash', 'tsweep'] },
+  shimotsuki: { c: '#bfe9ff', c2: '#ffffff', petal: 'ice', sig: ['cut', 'diag', 'frostwave'] },
+  raikiri: { c: '#e8d4ff', c2: '#ffffff', petal: 'bolt', sig: ['thrust', 'hchop', 'tstab'] },
+  gokuen: { c: '#ff8a2e', c2: '#ffe9a0', petal: 'flame', sig: ['hslam', 'hchop', 'infernowave'] },
+  eclipse: { c: '#c9a3ff', c2: '#ffe08a', petal: 'void', sig: ['cut', 'beam', 'blinkcut'] },
+  meiyaku: { c: '#b07cff', c2: '#e9dcff', petal: 'chain', sig: ['ssweep', 'scut', 'crouch'] },
+  eclipseTrue: { c: '#ffe08a', c2: '#b58bff', petal: 'rift', sig: ['beam', 'hchop', 'back'] },
+  onibi: { c: '#7fffe0', c2: '#fff6c0', petal: 'ghost', sig: ['pthrust', 'pthrust2', 'psweep', 'crouch'] },
+  rekkigan: { c: '#ffcf8a', c2: '#c98b5a', petal: 'rock', sig: ['jumpcut', 'hslam', 'hchop'] },
+  shimohane: { c: '#bfe9ff', c2: '#ffffff', petal: 'icefeather', sig: ['shotA', 'shotB', 'shotC'] },
+  yofukuro: { c: '#ff8a98', c2: '#ffd0d8', petal: 'blood', sig: ['ssweep', 'scut', 'crouch'] },
+  suzaku: { c: '#e8b955', c2: '#d8ffe8', petal: 'gear', sig: ['shotA', 'shotB', 'shotC', 'psweep'] },
+  ryusei: { c: '#c39bff', c2: '#fff1c1', petal: 'star', sig: ['jumpcut', 'psweep', 'pthrust2', 'hslam'] },
+  kyuyu: { c: '#6ff2c8', c2: '#d8fff8', petal: 'cyanflame', sig: ['hslam', 'hcut', 'jumpcut'] },
+  amaterasu: { c: '#ffe27a', c2: '#fffbe8', petal: 'sun', sig: ['diag', 'beam', 'hchop', 'psweep'] },
+};
+
+// ============================================================================
+// v16：武器招式签名绘制（在 slash() 末尾调用；actor 本地坐标：脚底原点、面向已镜像、已按体型缩放）。
+// 每次出招叠加该武器专属元素；招牌招（WEAPON_SIG[id].sig）额外强化。仅视觉，不改判定。
+// ============================================================================
+function weaponSig(stage, f, w, a, p, kind, mv) {
+  const c = stage.ctx;
+  const sg = WEAPON_SIG[w.id];
+  if (!sg) return;
+  const key = f.attack || '';
+  const isSig = sg.sig.includes(key);
+  const e = easeOut(clamp(p, 0, 1));
+  const q = 1 - p;
+  const low = lowMotion;
+  const N = (n) => (low ? Math.ceil(n * 0.4) : n);
+  const c1 = sg.c, c2 = sg.c2;
+  switch (w.id) {
+    case 'katana': {
+      // 月白细弧 + 樱瓣 + 收刀残月；招牌：cut 居合闪线 / back 收刀残月
+      for (let i = 0; i < N(isSig ? 10 : 5); i++) fxFeather(c, 26 + i * 16 * e + Math.sin(i * 2.1) * 10, -62 + Math.cos(i * 1.7) * 26 - i * 3, 9 + (i % 2) * 3, i * 0.8 + p * 2, i % 2 ? c1 : c2, 0.85 * q);
+      fxLine(c, -18, -66, 30 + 150 * e, -68, '#eaf6ff', 1.6, 0.55 * q);
+      if (isSig && (key === 'cut' || key === 'fastCut' || key === 'slowCut')) {
+        // 居合：极细银白闪线 + 刀尖亮星 + 樱瓣爆散
+        fxLine(c, -34, -62, 40 + 176 * e, -64, '#ffffff', 2.6, 0.9 * q);
+        fxLine(c, 4, -56, 60 + 150 * e, -56, '#bfe9ff', 1.4, 0.7 * q);
+        fxGlow(c, 44 + 150 * e, -64, 26, '#ffffff', 0.75 * q);
+        for (let i = 0; i < N(8); i++) fxFeather(c, 62 + i * 12 * e, -74 + Math.sin(i * 1.9) * 22, 11, i + p * 3, i % 2 ? '#ffd7e6' : '#ffffff', 0.9 * q);
+      }
+      if (isSig && (key === 'back' || key === 'fastBack' || key === 'slowBack')) {
+        // 收刀残月：身后一弯细月牙 + 慢收刀樱瓣
+        fxCrescent(c, -46, -58, 48 + 16 * e, 42 + 12 * e, ['rgba(255,215,230,0.25)', 'rgba(255,240,246,0.78)', '#ffffff'], 12, 0.92 * q, 0.62);
+        for (let i = 0; i < N(6); i++) fxFeather(c, -24 - i * 10 * e, -86 + Math.cos(i * 1.4) * 18, 10, i * 0.9, '#ffd7e6', 0.8 * q);
+      }
+      break;
+    }
+    case 'fan': {
+      // 金骨扇风 + 羽片；招牌 fanthrow/fanslash：金羽旋涡
+      for (let i = 0; i < N(isSig ? 9 : 4); i++) {
+        const aa = -0.9 + i * 0.22 + p * 0.4;
+        fxFeather(c, 42 + Math.cos(aa) * (46 + 26 * e) + (i % 2) * 16, -56 + Math.sin(aa) * (38 + 20 * e), 12 + (i % 3) * 3, aa + 1.1 + p * 2, i % 2 ? c1 : c2, 0.88 * q);
+      }
+      for (let i = 0; i < 3; i++) fxLine(c, 26, -64 + i * 10, 42 + (90 + i * 14) * e, -58 + i * 12, c1, 1.8, 0.5 * q);
+      if (key === 'fanthrow') fxRingLocal(c, 74 + 60 * e, -72, 22 + 34 * e, 22 + 34 * e, c2, 2.4, 0.75 * q);
+      break;
+    }
+    case 'onimaru': {
+      // 赤焰重弧 + 余烬 + 地尘；招牌 hslam/hcut：地面裂纹 + 赤焰余烬爆
+      for (let i = 0; i < N(isSig ? 11 : 6); i++) fxSpark(c, 40 + i * 13 * e + Math.sin(i * 2.3) * 10, -58 + Math.cos(i * 1.6) * 34 - 8, 5 + (i % 3) * 2, i % 2 ? '#ffb347' : '#ffe9a0');
+      if (isSig) {
+        for (let i = 0; i < N(5); i++) fxLine(c, 58 + i * 8, -4, 76 + i * 12 + 28 * e, -6 + (i % 2 ? 5 : -3), i % 2 ? '#ff8a3a' : '#ffd9a0', 2.4, 0.7 * q);
+        fxArc(c, { cx: 58 + 40 * e, cy: -56, r: 92, hh: 74, a0: -1.7, a1: 1.0, thick: 28, tilt: -0.1, pal: ['rgba(255,140,60,0.25)', 'rgba(255,150,70,0.65)', '#fff0c8'], p, grow: 2.4 });
+        for (let i = 0; i < N(6); i++) fxDiamond(c, 96 + i * 12 * e, -8 - (i % 3) * 10 - 10 * e, 3 + (i % 2), '#c98b5a', i + p * 2, 0.8 * q);
+      }
+      break;
+    }
+    case 'karasu': {
+      // 黑羽 + 双影 + 双弧；招牌 cut/blinkcut/tsweep：黑羽双影 + 青绿/赤红双弧
+      for (let i = 0; i < N(isSig ? 11 : 6); i++) fxFeather(c, 36 + i * 14 * e + Math.sin(i * 2.2) * 12, -62 + Math.cos(i * 1.8) * 26, 13 + (i % 2) * 4, i * 0.8 + p * 2.4, i % 2 ? '#0e1b14' : '#2a3a30', 0.9 * q);
+      for (let i = 0; i < N(isSig ? 7 : 3); i++) fxDiamond(c, 46 + i * 15 * e, -64 + Math.sin(i * 1.7) * 28, 2.6 + (i % 2), i % 2 ? '#53ffba' : '#ff5a6a', i + p * 3, 0.85 * q);
+      if (isSig) {
+        fxCrescent(c, 22, -66, 112 + 26 * e, 58 + 14 * e, ['rgba(10,18,14,0.4)', 'rgba(20,30,26,0.7)', '#53ffba'], 16, 0.8 * q, -0.32);
+        fxCrescent(c, 10, -58, 96 + 20 * e, 48 + 10 * e, ['rgba(255,60,80,0.2)', 'rgba(255,80,96,0.6)', '#ff5a6a'], 12, 0.8 * q, 0.3);
+        fxGlow(c, 84 + 40 * e, -62, 34, '#53ffba', 0.5 * q);
+      }
+      break;
+    }
+    case 'shimotsuki': {
+      // 冰晶 + 霜雾 + 冻星光；招牌 cut/diag/frostwave：冰晶爆裂 + 冻星
+      fxMist(c, 48 + 30 * e, -60, 52, '#9fefff66', 0.55 * q);
+      for (let i = 0; i < N(isSig ? 10 : 5); i++) fxDiamond(c, 36 + i * 15 * e + Math.sin(i * 2.1) * 12, -60 + Math.cos(i * 1.7) * 30, 3.4 + (i % 3), i % 2 ? '#eaffff' : '#8feaff', i + p * 2.4, 0.9 * q);
+      if (isSig) {
+        for (let i = 0; i < N(5); i++) fxLine(c, 70 + 30 * e, -62, 70 + 30 * e + Math.cos(i * 1.25) * 26, -62 + Math.sin(i * 1.25) * 26, '#ffffff', 1.8, 0.8 * q);
+        fxRingLocal(c, 70 + 36 * e, -62, 18 + 26 * e, 18 + 26 * e, '#bff6ff', 2.2, 0.75 * q);
+      }
+      break;
+    }
+    case 'raikiri': {
+      // 电弧 + 雷花；招牌 thrust/hchop/tstab：多道电弧 + 雷花星爆
+      for (let i = 0; i < N(isSig ? 5 : 2); i++) fxZig(c, 30 + i * 14, -84 + i * 10, 80 + i * 18 * e + 30 * e, -62 + i * 6, i % 2 ? '#e8d4ff' : '#ffffff', 2.2, 11, i + 2, 5);
+      for (let i = 0; i < N(isSig ? 8 : 4); i++) fxSpark(c, 50 + i * 16 * e, -64 + Math.sin(i * 2.1) * 26, 6 + (i % 2) * 3, i % 2 ? '#e8d4ff' : '#ffffff');
+      if (isSig) fxBigStar(c, 90 + 44 * e, -64, 26 + 16 * e, '#e8d4ff', '#ffffff', 0.85 * q, p * 2);
+      break;
+    }
+    case 'gokuen': {
+      // 火舌 + 火星 + 焦痕；招牌 hslam/hchop/infernowave：火舌弧 + 地面焦痕
+      for (let i = 0; i < N(isSig ? 11 : 6); i++) fxSpark(c, 42 + i * 13 * e, -60 + Math.cos(i * 1.7) * 32 - 8, 5 + (i % 3) * 2, i % 2 ? '#ffb347' : '#ffe9a0');
+      if (isSig) {
+        for (let i = 0; i < 4; i++) {
+          const aa = -1.9 + i * 0.42 + p * 0.5;
+          fxLine(c, 64 + Math.cos(aa) * 22, -56 + Math.sin(aa) * 20, 64 + Math.cos(aa) * (74 + 28 * e), -56 + Math.sin(aa) * (54 + 24 * e), i % 2 ? '#ff8a2e' : '#ffd166', 2.6, 0.72 * q);
+        }
+        fxArc(c, { cx: 58 + 34 * e, cy: -54, r: 86, hh: 68, a0: -1.6, a1: 1.0, thick: 30, tilt: -0.08, pal: ['rgba(255,130,50,0.28)', 'rgba(255,150,70,0.68)', '#fff0c8'], p, grow: 2.6 });
+        c.save();
+        c.globalAlpha = 0.35 * q;
+        c.fillStyle = '#2a140c';
+        c.beginPath();
+        c.ellipse(70 + 30 * e, -3, 44, 7, 0, 0, TAU);
+        c.fill();
+        c.restore();
+      }
+      break;
+    }
+    case 'eclipse': {
+      // 虚空裂痕 + 金紫星屑；招牌 cut/beam/blinkcut：虚空裂口 + 紫金环
+      for (let i = 0; i < N(isSig ? 10 : 5); i++) fxDiamond(c, 38 + i * 15 * e, -62 + Math.cos(i * 1.8) * 28, 3.6 + (i % 2), i % 2 ? '#ffe08a' : '#c9a3ff', i + p * 2.4, 0.88 * q);
+      if (isSig) {
+        c.save();
+        c.globalCompositeOperation = 'source-over';
+        c.globalAlpha = 0.75 * q;
+        c.strokeStyle = '#1a0c2e';
+        c.lineWidth = 10;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(56, -86);
+        c.quadraticCurveTo(84 + 20 * e, -60, 62 + 16 * e, -30);
+        c.stroke();
+        c.restore();
+        fxRingLocal(c, 66 + 38 * e, -60, 26 + 38 * e, 22 + 32 * e, '#ffe08a', 2.6, 0.8 * q);
+        fxRingLocal(c, 66 + 38 * e, -60, 38 + 54 * e, 32 + 44 * e, '#b58bff', 1.8, 0.65 * q);
+      }
+      break;
+    }
+    case 'meiyaku': {
+      // 锁链残影 + 暗雾；招牌 ssweep/scut/crouch：锁链环 + 暗紫环
+      fxMist(c, 56 + 30 * e, -58, 54, '#6a3bb088', 0.55 * q);
+      for (let i = 0; i < N(3); i++) fxChain(c, 26 + i * 12, -58 + i * 6, 74 + i * 22 * e + 40 * e, -56 - i * 12, i % 2 ? '#b07cff' : '#ffb15c', '#e9dcff', 0.72 * q, 12, 6);
+      if (isSig) {
+        for (let i = 0; i < N(5); i++) {
+          const aa = -2.2 + i * 0.55 + p * 1.2;
+          fxChain(c, 34, -58, 34 + Math.cos(aa) * (70 + 40 * e), -58 + Math.sin(aa) * (54 + 30 * e), '#b07cff', '#e9dcff', 0.62 * q, 10, 5);
+        }
+        fxRingLocal(c, 62 + 34 * e, -58, 30 + 46 * e, 26 + 38 * e, '#b07cff', 2.6, 0.78 * q);
+      }
+      break;
+    }
+    case 'eclipseTrue': {
+      // 黑金裂空 + 金环；招牌 beam/hchop/back：黑金裂空弧 + 金环 + 金紫星屑
+      for (let i = 0; i < N(isSig ? 10 : 5); i++) fxDiamond(c, 40 + i * 16 * e, -62 + Math.cos(i * 1.7) * 30, 3.4 + (i % 2), i % 2 ? '#ffe08a' : '#b58bff', i + p * 2.4, 0.88 * q);
+      if (isSig) {
+        fxCrescent(c, 26, -64, 108 + 30 * e, 62 + 16 * e, ['rgba(30,18,54,0.58)', 'rgba(255,224,138,0.78)', '#fffbe8'], 22, 0.88 * q, -0.3);
+        fxCrescent(c, 14, -58, 88 + 22 * e, 48 + 12 * e, ['rgba(181,139,255,0.24)', 'rgba(181,139,255,0.66)', '#e9dcff'], 12, 0.82 * q, 0.28);
+        fxRingLocal(c, 70 + 40 * e, -62, 28 + 42 * e, 24 + 36 * e, '#ffe08a', 3, 0.85 * q);
+        for (let i = 0; i < N(8); i++) fxSpark(c, 50 + i * 15 * e, -64 + Math.sin(i * 2.1) * 30, 6, i % 2 ? '#ffe08a' : '#ffffff');
+      }
+      break;
+    }
+    case 'onibi': {
+      // 青焰枪线 + 鬼火 + 多段枪影；招牌 pthrust/pthrust2/psweep/crouch：多段枪线 / 地火枪扫
+      for (let i = 0; i < N(isSig ? 8 : 4); i++) fxGlow(c, 46 + i * 18 * e, -64 + Math.sin(i * 2.1) * 18, 12 + (i % 2) * 4, i % 2 ? '#7fffe088' : '#fff6c088', 0.7 * q);
+      for (let i = 0; i < N(isSig ? 8 : 4); i++) fxDiamond(c, 50 + i * 17 * e, -66 + Math.cos(i * 1.7) * 22, 3.4 + (i % 2), i % 2 ? '#7fffe0' : '#fff6c0', i + p * 2.4, 0.88 * q);
+      if (isSig && (key === 'pthrust' || key === 'pthrust2' || key === 'thrust' || key === 'fastStab' || key === 'slowStab')) {
+        for (let i = 0; i < N(3); i++) {
+          const yy = -70 + (i - 1) * 9;
+          const xx = -20 + (i === 0 ? 0 : 10) + (i === 0 ? 0 : 0);
+          fxLine(c, 18 + i * 4, yy, 30 + 190 * e + i * 14, yy, i === 1 ? '#ffffff' : '#7fffe0', i === 1 ? 1.8 : 2.6, 0.85 * q);
+        }
+        fxGlow(c, 40 + 190 * e, -70, 26, '#7fffe0', 0.7 * q);
+      }
+      if (isSig && (key === 'crouch' || key === 'psweep' || key === 'fastCrouch')) {
+        for (let i = 0; i < N(6); i++) {
+          const xx = 40 + i * 26 * e;
+          fxGlow(c, xx, -8, 14, i % 2 ? '#7fffe088' : '#fff6c088', 0.7 * q);
+          fxLine(c, xx, -4, xx + 16 + 20 * e, -8 - (i % 3) * 5, '#7fffe0', 2.2, 0.7 * q);
+        }
+      }
+      break;
+    }
+    case 'rekkigan': {
+      // 碎石 + 岩尘 + 裂地；招牌 jumpcut：落地岩刺；hslam/hchop：碎石岩尘 + 裂纹
+      for (let i = 0; i < N(isSig ? 10 : 5); i++) fxDiamond(c, 42 + i * 14 * e, -34 - (i % 4) * 14 - 12 * e, 4 + (i % 3) * 2, i % 2 ? '#c98b5a' : '#ffe0b0', i + p * 2, 0.85 * q);
+      if (key === 'jumpcut') {
+        // 落点岩刺（起跳/下落阶段随进度冒出）
+        if (p > 0.42) {
+          for (let i = 0; i < N(4); i++) fxSpike(c, 54 + i * 26, 0, clamp((p - 0.42) / 0.4 - i * 0.08, 0, 1), 34 + (i % 2) * 16, 10, '#8a6a4a', '#ffcf8a', 0.95);
+        }
+      }
+      if (isSig && (key === 'hslam' || key === 'hchop' || key === 'slowChop')) {
+        for (let i = 0; i < N(5); i++) fxLine(c, 58 + i * 6, -4, 70 + i * 10 + 26 * e, -6 + (i % 2 ? 5 : -3), i % 2 ? '#c98b5a' : '#ffcf8a', 2.4, 0.68 * q);
+        for (let i = 0; i < N(6); i++) fxDiamond(c, 78 + i * 10 * e, -10 - (i % 3) * 12 - 8 * e, 4 + (i % 2), '#c98b5a', i, 0.8 * q);
+      }
+      break;
+    }
+    case 'shimohane': {
+      // 冰羽 + 箭尾霜迹；招牌 shotA/B/C：霜迹 + 冰羽
+      for (let i = 0; i < N(6); i++) fxFeather(c, 52 + i * 16 * e, -70 + Math.sin(i * 1.9) * 20, 11 + (i % 3) * 3, i * 0.7 + p * 2, i % 2 ? '#eaffff' : '#bfe9ff', 0.85 * q);
+      fxMist(c, 70 + 40 * e, -74, 40, '#bfe9ff88', 0.55 * q);
+      if (isSig) {
+        for (let i = 0; i < N(4); i++) fxDiamond(c, 84 + i * 16 * e, -74 + (i % 2 ? -12 : 10), 3.6 + (i % 2), i % 2 ? '#ffffff' : '#8feaff', i + p * 2, 0.86 * q);
+        fxRingLocal(c, 74 + 46 * e, -74, 18 + 26 * e, 20 + 30 * e, '#bfe9ff', 2.2, 0.68 * q);
+      }
+      break;
+    }
+    case 'yofukuro': {
+      // 血羽 + 红弧 + 旋影；招牌 ssweep：血羽旋 + 红弧；scut：红弧
+      for (let i = 0; i < N(isSig ? 11 : 5); i++) fxFeather(c, 44 + i * 13 * e + Math.sin(i * 2.2) * 14, -62 + Math.cos(i * 1.8) * 30, 12 + (i % 3) * 4, i * 0.9 + p * 3, i % 2 ? '#ff8a98' : '#ffd0d8', 0.9 * q);
+      if (isSig && (key === 'ssweep' || key === 'tsweep' || key === 'twinsweep')) {
+        for (let i = 0; i < N(8); i++) {
+          const aa = i * 0.8 + p * 4.2;
+          fxFeather(c, 54 + Math.cos(aa) * (56 + 34 * e), -58 + Math.sin(aa) * (42 + 26 * e), 13 + (i % 2) * 4, aa + 1.5, i % 2 ? '#ff5a6a' : '#ffd0d8', 0.88 * q);
+        }
+        fxCrescent(c, 26, -58, 120 + 24 * e, 58 + 12 * e, ['rgba(255,90,110,0.22)', 'rgba(255,110,126,0.62)', '#ffd0d8'], 18, 0.82 * q, 0.34 + p * 0.4);
+      } else if (isSig) {
+        fxCrescent(c, 24, -60, 102 + 20 * e, 50 + 10 * e, ['rgba(255,90,110,0.22)', 'rgba(255,110,126,0.6)', '#ffd0d8'], 14, 0.82 * q, 0.3);
+      }
+      break;
+    }
+    case 'suzaku': {
+      // 齿轮 + 铜屑 + 机括火花；招牌 shotC/shotA/shotB/psweep：齿轮环 + 铜屑火花
+      for (let i = 0; i < N(isSig ? 9 : 4); i++) fxSpark(c, 48 + i * 13 * e, -74 + Math.cos(i * 1.8) * 26, 4 + (i % 2) * 2, i % 2 ? '#e8b955' : '#d8ffe8');
+      if (isSig) {
+        const gx = key === 'psweep' ? 70 + 34 * e : 74 + 34 * e;
+        fxGearShape(c, gx, -74, 20 + 8 * e, p * 5, '#e8b955', '#fff2c8', 0.88 * q);
+        fxRingLocal(c, gx, -74, 30 + 18 * e, 30 + 18 * e, '#e8b955', 2.2, 0.75 * q);
+        for (let i = 0; i < N(6); i++) fxDiamond(c, gx + Math.cos(i * 1.1) * (34 + 12 * e), -74 + Math.sin(i * 1.1) * (28 + 10 * e), 3 + (i % 2), i % 2 ? '#e8b955' : '#fff2c8', i + p * 2, 0.86 * q);
+      }
+      break;
+    }
+    case 'ryusei': {
+      // 星屑 + 陨石尘 + 星轨；招牌 jumpcut：陨石落点；psweep/pthrust2：星轨
+      for (let i = 0; i < N(isSig ? 9 : 5); i++) fxDiamond(c, 42 + i * 14 * e, -62 + Math.cos(i * 1.8) * 30, 3.4 + (i % 2), i % 2 ? '#f2e8ff' : '#c39bff', i + p * 2.4, 0.88 * q);
+      if (isSig && key === 'jumpcut') {
+        if (p > 0.4) {
+          fxMeteor(c, 62 + 16 * e, -20 - 46 * (1 - e), p, 14 + 4 * e, '#c39bff', '#fff1c1', 0.92);
+          fxRingLocal(c, 72, -3, 26 + 34 * e, 8 + 12 * e, '#c39bff', 2.6, 0.8 * q);
+        }
+      } else if (isSig) {
+        for (let i = 0; i < N(3); i++) {
+          const aa = -0.4 + i * 0.5;
+          fxLine(c, 36, -64, 36 + Math.cos(aa) * (88 + 24 * e), -64 + Math.sin(aa) * (60 + 16 * e), i % 2 ? '#c39bff' : '#fff1c1', 2.2, 0.72 * q);
+        }
+        fxBigStar(c, 84 + 40 * e, -64, 22 + 12 * e, '#c39bff', '#ffffff', 0.82 * q, p * 2);
+      }
+      break;
+    }
+    case 'kyuyu': {
+      // 青焰 + 鬼火 + 裂纹；招牌 hslam/hcut/jumpcut：青焰地裂 + 鬼火
+      for (let i = 0; i < N(isSig ? 10 : 5); i++) {
+        fxGlow(c, 44 + i * 14 * e, -58 + Math.cos(i * 1.7) * 30 - 6, 14 + (i % 2) * 5, i % 2 ? '#6ff2c888' : '#d8fff888', 0.72 * q);
+        fxDiamond(c, 44 + i * 14 * e, -58 + Math.cos(i * 1.7) * 30 - 6, 3.6 + (i % 2), i % 2 ? '#6ff2c8' : '#d8fff8', i + p * 2.4, 0.85 * q);
+      }
+      if (isSig) {
+        for (let i = 0; i < N(5); i++) fxLine(c, 58 + i * 7, -4, 72 + i * 11 + 30 * e, -6 + (i % 2 ? 5 : -3), i % 2 ? '#6ff2c8' : '#d8fff8', 2.4, 0.7 * q);
+        for (let i = 0; i < N(4); i++) fxPillar(c, 66 + i * 24, 0, clamp(p * 1.4 - i * 0.12, 0, 1), 9, 46 + (i % 2) * 16, '#2bd6b8', '#d8fff8', 0.62 * q);
+        fxRingLocal(c, 72 + 26 * e, -4, 28 + 46 * e, 8 + 12 * e, '#6ff2c8', 2.8, 0.82 * q);
+      }
+      break;
+    }
+    case 'amaterasu': {
+      // 日辉 + 金环 + 日珥；招牌 diag：日珥弧；beam：日辉金环
+      fxGlow(c, 48 + 34 * e, -62, 42 + 12 * e, '#ffe27a99', 0.75 * q);
+      for (let i = 0; i < N(isSig ? 11 : 5); i++) {
+        const aa = -2.2 + i * 0.42 + p * 0.6;
+        fxDiamond(c, 48 + Math.cos(aa) * (48 + 30 * e), -62 + Math.sin(aa) * (38 + 22 * e), 3.6 + (i % 2), i % 2 ? '#fffbe8' : '#ffe27a', aa + p * 2, 0.9 * q);
+      }
+      fxRingLocal(c, 52 + 34 * e, -62, 26 + 38 * e, 24 + 34 * e, '#ffe27a', 2.6, 0.78 * q);
+      if (key === 'diag' || key === 'slowDiag' || key === 'fastDiag') {
+        // 日珥弧：金焰弧 + 日冕射线 + 金环
+        fxCrescent(c, 30, -64, 118 + 26 * e, 62 + 14 * e, ['rgba(255,226,122,0.28)', 'rgba(255,210,90,0.72)', '#fffbe8'], 20, 0.88 * q, -0.5);
+        fxSunRays(c, 84 + 38 * e, -64, 36 + 18 * e, 12, '#fff3c0', 0.8 * q, p * 2.2);
+        fxRingLocal(c, 84 + 38 * e, -64, 20 + 26 * e, 20 + 26 * e, '#fffbe8', 2.2, 0.82 * q);
+      } else if (isSig) {
+        fxSunRays(c, 76 + 40 * e, -64, 34 + 16 * e, 10, '#fff3c0', 0.72 * q, p * 2);
+        for (let i = 0; i < N(4); i++) fxLine(c, 30, -86 + i * 12, 42 + 150 * e, -84 + i * 12, '#ffe27a', 2, 0.6 * q);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+
 class Stage {
   constructor() {
     this.ctx = $('#action').getContext('2d');
@@ -2403,14 +2968,15 @@ class Stage {
     this.worldW = W;
     this.camX = W / 2 - VW / 2;
     this.camY = 0;
+    // v15：环境粒子 y 范围跟随新地面（FLOOR=426 / 画面高 540）；x 仍为世界宽 W。
     this.leaves = Array.from({ length: 40 }, (_, i) => ({
       x: rnd(0, W + 20),
-      y: rnd(0, 350),
+      y: rnd(0, FLOOR + 9),
       s: rnd(0.36, 1.28),
       a: i * 5,
       drift: rnd(8, 35),
     }));
-    this.dust = Array.from({ length: 64 }, () => ({ x: rnd(0, W), y: rnd(0, 356), a: rnd(0, 19) }));
+    this.dust = Array.from({ length: 64 }, () => ({ x: rnd(0, W), y: rnd(0, 450), a: rnd(0, 19) }));
     this.clear();
   }
   async load() {
@@ -2449,6 +3015,28 @@ class Stage {
       if (this.levelArt[i]) return;
       this.levelArt[i] = i in elite ? this.variants[elite[i]] : this.library[frames[lvl.unit]];
     });
+    // v15：记录主角与 16 关 Boss 的站姿身高（世界像素，art 裁剪后的 alpha 包围盒高）。
+    this.bodyRef = {
+      hero: frameBodyH(this.hero),
+      bosses: this.levelArt.map((a) => frameBodyH(a)),
+    };
+  }
+  // v15：角色整体缩放系数（围绕脚底）。渲染后站姿身高 = bodyK × 底图身高 = size × 主角身高。
+  // 供 actor / event / label / shadow / echo / camera / weaponPose 共用，也便于 QA 用几何校验。
+  bodyK(f) {
+    const sz = (f && f.size) || 1;
+    const ref = this.bodyRef;
+    if (!ref || !ref.hero || !f) return sz;
+    const base = f.id ? this.enemyArtH || ref.hero : ref.hero;
+    return base > 0 ? (sz * ref.hero) / base : sz;
+  }
+  // 某个角色在当前视野中的「站姿屏幕高度（CSS px）」与体型信息（QA 量测辅助，不参与逻辑）。
+  sizeInfo(f) {
+    const k = this.bodyK(f);
+    const ref = this.bodyRef || { hero: 124, bosses: [] };
+    const base = f.id ? this.enemyArtH || ref.hero : ref.hero;
+    const bodyH = base * k;
+    return { id: f.id, size: f.size || 1, k: +k.toFixed(4), baseWorldH: base, worldH: +bodyH.toFixed(1), screenH: +(bodyH * this.sy).toFixed(1), pxRatio: +(bodyH / (ref.hero || 1)).toFixed(3) };
   }
   enter(d) {
     this.id = d.level;
@@ -2457,12 +3045,18 @@ class Stage {
     this.scenery.paintWide($('#landscape'), d.level);
     const lv = d.level >= 0 ? d.level : 0;
     this.art = [this.hero, this.levelArt[lv] || this.levelArt[0]];
-    this.camX = clamp((d.units[0].x + d.units[1].x) / 2 - VW / 2, 0, W - VW);
+    // v15：当前敌方立绘的站姿身高（供 bodyK 归一化；注意 f.id 只区分玩家/敌方，Boss 关卡由 lv 决定）。
+    this.enemyArtH = (this.bodyRef && this.bodyRef.bosses && this.bodyRef.bosses[lv]) || 0;
+    // v15：巨型 Boss 给镜头右侧留余量（3× → +32），保证 L16 在 960 视野内不被右缘裁掉；不改 WORLD_MAX/命中。
+    const bigK = Math.max(this.bodyK(d.units[0]), this.bodyK(d.units[1]));
+    const camBias = Math.max(0, bigK - 1) * CAM_BIG_BIAS;
+    this.camX = clamp((d.units[0].x + d.units[1].x) / 2 - VW / 2 + camBias, 0, W - VW);
     this.prevX = null;
     this._jc = {};
     const hero = this.level;
     for (const side of this.hud.sides) side.prev = {};
-    $('#place').textContent = d.practice ? '训练场' : d.encounter ? hero.place : '经典对决';
+    // v15：单局制只剩闯关 + 训练；无 encounter（训练/测试对手）显示「训练场」，不再出现「经典对决」。
+    $('#place').textContent = d.encounter && !d.practice ? hero.place : '训练场';
     $('.rival .info b').textContent = d.practice ? '木桩' : hero.name;
     $('.rival .badge').textContent = d.practice ? '陪练' : hero.boss ? 'BOSS' : d.level >= 3 ? '精英' : 'CPU';
     $('.rival .life').setAttribute('aria-valuemax', hero.hp && d.encounter ? hero.hp : 100);
@@ -2497,6 +3091,9 @@ class Stage {
     this.stars = [];
     this.lines = [];
     this.finisher = null;
+    // v16：太刀一闪 / 命中延迟爆 状态（每帧在 update 里推进）。
+    this.taito = null;
+    this.moonBurst = null;
     // v14：跳斩落地缓存；prevX（瞬移前位置）不在这里清——它每帧在 update() 末尾刷新，
     // 清掉会让「出招前先 clear()」的 blink 事件拿不到旧位置（残影会落到错误处）。
     this._jc = {};
@@ -2510,10 +3107,14 @@ class Stage {
     el.style.color = color;
     $('#messages').append(el);
     const rise = this.labels.filter((l) => l.f === f && l.age < 0.5).length * 26;
+    // v15：头顶文字随体型上移（3× Boss：顶到画面上方，clamp 到 HUD 下沿 93，不会掉到脚下）；
+    // 若被 HUD 下沿挡住，则多条提示改为向下错开堆叠（避免「处决/伤害/追击」糊成一团）。
+    const k = this.bodyK(f);
+    const rawY = FLOOR - f.y - (f.id ? this.art[1][0].y + 24 : 143) * this.sy * k - rise;
     this.labels.push({
       el,
       x: f.x,
-      y: Math.max(93, FLOOR - f.y - (f.id ? this.art[1][0].y + 24 : 143) * this.sy - rise),
+      y: rawY < 93 ? 93 + Math.round(rise * 0.92) : rawY,
       age: 0,
       life,
       large,
@@ -2560,7 +3161,8 @@ class Stage {
       wp.ghosts = 0;
       wp.hide = false;
     }
-    this.trails.push({ x: f.x, y: f.y, art: this.art[f.id][frame], dir: f.face, t: 0.148, wp });
+    // v15：残影记录体型 k，绘制时与本体同倍率缩放。
+    this.trails.push({ x: f.x, y: f.y, art: this.art[f.id][frame], dir: f.face, t: 0.148, wp, k: this.bodyK(f) });
   }
   impactStar(x, y, color, size = 40) {
     this.stars.push({ x, y, color, size, t: 0, life: 0.2, rot: rnd(0, Math.PI) });
@@ -2575,6 +3177,9 @@ class Stage {
     const red = ['#ffd869', '#ff6341', '#ff3326'];
     const f = target;
     const fy = FLOOR - (f?.y || 0);
+    // v15：目标/来源体型系数——外部提示环、命中星、速度线、终结十字随 Boss 体型放大并上移到胸口。
+    const fk = f ? this.bodyK(f) : 1;
+    const fkx = Math.pow(fk, 0.72);
     switch (name) {
       case 'hit': {
         const crit = data.ult || data.key === 'counter' || data.key === 'execute';
@@ -2595,8 +3200,9 @@ class Stage {
           data.key === 'frostwave' ||
           data.key === 'fanthrow' ||
           data.guardBreak;
-        const sx = f.x - 15 * source.face;
-        const sy = fy - 68 * this.sy;
+        const srcK = this.bodyK(source);
+        const sx = f.x - 15 * source.face * srcK;
+        const sy = fy - 68 * this.sy * fk;
         const wp = WEAPONS[source.weapon] || WEAPONS.katana;
         const wc = wp.color,
           wc2 = wp.color2 || '#ffffff';
@@ -2629,9 +3235,34 @@ class Stage {
         this.shake = Math.max(this.shake, 4 + weight * 9);
         this.flash = Math.max(this.flash, 0.1 + weight * 0.17);
         this.zoom = Math.max(this.zoom, 0.014 + weight * 0.036);
-        this.impactStar(sx, sy, wc, 24 + weight * 30);
+        this.impactStar(sx, sy, wc, (24 + weight * 30) * fkx);
         if (weight >= 0.5) this.speedLines(sx, sy, 10 + Math.round(weight * 8), wc, 0.18 + weight * 0.07);
-        if (crit && !data.shot) this.finisher = { x: f.x, y: fy - 66 * this.sy, dir: source.face, id: source.id, t: 0 };
+        if (crit && !data.shot) this.finisher = { x: f.x, y: fy - 66 * this.sy * fk, dir: source.face, id: source.id, t: 0, k: fk };
+        // v16：奥义命中按 tier 提升屏闪/震屏/镜头冲击；太刀「月影一闪」走专属：细白一闪 + 延迟十字/月环 + 银白残影。
+        const ust = data.ult ? ULT_STYLE[data.weapon || wp.id] : null;
+        if (ust) {
+          const tb = (ust.tier || 1) - 1;
+          this.flash = Math.max(this.flash, 0.34 + tb * 0.045);
+          this.shake = Math.max(this.shake, 14 + tb * 2.6);
+          this.zoom = Math.max(this.zoom, 0.052 + tb * 0.009);
+        }
+        if (data.ult && (data.weapon || wp.id) === 'katana' && data.key === 'moon') {
+          // 巨型 Boss 目标时略收屏闪/环径，避免整屏过曝（仍保持极亮/利落）。
+          const bigT = fk > 1.6;
+          this.flash = Math.max(this.flash, bigT ? 0.4 : 0.52);
+          this.shake = Math.max(this.shake, 18);
+          this.zoom = Math.max(this.zoom, 0.085);
+          if (this.finisher) this.finisher.moon = true;
+          this.moonBurst = { x: f.x, y: fy - 66 * this.sy * fk, k: fk, dir: source.face, t: 0, life: 0.95 };
+          if (this.taito) { this.taito.fired = true; this.taito.hitAt = this.taito.t; }
+          const artT = this.art[source.id] && this.art[source.id][4];
+          if (artT) this.trails.push({ x: source.x - 30 * source.face, y: source.y || 0, art: artT, dir: source.face, t: 0.42, wp: null, silver: true, k: srcK });
+          this.speedLines(sx, sy, bigT ? 16 : 24, '#eaf6ff', 0.42);
+          this.bolt(f.x - 150 * source.face * srcK, sy, f.x + 150 * source.face * srcK, sy, '#eaf6ff', 0.2);
+          this.ring(f.x, sy, '#ffffff', (bigT ? 160 : 230) * fkx, 0.5, 3);
+          this.ring(f.x, sy, '#9fc4ff', (bigT ? 104 : 150) * fkx, 0.38, 5);
+          this.ring(f.x, sy, '#0b0714', 90 * fkx, 0.3, 7);
+        }
         this.burst(
           sx,
           sy,
@@ -2644,11 +3275,11 @@ class Stage {
           sx,
           sy,
           data.grab ? '#ff9b6a' : wc,
-          data.ult ? 150 : data.grab ? 78 : data.shot ? 58 : 96,
+          (data.ult ? 150 : data.grab ? 78 : data.shot ? 58 : 96) * fkx,
           0.34,
           data.ult ? 7 : 4,
         );
-        if (data.ult) this.ring(sx, sy, '#ffffff', 190, 0.42, 3);
+        if (data.ult) this.ring(sx, sy, '#ffffff', 190 * fkx, 0.42, 3);
         // 武器特性/招式专属命中特效：冰屑、日轮金环、扇羽、锁镰/双镰的锁链拉拽。
         const trait = data.trait || wp.trait || '';
         if (trait === 'frost') this.burst(sx, sy, 10, ['#d8fbff', '#7fe6ff', '#ffffff'], 1.15, 'shard');
@@ -2657,7 +3288,7 @@ class Stage {
           this.burst(sx, sy, 8, ['#fff6c8', '#ffd25a'], 1.0, 'shard');
         }
         if (trait === 'fan') this.burst(sx, sy, 10, ['#fff6d8', '#ffd76c', '#ffeaa8'], 1.15, 'shard');
-        if (data.pull) this.bolt(source.x + 16 * source.face, FLOOR - (source.y || 0) - 62 * this.sy, sx, sy, wc, 0.2);
+        if (data.pull) this.bolt(source.x + 16 * source.face * srcK, FLOOR - (source.y || 0) - 62 * this.sy * srcK, sx, sy, wc, 0.2);
         // v12：按武器补一点命中差异（不改变原有闪白/速度线/冲击星/法阵逻辑）
         weaponHitFlavor(this, data.weapon || wp.id || 'katana', f, source, sx, sy, wc, wc2, data);
         this.label(
@@ -2674,12 +3305,12 @@ class Stage {
       case 'zap': {
         // 雷切：第 3 击引来的落雷
         const zx = f.x + rnd(-10, 10),
-          zy = fy - 64 * this.sy;
+          zy = fy - 64 * this.sy * fk;
         this.bolt(f.x + rnd(-36, 36), FLOOR - f.y - 268, zx, zy, '#d9b8ff', 0.22);
         this.bolt(f.x + rnd(-60, 60), FLOOR - f.y - 300, zx, zy, '#ffffff', 0.16);
         this.burst(zx, zy, 26, ['#ffffff', '#e8d4ff', '#b47bff'], 1.5);
-        this.ring(zx, zy, '#cfb0ff', 74, 0.28, 4);
-        this.impactStar(zx, zy, '#e8d4ff', 46);
+        this.ring(zx, zy, '#cfb0ff', 74 * fkx, 0.28, 4);
+        this.impactStar(zx, zy, '#e8d4ff', 46 * fkx);
         this.shake = Math.max(this.shake, 9);
         this.flash = Math.max(this.flash, 0.24);
         this.zoom = Math.max(this.zoom, 0.03);
@@ -2688,24 +3319,24 @@ class Stage {
       }
       case 'guard':
       case 'parry': {
-        const gx = f.x + 18 * f.face,
-          gy = FLOOR - f.y - 61 * this.sy;
+        const gx = f.x + 18 * f.face * fk,
+          gy = FLOOR - f.y - 61 * this.sy * fk;
         this.burst(gx, gy, name === 'guard' ? 22 : 64, name === 'guard' ? gold : cyan, name === 'parry' ? 1.25 : 1);
         if (name === 'parry') this.burst(gx, gy, 14, ['#ffffff', '#aefbff'], 1.7, 'shard');
-        this.ring(gx, gy, name === 'guard' ? '#ffd27a' : '#9ffcff', name === 'guard' ? 54 : 130, name === 'guard' ? 0.24 : 0.4, name === 'guard' ? 3 : 6);
+        this.ring(gx, gy, name === 'guard' ? '#ffd27a' : '#9ffcff', (name === 'guard' ? 54 : 130) * fkx, name === 'guard' ? 0.24 : 0.4, name === 'guard' ? 3 : 6);
         if (name === 'guard' && f.id) this.label(f, '反击', '#ffdd95', 0.38);
         if (name === 'parry') {
           this.shake = Math.max(this.shake, 12);
           this.flash = Math.max(this.flash, 0.36);
           this.zoom = Math.max(this.zoom, 0.05);
-          this.impactStar(gx, gy, '#9ffcff', 62);
+          this.impactStar(gx, gy, '#9ffcff', 62 * fkx);
           this.speedLines(gx, gy, 16, '#d2fbff', 0.28);
           if (f.id) {
             // 敌人弹反白夜：提示真正的应对方式，别再误标成「完美弹反 / 追击·J」。
             this.label(f, '弹反!', '#ffd27a', 0.8, true);
             if (source) {
               this.label(source, '被弹反 · K 弹反 / L 闪避', '#ffe2b8', 1.0);
-              this.ring(source.x + 12 * source.face, FLOOR - (source.y || 0) - 62 * this.sy, '#ffd27a', 76, 0.34, 4);
+              this.ring(source.x + 12 * source.face * this.bodyK(source), FLOOR - (source.y || 0) - 62 * this.sy * this.bodyK(source), '#ffd27a', 76 * Math.pow(this.bodyK(source), 0.82), 0.34, 4);
             }
           } else {
             this.label(f, '完美弹反', '#96ffff', 0.75);
@@ -2718,19 +3349,19 @@ class Stage {
         break;
       }
       case 'guardbreak': {
-        const gy = fy - 62 * this.sy;
+        const gy = fy - 62 * this.sy * fk;
         const postureBreak = !!(data && data.posture);
         const self = !f.id;
         if (postureBreak || self) {
           // v14：己方架势打满（breakPlayerPosture）→「架势失衡」；data.damage 可能缺省，不能再拼出 NaN。
           this.burst(f.x, gy, 36, ['#ffe9b0', '#ffb14a', '#ff6a3a'], 1.25);
           this.burst(f.x, gy, 14, ['#ffe9b0', '#c88a52'], 1.5, 'shard');
-          this.ring(f.x, gy, '#ffcf6a', 118, 0.36, 6);
-          this.ring(f.x, gy, '#ff5a4e', 76, 0.28, 3);
+          this.ring(f.x, gy, '#ffcf6a', 118 * fkx, 0.36, 6);
+          this.ring(f.x, gy, '#ff5a4e', 76 * fkx, 0.28, 3);
           this.shake = Math.max(this.shake, 11);
           this.flash = Math.max(this.flash, 0.22);
           this.zoom = Math.max(this.zoom, 0.04);
-          this.impactStar(f.x, gy, '#ffcf6a', 54);
+          this.impactStar(f.x, gy, '#ffcf6a', 54 * fkx);
           this.speedLines(f.x, gy, 12, '#ffe4ae', 0.24);
           this.label(f, self ? '架势失衡' : '破势', '#ffe9a8', 0.95, true);
           if (self) this.label(f, '破绽 · 受伤 +50%', '#ffd27a', 0.82);
@@ -2738,11 +3369,11 @@ class Stage {
         } else {
           this.burst(f.x, gy, 40, ['#fff3c0', '#ffb14a', '#ff5a36'], 1.35);
           this.burst(f.x, gy, 16, ['#ffe9b0', '#c88a52'], 1.6, 'shard');
-          this.ring(f.x, gy, '#ffcf6a', 110, 0.34, 5);
+          this.ring(f.x, gy, '#ffcf6a', 110 * fkx, 0.34, 5);
           this.shake = Math.max(this.shake, 12);
           this.flash = Math.max(this.flash, 0.24);
           this.zoom = Math.max(this.zoom, 0.042);
-          this.impactStar(f.x, gy, '#ffcf6a', 56);
+          this.impactStar(f.x, gy, '#ffcf6a', 56 * fkx);
           this.speedLines(f.x, gy, 12, '#ffe4ae', 0.24);
           this.label(f, '破防', '#ffd27a', 0.74, true);
           if (data && typeof data.damage === 'number') this.label(f, '−' + data.damage, '#ffe4ae', 0.5);
@@ -2750,18 +3381,20 @@ class Stage {
         break;
       }
       case 'clash': {
+        const ck = Math.max(fk, this.bodyK(source));
+        const ckx = Math.pow(ck, 0.82);
         const mx = (f.x + source.x) / 2,
-          my = FLOOR - (f.y + source.y) / 2 - 66 * this.sy;
+          my = FLOOR - (f.y + source.y) / 2 - 66 * this.sy * ck;
         this.burst(mx, my, 66, ['#ffffff', '#ffe9a8', '#ffb347'], 1.6);
         this.burst(mx, my, 20, ['#ffffff', '#ffd27a'], 1.9, 'shard');
-        this.ring(mx, my, '#fff3c9', 176, 0.42, 8);
-        this.ring(mx, my, '#ffffff', 112, 0.3, 4);
+        this.ring(mx, my, '#fff3c9', 176 * ckx, 0.42, 8);
+        this.ring(mx, my, '#ffffff', 112 * ckx, 0.3, 4);
         this.bolt(f.x, my, source.x, my - 20, '#ffe9a8');
         // 拼刀是一个「互相试探」的节拍：镜头冲击更重、滞留更久
         this.shake = Math.max(this.shake, 16);
         this.flash = Math.max(this.flash, 0.28);
         this.zoom = Math.max(this.zoom, 0.06);
-        this.impactStar(mx, my, '#ffe9a8', 78);
+        this.impactStar(mx, my, '#ffe9a8', 78 * ckx);
         this.speedLines(mx, my, 22, '#fff3c9', 0.36);
         this.label(f, '拼刀', '#fff7cd', 0.9, true);
         this.label(f, '追击 · J', '#ffe9a8', 1.0);
@@ -2771,18 +3404,18 @@ class Stage {
         const sy = FLOOR;
         this.burst(f.x, sy, 30, ['#ffb07a', '#d9805a', '#ffe0b0'], 1.05);
         this.burst(f.x, sy, 18, ['#ffe4bd', '#c98b6b'], 1.2, 'shard');
-        this.ring(f.x, sy, '#ffd9a0', 122, 0.3, 5);
-        this.ring(f.x, sy, '#ffffff', 70, 0.22, 3);
+        this.ring(f.x, sy, '#ffd9a0', 122 * fkx, 0.3, 5);
+        this.ring(f.x, sy, '#ffffff', 70 * fkx, 0.22, 3);
         this.shake = Math.max(this.shake, 10);
         this.zoom = Math.max(this.zoom, 0.03);
-        this.impactStar(f.x, sy - 6, '#ffd9a0', 44);
+        this.impactStar(f.x, sy - 6, '#ffd9a0', 44 * fkx);
         this.speedLines(f.x, sy - 6, 10, '#ffe4bd', 0.2);
         {
           // v12：重武器落地额外震波（战锤/战斧/大太刀/长戟）
           const sw = WEAPONS[f.weapon] || WEAPONS.katana;
           if (sw.family === 'heavy' || sw.family === 'polearm') {
-            this.ring(f.x, FLOOR, sw.color, 168, 0.36, 6);
-            this.ring(f.x, FLOOR, sw.color2 || '#ffffff', 104, 0.26, 3);
+            this.ring(f.x, FLOOR, sw.color, 168 * fkx, 0.36, 6);
+            this.ring(f.x, FLOOR, sw.color2 || '#ffffff', 104 * fkx, 0.26, 3);
             this.burst(f.x, FLOOR - 4, 12, [sw.color, sw.color2 || '#ffffff'], 0.8);
             this.shake = Math.max(this.shake, 12);
             this.zoom = Math.max(this.zoom, 0.03);
@@ -2798,7 +3431,7 @@ class Stage {
           data?.air ? cyan : ['#ff9865', '#c36255', '#ffc286'],
           0.45,
         );
-        if (data?.air) this.ring(f.x, FLOOR - f.y - 10, '#bff7ff', 46, 0.22, 3);
+        if (data?.air) this.ring(f.x, FLOOR - f.y - 10, '#bff7ff', 46 * fkx, 0.22, 3);
         break;
       case 'land': {
         // v14：跳斩落地（f.attack 已收招时用 _jc 兜底）→ 大尘环 + 冲击环 + 震屏，和普通落地区分。
@@ -2816,9 +3449,9 @@ class Stage {
           if (this._jc) this._jc[f.id] = null;
           this.burst(f.x, FLOOR - 4, 16, [sw.color, sw.color2 || '#ffffff', '#ffe0b0'], 0.9);
           this.burst(f.x, FLOOR - 4, 8, ['#fff6e0', sw.color2 || '#ffffff'], 1.35, 'shard');
-          this.ring(f.x, FLOOR - 4, sw.color, 136, 0.32, 5);
-          this.ring(f.x, FLOOR - 4, '#ffffff', 80, 0.22, 3);
-          this.impactStar(f.x, FLOOR - 10, sw.color2 || '#ffffff', 42);
+          this.ring(f.x, FLOOR - 4, sw.color, 136 * fkx, 0.32, 5);
+          this.ring(f.x, FLOOR - 4, '#ffffff', 80 * fkx, 0.22, 3);
+          this.impactStar(f.x, FLOOR - 10, sw.color2 || '#ffffff', 42 * fkx);
           this.speedLines(f.x, FLOOR - 8, 10, '#ffe4bd', 0.22);
           this.shake = Math.max(this.shake, 9);
           this.zoom = Math.max(this.zoom, 0.026);
@@ -2846,29 +3479,48 @@ class Stage {
         const wc2 = isCut ? wb.color2 || '#ffffff' : '#e8d6ff';
         const oldX = this.prevX && typeof this.prevX[f.id] === 'number' ? this.prevX[f.id] : null;
         const fromX = oldX != null && Math.abs(oldX - f.x) > 2 ? oldX : f.x - 42 * (f.face || 1);
-        const cy = fy - 58 * this.sy;
+        const cy = fy - 58 * this.sy * fk;
         this.burst(fromX, cy, isCut ? 34 : 24, isCut ? ['#1a0f26', '#3b2a5a', wc, '#e8d6ff'] : ['#b48cff', '#e8d6ff', '#5a2a9a'], 1.15);
         if (isCut) this.burst(fromX, cy, 10, ['#0d0814', '#241638', '#b48cff'], 1.35, 'shard');
-        this.ring(fromX, cy, isCut ? '#7a4bd6' : '#c9a3ff', isCut ? 104 : 84, 0.3, 4);
+        this.ring(fromX, cy, isCut ? '#7a4bd6' : '#c9a3ff', (isCut ? 104 : 84) * fkx, 0.3, 4);
         if (isCut) {
           // 原位暗影残影（翻转身体，随 t 淡出）
           const art = this.art[f.id] && this.art[f.id][4];
-          if (art) this.trails.push({ x: fromX, y: f.y || 0, art, dir: -(f.face || 1), t: 0.24, wp: null, dark: true });
+          if (art) this.trails.push({ x: fromX, y: f.y || 0, art, dir: -(f.face || 1), t: 0.24, wp: null, dark: true, k: fk });
           // 闪现线：旧位置 → 落点 + 落点小环/速度线
           this.bolt(fromX, cy, f.x, cy, wc, 0.13);
-          this.speedLines(f.x, fy - 62 * this.sy, 10, wc, 0.2);
-          this.ring(f.x, fy - 62 * this.sy, wc, 72, 0.24, 3);
-          this.ring(f.x, fy - 62 * this.sy, wc2, 40, 0.18, 2);
+          this.speedLines(f.x, fy - 62 * this.sy * fk, 10, wc, 0.2);
+          this.ring(f.x, fy - 62 * this.sy * fk, wc, 72 * fkx, 0.24, 3);
+          this.ring(f.x, fy - 62 * this.sy * fk, wc2, 40 * fkx, 0.18, 2);
           this.burst(f.x, cy, 12, ['#1a0f26', wc, wc2], 0.9);
           this.flash = Math.max(this.flash, 0.17);
           this.shake = Math.max(this.shake, 5);
         } else {
           this.flash = Math.max(this.flash, 0.12);
         }
+        // v16：太刀奥义「月影一闪」——起手瞬身：原位黑烟/残影 → 银白闪现线 → 背后现身（暗场由 specialBackdrop 压暗）。
+        if (isCut && wb.id === 'katana' && f.attack === 'moon') {
+          const foeX = this.prevX && typeof this.prevX[1 - (f.id || 0)] === 'number' ? this.prevX[1 - (f.id || 0)] : f.x + 92 * (f.face || 1);
+          this.taito = { t: 0, life: 1.18, fromX, toX: f.x, tx: foeX, y: cy, face: f.face || 1, k: fk, fired: false, hitAt: 0 };
+          this.burst(fromX, cy, 34, ['#07050d', '#1a1026', '#3a2a58', '#8f7fb8'], 1.35);
+          this.burst(fromX, cy, 16, ['#07050d', '#241638'], 1.75, 'shard');
+          this.ring(fromX, cy, '#0b0714', 146 * fkx, 0.38, 9);
+          this.ring(fromX, cy, '#a9c4f5', 116 * fkx, 0.32, 2.5);
+          const artB = this.art[f.id] && this.art[f.id][4];
+          if (artB) this.trails.push({ x: fromX, y: f.y || 0, art: artB, dir: -(f.face || 1), t: 0.4, wp: null, dark: true, k: fk });
+          this.bolt(fromX, cy, f.x, cy, '#ffffff', 0.22);
+          this.bolt(fromX, cy - 10, f.x, cy - 10, '#bfe9ff', 0.16);
+          this.speedLines(f.x, cy, 18, '#eaf6ff', 0.3);
+          this.ring(f.x, cy, '#ffffff', 94 * fkx, 0.3, 2.5);
+          this.ring(f.x, cy, '#8fa8d8', 152 * fkx, 0.26, 4);
+          this.flash = Math.max(this.flash, 0.4);
+          this.shake = Math.max(this.shake, 10);
+          this.zoom = Math.max(this.zoom, 0.06);
+        }
         break;
       }
       case 'chargeStart':
-        this.ring(f.x + 20 * f.face, fy - 62 * this.sy, '#9ff6ff', 44, 0.3, 3);
+        this.ring(f.x + 20 * f.face * fk, fy - 62 * this.sy * fk, '#9ff6ff', 44 * fkx, 0.3, 3);
         break;
       case 'charged':
         this.label(f, '奥义就绪', '#ffe06c', 0.84);
@@ -2881,17 +3533,19 @@ class Stage {
         const slowWarn = !!(attacks[f.attack] && attacks[f.attack].slow);
         const tone = label === '投' ? '#ffd6a8' : label === '突' ? '#c8f0ff' : label === '反' ? '#ffe2b8' : '#fff4d9';
         this.label(f, label, tone, label === '突' ? (slowWarn ? 0.72 : 0.5) : slowWarn ? 0.95 : 0.62, label !== '突' || slowWarn);
-        if (label === '投') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ff9b6a', 62, 0.3, 3);
-        if (label === '突') this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#8fe6ff', slowWarn ? 86 : 54, slowWarn ? 0.42 : 0.26, slowWarn ? 5 : 3);
+        // v15：读招环/文字随体型上移到胸口并放大（大 Boss 的「破/突/反」不会掉在脚边）。
+        const wy = fy - 62 * this.sy * fk;
+        if (label === '投') this.ring(f.x + 26 * f.face * fk, wy, '#ff9b6a', 62 * fkx, 0.3, 3);
+        if (label === '突') this.ring(f.x + 26 * f.face * fk, wy, '#8fe6ff', (slowWarn ? 86 : 54) * fkx, slowWarn ? 0.42 : 0.26, slowWarn ? 5 : 3);
         if (slowWarn) {
           // v14 慢刀起手：外扩警示环 + 地面警示环（看到大环就知道是慢刀：可弹反/闪避/识破，别硬挡）。
-          this.ring(f.x + 22 * f.face, fy - 62 * this.sy, '#ffcf6a', 116, 0.42, 5);
-          this.ring(f.x, FLOOR - 4, '#ff5a2e', 96, 0.36, 3);
+          this.ring(f.x + 22 * f.face * fk, wy, '#ffcf6a', 116 * fkx, 0.42, 5);
+          this.ring(f.x, FLOOR - 4, '#ff5a2e', 96 * fkx, 0.36, 3);
         }
         if (label === '反') {
           // 弹反/格挡后的反击斩：给玩家清楚的读招提示（可弹反、可闪避、可拼刀）。
-          this.ring(f.x + 26 * f.face, fy - 62 * this.sy, '#ffd27a', 74, 0.3, 4);
-          this.speedLines(f.x + 26 * f.face, fy - 62 * this.sy, 8, '#ffe9c2', 0.18);
+          this.ring(f.x + 26 * f.face * fk, wy, '#ffd27a', 74 * fkx, 0.3, 4);
+          this.speedLines(f.x + 26 * f.face * fk, wy, 8, '#ffe9c2', 0.18);
         }
         break;
       }
@@ -2900,19 +3554,19 @@ class Stage {
         this.shake = data?.final ? 16 : 10;
         this.flash = data?.final ? 0.36 : 0.2;
         this.zoom = data?.final ? 0.07 : 0.045;
-        this.burst(f.x, FLOOR - 50, data?.final ? 96 : 68, [this.level.hue, '#fff6b3'], 1.42);
-        this.ring(f.x, FLOOR - 70, this.level.hue, data?.final ? 240 : 180, 0.6, data?.final ? 9 : 6);
-        this.speedLines(f.x, FLOOR - 80, data?.final ? 22 : 14, '#fff0b0', data?.final ? 0.42 : 0.3);
-        if (data?.final) this.bolt(f.x - 200, FLOOR - 200, f.x + 200, 40, '#fff0b0');
+        this.burst(f.x, FLOOR - 50 * fk, data?.final ? 96 : 68, [this.level.hue, '#fff6b3'], 1.42);
+        this.ring(f.x, FLOOR - 70 * fk, this.level.hue, (data?.final ? 240 : 180) * fkx, 0.6, data?.final ? 9 : 6);
+        this.speedLines(f.x, FLOOR - 80 * fk, data?.final ? 22 : 14, '#fff0b0', data?.final ? 0.42 : 0.3);
+        if (data?.final) this.bolt(f.x - 200 * fk, FLOOR - 200 * fk, f.x + 200 * fk, 40, '#fff0b0');
         break;
       case 'cast':
         this.label(f, trials[source].name, this.level.hue, 0.73, true);
-        this.ring(f.x, FLOOR - 60, this.level.hue, 60, 0.3, 3);
+        this.ring(f.x, FLOOR - 60 * fk, this.level.hue, 60 * fkx, 0.3, 3);
         break;
       case 'eruption': {
         const bigKind = ['meteor', 'sun', 'quake', 'lily', 'blossom', 'lava', 'star', 'sword', 'rain', 'chain'].includes(f.kind);
         this.burst(f.x, FLOOR, bigKind ? 36 : 24, [f.color, 'white'], bigKind ? 1.05 : 0.74);
-        this.ring(f.x, FLOOR - 8, f.color, bigKind ? 86 : 62, bigKind ? 0.32 : 0.26, bigKind ? 4 : 3);
+        this.ring(f.x, FLOOR - 8, f.color, (bigKind ? 86 : 62) * fkx, bigKind ? 0.32 : 0.26, bigKind ? 4 : 3);
         if (f.kind === 'meteor' || f.kind === 'sun' || f.kind === 'quake') {
           this.shake = Math.max(this.shake, 8);
           this.flash = Math.max(this.flash, 0.16);
@@ -2922,54 +3576,71 @@ class Stage {
       case 'super': {
         for (const l of this.labels) if (l.f === f && l.el.textContent === '奥义就绪') l.life = 0;
         const pwp = WEAPONS[f.weapon] || WEAPONS.katana;
+        const ust = ULT_STYLE[pwp.id] || null;
         const hue = f.id ? this.level.hue : pwp.color;
         const hue2 = f.id ? '#ffe4ae' : pwp.color2 || '#ffffff';
-        this.ring(f.x, fy - 64 * this.sy, hue, 120, 0.45, 5);
-        this.zoom = Math.max(this.zoom, f.id ? 0.03 : 0.055);
-        this.speedLines(f.x, fy - 64 * this.sy, f.id ? 12 : 20, hue2, f.id ? 0.26 : 0.38);
+        // v16：太刀「月影一闪」——背后现身瞬间：银白细环 + 黑环 + 冷光，不落普通大环；暗场/月轮在 specialBackdrop。
+        if (!f.id && pwp.id === 'katana' && f.attack === 'moon') {
+          const my = fy - 64 * this.sy * fk;
+          this.ring(f.x, my, '#eaf6ff', 92 * fkx, 0.4, 2.4);
+          this.ring(f.x, my, '#9fc4ff', 148 * fkx, 0.34, 1.6);
+          this.ring(f.x, my, '#07050d', 180 * fkx, 0.3, 8);
+          this.zoom = Math.max(this.zoom, 0.075);
+          this.flash = Math.max(this.flash, 0.22);
+          this.speedLines(f.x, my, 18, '#eaf6ff', 0.36);
+          this.label(f, pwp.ultName || '月影一闪', '#eaf6ff', 0.72, true);
+          break;
+        }
+        const tb = ust ? (ust.tier || 1) - 1 : 0;
+        this.ring(f.x, fy - 64 * this.sy * fk, hue, (120 + tb * 26) * fkx, 0.45, 5);
+        if (ust && ust.tier >= 3) this.ring(f.x, fy - 64 * this.sy * fk, '#ffffff', (190 + tb * 20) * fkx, 0.36, 2.4);
+        this.zoom = Math.max(this.zoom, f.id ? 0.03 + tb * 0.006 : 0.055 + tb * 0.008);
+        this.flash = Math.max(this.flash, 0.12 + tb * 0.03);
+        this.speedLines(f.x, fy - 64 * this.sy * fk, (f.id ? 12 : 20) + tb * 6, hue2, f.id ? 0.26 : 0.38);
         this.label(f, f.id ? this.level.skill : pwp.ultName || '月影一闪', hue2, f.id ? 0.81 : 0.52, true);
         break;
       }
       case 'perceive': {
-        const py = FLOOR - f.y - 60 * this.sy;
+        const py = FLOOR - f.y - 60 * this.sy * fk;
+        const pky = FLOOR - (source?.y || 0) - 60 * this.sy * (source ? this.bodyK(source) : 1);
         this.burst(f.x, py, 34, ['#ffffff', '#aefbff', '#6fdcff'], 1.4);
         this.burst(f.x, py, 14, ['#ffffff', '#c8f4ff'], 1.7, 'shard');
-        this.ring(f.x, py, '#aefbff', 130, 0.36, 6);
-        this.ring(f.x, py, '#ffffff', 86, 0.26, 3);
-        this.bolt(source.x, FLOOR - source.y - 60, f.x, FLOOR - f.y - 70, '#c8f4ff');
-        this.ring(f.x, FLOOR - 6, '#aefbff', 90, 0.3, 4);
+        this.ring(f.x, py, '#aefbff', 130 * fkx, 0.36, 6);
+        this.ring(f.x, py, '#ffffff', 86 * fkx, 0.26, 3);
+        this.bolt(source.x, pky, f.x, py - 10, '#c8f4ff');
+        this.ring(f.x, FLOOR - 6, '#aefbff', 90 * fkx, 0.3, 4);
         this.shake = Math.max(this.shake, 13);
         this.flash = Math.max(this.flash, 0.3);
         this.zoom = Math.max(this.zoom, 0.05);
-        this.impactStar(f.x, py, '#aefbff', 62);
+        this.impactStar(f.x, py, '#aefbff', 62 * fkx);
         this.speedLines(f.x, py, 16, '#c8f4ff', 0.3);
         this.label(f, '识破', '#aefbff', 0.86, true);
         break;
       }
       case 'stagger': {
-        const sy = fy - 64 * this.sy;
+        const sy = fy - 64 * this.sy * fk;
         const self = !f.id;
         // v14：敌方「破势」→ 长僵直、可处决；己方若被 send('stagger') 也走同一表现（标签改「失衡」），不报错。
         this.burst(f.x, sy, 48, self ? ['#e6f8ff', '#8fe6ff', '#ffd27a'] : ['#fff3c0', '#ffb14a', '#ff6a3a'], 1.45);
         this.burst(f.x, sy, 20, self ? ['#ffffff', '#c8f4ff'] : ['#ffe9b0', '#ffd27a'], 1.7, 'shard');
-        this.ring(f.x, sy, self ? '#8fe6ff' : '#ffd27a', 150, 0.42, 7);
-        this.ring(f.x, sy, '#ffffff', 100, 0.3, 3);
+        this.ring(f.x, sy, self ? '#8fe6ff' : '#ffd27a', 150 * fkx, 0.42, 7);
+        this.ring(f.x, sy, '#ffffff', 100 * fkx, 0.3, 3);
         this.shake = Math.max(this.shake, 15);
         this.flash = Math.max(this.flash, 0.3);
         this.zoom = Math.max(this.zoom, 0.058);
-        this.impactStar(f.x, sy, self ? '#c8f4ff' : '#ffd27a', 72);
+        this.impactStar(f.x, sy, self ? '#c8f4ff' : '#ffd27a', 72 * fkx);
         this.speedLines(f.x, sy, 18, self ? '#d2fbff' : '#ffe9a8', 0.34);
         this.label(f, self ? '失衡' : '破势', self ? '#c8f4ff' : '#ffe9a8', 1.0, true);
         if (!self) this.label(f, '可处决 · J', '#ffd27a', 0.86);
         break;
       }
       case 'evade': {
-        const py = FLOOR - f.y - 60 * this.sy;
-        this.ring(f.x, py, '#c8f4ff', 126, 0.38, 6);
-        this.ring(f.x, py, '#ffffff', 78, 0.26, 3);
+        const py = FLOOR - f.y - 60 * this.sy * fk;
+        this.ring(f.x, py, '#c8f4ff', 126 * fkx, 0.38, 6);
+        this.ring(f.x, py, '#ffffff', 78 * fkx, 0.26, 3);
         this.burst(f.x, py, 38, ['#ffffff', '#aefbff', '#6fdcff'], 1.35);
         this.burst(f.x, py, 12, ['#ffffff', '#c8f4ff'], 1.7, 'shard');
-        this.impactStar(f.x, py, '#aefbff', 56);
+        this.impactStar(f.x, py, '#aefbff', 56 * fkx);
         this.speedLines(f.x, py, 14, '#c8f4ff', 0.3);
         this.shake = Math.max(this.shake, 11);
         this.flash = Math.max(this.flash, 0.24);
@@ -2982,10 +3653,10 @@ class Stage {
         this.label(f, '精力不足', '#ffe8bb', 0.5);
         break;
       case 'revive':
-        this.burst(f.x, FLOOR - 60, 20, ['#9df06a', '#ffffff'], 0.9);
+        this.burst(f.x, FLOOR - 60 * fk, 20, ['#9df06a', '#ffffff'], 0.9);
         break;
       case 'dummyReset':
-        this.burst(f.x, FLOOR - 60, 16, ['#c9b8d8', '#8f7fa6'], 0.8);
+        this.burst(f.x, FLOOR - 60 * fk, 16, ['#c9b8d8', '#8f7fa6'], 0.8);
         break;
       case 'finish':
         this.shake = 6;
@@ -2995,10 +3666,14 @@ class Stage {
   update(dt, d) {
     this.clock += dt;
     if (this.finisher && (this.finisher.t += dt) > 0.48) this.finisher = null;
-    // 镜头横向跟随两人中点（限制在 0…W-VW）
+    // v16：太刀一闪 / 延迟月爆计时（视觉层，不影响判定）。
+    if (this.taito && (this.taito.t += dt) > this.taito.life) this.taito = null;
+    if (this.moonBurst && (this.moonBurst.t += dt) > this.moonBurst.life) this.moonBurst = null;
+    // 镜头横向跟随两人中点（限制在 0…W-VW=192）；v15：巨型 Boss 加右侧留边，3× Boss 贴右缘/武器不出框。
     if (d && d.units) {
       const mid = (d.units[0].x + d.units[1].x) / 2;
-      const target = clamp(mid - VW / 2, 0, W - VW);
+      const bigK = Math.max(this.bodyK(d.units[0]), this.bodyK(d.units[1]));
+      const target = clamp(mid - VW / 2 + Math.max(0, bigK - 1) * CAM_BIG_BIAS, 0, W - VW);
       if (Math.abs(target - this.camX) > 170) this.camX = target;
       else this.camX += (target - this.camX) * (1 - Math.exp(-6.5 * Math.max(0.001, dt)));
     }
@@ -3030,7 +3705,8 @@ class Stage {
     for (const z of this.leaves) {
       z.x += dt * (z.drift + 9 * Math.cos(time * 2 + z.a));
       z.y += dt * (z.s * 22 + 6 * Math.sin(time * 2 + z.a));
-      if (z.y > 354 || z.x > W + 19) {
+      // v15：落叶落到新地面线以下（FLOOR+13=439）再回到上方。
+      if (z.y > FLOOR + 13 || z.x > W + 19) {
         z.x = rnd(-60, W);
         z.y = rnd(-70, -10);
       }
@@ -3075,8 +3751,9 @@ class Stage {
     if (!front) {
       c.fillStyle = '#ffe6a1';
       for (const p of this.dust) {
+        // v15：金尘 y 范围 360 → 450（覆盖 540 高画面）；x 仍按世界宽 W。
         const x = ((p.x + t * (p.a + 1)) % W) | 0,
-          y = ((p.y + 360 - ((t * 10) % 360)) % 360) | 0;
+          y = ((p.y + 450 - ((t * 10) % 450)) % 450) | 0;
         c.globalAlpha = Math.max(0, Math.cos(t * 2 + p.a)) * 0.74;
         c.fillRect(x, y, p.a > 14 ? 2 : 1, 1);
       }
@@ -3089,7 +3766,7 @@ class Stage {
       c.translate(Math.round(p.x), Math.round(p.y));
       c.rotate(Math.sin(angle) * 1.45);
       c.scale(s, s * (0.25 + 0.75 * Math.abs(Math.cos(angle))));
-      c.globalAlpha = Math.min(1, s * 1.12) * clamp((354 - p.y) / 18, 0, 1);
+      c.globalAlpha = Math.min(1, s * 1.12) * clamp((FLOOR + 13 - p.y) / 18, 0, 1);
       c.fillStyle = '#990a2f';
       c.fillRect(-3, -1, 7, 3);
       c.fillRect(0, 2, 1, 3);
@@ -3116,9 +3793,10 @@ class Stage {
   }
   shadow(f) {
     const c = this.ctx;
+    const k = this.bodyK(f);
     c.save();
     c.translate(f.x, FLOOR + 1);
-    c.scale(1 - f.y / 310, 1);
+    c.scale((1 - f.y / 310) * k, 1);
     for (let i = 0; i < 4; i++) {
       c.fillStyle = '#13091965';
       c.beginPath();
@@ -3140,9 +3818,12 @@ class Stage {
     const art = this.art[f.id][frame];
     const breath = frame === 0 ? Math.round(Math.sin(t * 3.9 + f.id * 3) * 1.6) : 0;
     const hop = f.act === 'run' && !f.y ? Math.round(4 * Math.abs(Math.sin(f.walk * 28))) : 0;
+    // v15：整个角色（身体 + 手持武器 + 挥砍/命中 FX + 残影）围绕脚底统一按 bodyK 放大；
+    // bodyK 已按底图身高归一化 → 渲染后站姿高度比 = route[i].size（L16=3.0×、L2=1.0×）；玩家=1。
+    const bk = this.bodyK(f);
     c.save();
     c.translate(Math.round(f.x), Math.round(FLOOR - f.y) - hop);
-    c.scale(f.face * this.sx, this.sy);
+    c.scale(f.face * this.sx * bk, this.sy * bk);
     // v13：按动作类型给身体一个前冲/压低/后坐的位移（只影响画面；判定仍按 f.x），让连招的每一招体感不同。
     // v14：新增斜斩/回身/蹲/跳/闪身；慢刀前冲更重，快刀更轻；蹲斩身体下压 8–10px。
     if (a && f.act === 'attack') {
@@ -3928,6 +4609,27 @@ class Stage {
     for (let i = 0; i < 4; i++) fxLine(c, -8 + i * 12, -112, 12 + i * 15, 0, c2, 2, 0.42 * (1 - p));
     if (f.y < 34) fxGround(c, 66 * u, Math.max(0.55, p), w, { big: 0.92 });
   } else if (kind === 'ultslash') {
+    // v16：太刀「月影一闪」——极细银白一闪（横断），不是普通大月牙；月环/延迟十字/暗场在 drawTaito + specialCut + specialBackdrop。
+    if (w.id === 'katana' && (f.attack === 'moon' || mv.moon)) {
+      const q = clamp(p * 1.65, 0, 1);
+      const e = easeOut(q);
+      // 目标在本地坐标 +x 方向的距离（瞬移落点 → 敌人中心；L16 为 116，普通 Boss 92）；刀尖/月环必须落在敌人身上。
+      const tl = clamp(this.taito ? (this.taito.tx - f.x) * (f.face || 1) : 96, 40, 180) * u;
+      fxGlow(c, 34 * u, -68 * u, 86 * u, '#e8f6ffcc', 0.62 * (1 - p * 0.45));
+      // 极细三线（外晕/银/白芯）横向贯穿敌人
+      for (const [lw, col, al] of [[16, 'rgba(150,195,255,0.18)', 0.85], [6, 'rgba(205,232,255,0.66)', 0.95], [2, '#ffffff', 1]]) {
+        fxLine(c, -38 * u, -66 * u, (-38 + 188 + tl * 0.9) * u * e, -70 * u, col, lw, al * (1 - p * 0.3));
+      }
+      fxLine(c, 8 * u, -57 * u, (8 + 150 + tl * 0.9) * u * e, -51 * u, '#bfe9ff', 1.6, 0.7 * (1 - p * 0.5));
+      // 刀尖月牙 + 落点月环（落在敌人中心稍外侧）
+      const tx0 = (tl + 34) * u;
+      fxArc(c, { cx: tx0, cy: -68 * u, r: 36 * u, hh: 28 * u, a0: -1.9, a1: 1.1, thick: 14 * u, tilt: 0.2, pal: ['rgba(190,225,255,0.22)', 'rgba(222,240,255,0.7)', '#ffffff'], p: q, grow: 3.6 });
+      fxRingLocal(c, tx0, -68 * u, 26 + 54 * q, 22 + 44 * q, '#ffffff', 2.4, clamp(1.2 - p, 0, 1) * 0.9);
+      fxRingLocal(c, tx0, -68 * u, 40 + 96 * q, 34 + 76 * q, '#9fc4ff', 1.8, clamp(1.05 - p, 0, 1) * 0.8);
+      for (let i = 0; i < (lowMotion ? 4 : 10); i++) fxDiamond(c, 20 * u + i * (tl + 90) * 0.1 * u * e + Math.sin(i * 2.1) * 8, -64 * u + Math.cos(i * 1.7) * 24, 2.6 + (i % 2), i % 2 ? '#ffffff' : '#cfe6ff', i + p * 3, 0.9 * (1 - p * 0.75));
+      fxDust(c, 84 * u, p, '#cfe6ff', lowMotion ? 3 : 6, 120);
+      return;
+    }
     const arc = { cx: 0, cy: -64, r: 216, hh: 88, a0: -1.56, a1: 1.12, thick: 74, tilt: -0.32 };
     arcFx(arc, clamp(p * 1.04, 0, 1));
     arcFx({ ...arc, r: 184, hh: 74, a0: -1.2, a1: 0.96, thick: 34, tilt: -0.22, alpha: 0.9 }, clamp(p * 1.22 - 0.08, 0, 1));
@@ -4036,6 +4738,8 @@ class Stage {
     }
     fxDust(c, 64, p, c1, 9, 165);
   }
+  // v16：每把武器专属招式签名（每次出招叠加 + 招牌招强化）；仅视觉，不改判定。
+  if (!a.ult) weaponSig(this, f, w, a, p, kind, mv);
   }
   specialBackdrop(d) {
     const c = this.ctx;
@@ -4043,19 +4747,202 @@ class Stage {
     for (const f of d.units) {
       const a = attacks[f.attack];
       if (!a?.ult) continue;
+      const w = WEAPONS[f.weapon] || WEAPONS.katana;
+      const ust = ULT_STYLE[w.id] || null;
+      // ===== v16 太刀「月影一闪」：深蓝黑暗场 + 巨大冷月 + 命中瞬间全屏银白细线 =====
+      if (ust && ust.kind === 'taito') {
+        const q = this.taito;
+        const foe = d.units[1 - (f.id || 0)];
+        const tx = (q ? q.tx : foe ? foe.x : f.x + 90) - this.camX;
+        const ty = q ? q.y : FLOOR - 66 * this.sy;
+        let ta = 0;
+        if (q) ta = clamp(q.t / 0.1, 0, 1) * clamp(1 - Math.max(0, q.t - 0.58) / 0.56, 0, 1);
+        else ta = clamp(f.age / Math.max(0.01, a.wind), 0, 1) * clamp(1 - (f.age - a.wind) * 1.4, 0, 1);
+        if (ta <= 0.002) continue;
+        c.save();
+        c.fillStyle = 'rgba(5,7,18,' + (0.76 * ta).toFixed(3) + ')';
+        c.fillRect(0, 0, VW, H);
+        // 冷月：月盘 + 月晕 + 月缘（在目标后方天空）
+        const mx = clamp(tx + 78, 120, VW - 120), my = clamp(ty - 168, 96, 190);
+        const mr = 92 + 10 * ta;
+        const mg = c.createRadialGradient(mx, my, 8, mx, my, mr * 3.1);
+        mg.addColorStop(0, 'rgba(235,245,255,' + (0.62 * ta).toFixed(3) + ')');
+        mg.addColorStop(0.28, 'rgba(180,208,255,' + (0.3 * ta).toFixed(3) + ')');
+        mg.addColorStop(0.62, 'rgba(110,140,215,' + (0.12 * ta).toFixed(3) + ')');
+        mg.addColorStop(1, 'rgba(60,80,150,0)');
+        c.fillStyle = mg;
+        c.fillRect(0, 0, VW, H);
+        c.globalCompositeOperation = 'lighter';
+        c.fillStyle = 'rgba(232,242,255,' + (0.72 * ta).toFixed(3) + ')';
+        c.beginPath();
+        c.arc(mx, my, mr, 0, TAU);
+        c.fill();
+        c.fillStyle = 'rgba(190,210,240,' + (0.3 * ta).toFixed(3) + ')';
+        c.beginPath();
+        c.arc(mx - mr * 0.22, my - mr * 0.16, mr * 0.2, 0, TAU);
+        c.arc(mx + mr * 0.26, my + mr * 0.12, mr * 0.14, 0, TAU);
+        c.arc(mx - mr * 0.1, my + mr * 0.34, mr * 0.11, 0, TAU);
+        c.fill();
+        c.strokeStyle = 'rgba(255,255,255,' + (0.52 * ta).toFixed(3) + ')';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(mx, my, mr + 16, 0, TAU);
+        c.stroke();
+        c.strokeStyle = 'rgba(170,200,255,' + (0.3 * ta).toFixed(3) + ')';
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.arc(mx, my, mr + 38, 0, TAU);
+        c.stroke();
+        // 命中瞬间：全屏横向细银白闪线 + 上下压暗 + 边角速度线
+        if (q && q.fired) {
+          const hb = clamp((q.t - q.hitAt) / 0.16, 0, 1);
+          const hf = clamp(1 - (q.t - q.hitAt - 0.1) / 0.34, 0, 1);
+          if (hb > 0 && hf > 0) {
+            const lenX = VW * 0.5 * easeOut(hb);
+            c.globalAlpha = hf;
+            for (const [lw, col, al] of [[26, 'rgba(140,180,255,0.24)', 0.9], [9, 'rgba(210,232,255,0.62)', 0.95], [2.2, '#ffffff', 1]]) {
+              c.strokeStyle = col;
+              c.lineWidth = lw;
+              c.globalAlpha = hf * al;
+              c.beginPath();
+              c.moveTo(VW / 2 - lenX, ty - 2);
+              c.lineTo(VW / 2 + lenX, ty);
+              c.stroke();
+            }
+            c.globalAlpha = hf * 0.5;
+            c.fillStyle = '#0a0c18';
+            c.fillRect(0, 0, VW, 26 * hf);
+            c.fillRect(0, H - 26 * hf, VW, 26 * hf);
+          }
+        }
+        // 边角速度线（横向流）
+        c.globalAlpha = 1;
+        for (let i = 0; i < 18; i++) {
+          const yy = 30 + ((i * 71 + this.clock * 160) % (H - 60));
+          const len = 60 + ((i * 37) % 130);
+          c.globalAlpha = (0.12 + (i % 3) * 0.07) * ta;
+          c.fillStyle = i % 2 ? '#cfe6ff' : '#8fa8d8';
+          c.fillRect(i % 2 ? 0 : VW - len, yy, len, i % 3 ? 1 : 2);
+        }
+        c.restore();
+        continue;
+      }
+      const tier = ust ? ust.tier || 1 : 1;
       const charge = clamp(f.age / a.wind, 0, 1);
-      const alpha = charge * clamp(1 - (f.age - a.wind) * 2.4, 0, 1);
+      const after = clamp((f.age - a.wind) / Math.max(0.12, a.live + 0.38), 0, 1);
+      // tier1-2：命中后快速退暗；tier3-4：保持暗场到二段爆发再淡出（更「满」）。
+      const env = f.age < a.wind ? charge * 0.86 : tier >= 3 ? 1 - after * 0.86 : clamp(1 - after * 1.5, 0, 1);
+      if (env <= 0.002) continue;
+      const dimA = (ust ? ust.dimA : 0.5) * env;
+      const wc = w.color;
       c.save();
-      c.globalAlpha = alpha;
-      const wc = (WEAPONS[f.weapon] || WEAPONS.katana).color;
-      c.fillStyle = f.id ? '#26000d89' : '#080f2bc2';
+      c.fillStyle = f.id ? '#26000d' : ust ? ust.dim : '#080f2b';
+      c.globalAlpha = dimA;
       c.fillRect(0, 0, VW, H);
       c.fillStyle = f.id ? '#ff7747' : wc;
-      for (let i = 0; i < 45; i++) {
-        const y = (i * 139) % 338;
-        const len = (i * 11 + this.clock * 320) % 155;
-        c.globalAlpha = (i % 5) * 0.1 * alpha;
+      const lineN = 45 + (tier - 1) * 12;
+      for (let i = 0; i < lineN; i++) {
+        const y = (i * 139) % (H - 40);
+        const len = (i * 11 + this.clock * (320 + tier * 40)) % 155;
+        c.globalAlpha = (i % 5) * 0.1 * env;
         c.fillRect(i % 2 ? 0 : VW - len, y, len, (i % 3) + 1);
+      }
+      // ===== 屏幕空间专属天象：日蚀（L16 天照最华丽）/ 黑洞（蚀日·终焉）/ 虚空（蚀日·天罚）=====
+      const foe = d.units[1 - (f.id || 0)];
+      const tx = clamp((foe ? foe.x : f.x) - this.camX, 120, VW - 120);
+      const ty = clamp(FLOOR - 70 * this.sy, 120, H - 120);
+      if (ust && ust.screen === 'eclipse') {
+        // 天照·日蚀：巨大日轮 + 日冕射线 + 黑蚀金环 + 日珥（蓄势放大，命中后逐渐退去；二段再涨）
+        const e2 = f.age < a.wind ? charge : clamp(1 - after, 0, 1);
+        // 日轮放在 HUD 下沿以下（y≈176），避免整颗日蚀被 HUD 挡住；命中后日轮继续放大。
+        const sunX = clamp(tx * 0.32 + VW * 0.5, 280, VW - 280), sunY = 176;
+        const sr = (84 + 50 * e2) * (w.id === 'amaterasu' ? 1.18 : 1);
+        const se = env * (1 + 0.25 * (postV(f.age, a)));
+        c.globalCompositeOperation = 'lighter';
+        const g = c.createRadialGradient(sunX, sunY, sr * 0.2, sunX, sunY, sr * 3.6);
+        g.addColorStop(0, 'rgba(255,250,224,' + (0.92 * se).toFixed(3) + ')');
+        g.addColorStop(0.22, 'rgba(255,226,122,' + (0.64 * se).toFixed(3) + ')');
+        g.addColorStop(0.55, 'rgba(255,150,50,' + (0.28 * se).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(255,120,30,0)');
+        c.fillStyle = g;
+        c.fillRect(0, 0, VW, H);
+        fxSunRays(c, sunX, sunY, sr * 3.1, 28, '#fff3c0', 0.55 * env, this.clock * 0.5);
+        fxSunRays(c, sunX, sunY, sr * 2.2, 16, '#ffe27a', 0.75 * env, -this.clock * 0.8);
+        c.fillStyle = 'rgba(255,251,232,' + (0.95 * env).toFixed(3) + ')';
+        c.beginPath();
+        c.arc(sunX, sunY, sr * 0.72, 0, TAU);
+        c.fill();
+        if (w.id === 'amaterasu' || tier >= 4) {
+          // 日蚀：黑盘遮日 + 金白火环
+          c.globalCompositeOperation = 'source-over';
+          c.fillStyle = 'rgba(14,8,18,' + (0.88 * env).toFixed(3) + ')';
+          c.beginPath();
+          c.arc(sunX, sunY, sr * 0.56, 0, TAU);
+          c.fill();
+          c.globalCompositeOperation = 'lighter';
+          fxRingLocal(c, sunX, sunY, sr * 0.66, sr * 0.66, '#fffbe8', 4.5, 0.95 * env);
+          fxRingLocal(c, sunX, sunY, sr * 0.86, sr * 0.86, '#ffe27a', 3, 0.8 * env);
+          fxRingLocal(c, sunX, sunY, sr * 1.15, sr * 1.15, '#ffab39', 2, 0.6 * env);
+        }
+        for (let i = 0; i < 8; i++) {
+          const aa = -2.7 + i * 0.34 + Math.sin(this.clock * 1.4 + i) * 0.1;
+          const r0 = sr * 0.76, r1 = sr * (1.25 + 0.28 * Math.sin(this.clock * 2.2 + i * 1.7));
+          fxLine(c, sunX + Math.cos(aa) * r0, sunY + Math.sin(aa) * r0 * 0.82, sunX + Math.cos(aa) * r1, sunY + Math.sin(aa) * r1 * 0.82, i % 2 ? '#ffe27a' : '#fffbe8', 3, 0.7 * env);
+        }
+      } else if (ust && ust.screen === 'blackhole') {
+        // 蚀日·终焉：黑洞坍缩（目标处黑盘 + 金环 + 吸积 + 全屏压暗）
+        const e = clamp((f.age - a.wind) / Math.max(0.06, a.live + 0.32), 0, 1);
+        const br = (42 + 88 * easeOut(e)) * Math.pow(this.bodyK(foe || f), 0.5);
+        const bx = clamp(tx, 160, VW - 160), by = clamp(ty, 140, H - 160);
+        const g = c.createRadialGradient(bx, by, br * 0.8, bx, by, br * 4.2);
+        g.addColorStop(0, 'rgba(255,224,138,' + (0.4 * env).toFixed(3) + ')');
+        g.addColorStop(0.35, 'rgba(150,90,230,' + (0.24 * env).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(20,10,40,0)');
+        c.fillStyle = g;
+        c.fillRect(0, 0, VW, H);
+        c.globalCompositeOperation = 'source-over';
+        c.fillStyle = 'rgba(4,2,9,' + (0.94 * env).toFixed(3) + ')';
+        c.beginPath();
+        c.arc(bx, by, br, 0, TAU);
+        c.fill();
+        c.globalCompositeOperation = 'lighter';
+        fxRingLocal(c, bx, by, br * 1.26, br * 1.26 * 0.9, '#ffe08a', 4.5, 0.92 * env);
+        fxRingLocal(c, bx, by, br * 1.62, br * 1.62 * 0.9, '#b58bff', 2.6, 0.75 * env);
+        for (let i = 0; i < 16; i++) {
+          const aa = i * 0.4 + this.clock * 1.2;
+          fxLine(c, bx + Math.cos(aa) * br * 4.0, by + Math.sin(aa) * br * 4.0 * 0.76, bx + Math.cos(aa) * br * 1.5, by + Math.sin(aa) * br * 1.5 * 0.76, i % 2 ? '#ffe08a' : '#b58bff', 2, 0.55 * env);
+        }
+      } else if (ust && ust.screen === 'void') {
+        // 蚀日·天罚：虚空裂口 + 紫金蚀环（目标上方）
+        const e = clamp((f.age - a.wind) / Math.max(0.06, a.live + 0.34), 0, 1);
+        const bx = clamp(tx, 160, VW - 160), by = clamp(ty - 40, 130, H - 170);
+        fxGlow(c, bx, by, 110 + 70 * e, '#7a3bd6aa', 0.55 * env);
+        c.globalCompositeOperation = 'source-over';
+        c.fillStyle = 'rgba(10,5,20,' + (0.82 * env).toFixed(3) + ')';
+        c.beginPath();
+        c.ellipse(bx, by, 44 + 46 * easeOut(e), 64 + 60 * easeOut(e), 0.2, 0, TAU);
+        c.fill();
+        c.globalCompositeOperation = 'lighter';
+        fxRingLocal(c, bx, by, 78 + 66 * e, 104 + 78 * e, '#ffe08a', 4, 0.85 * env);
+        fxRingLocal(c, bx, by, 96 + 88 * e, 128 + 100 * e, '#b58bff', 2.6, 0.7 * env);
+        for (let i = 0; i < 10; i++) {
+          const aa = i * 0.63 + 0.2;
+          fxLine(c, bx + Math.cos(aa) * 60, by + Math.sin(aa) * 80, bx + Math.cos(aa) * (220 + 60 * e), by + Math.sin(aa) * (260 + 70 * e), i % 2 ? '#ffe08a' : '#c9a3ff', 2.2, 0.55 * env);
+        }
+      } else if (tier >= 3) {
+        // 后期奥义通用：目标处径向暗角 + 全屏放射速度线，让画面更「满」。
+        c.globalCompositeOperation = 'lighter';
+        const g = c.createRadialGradient(tx, ty, 20, tx, ty, 360);
+        g.addColorStop(0, rgba(wc, 0.2 * env));
+        g.addColorStop(0.55, rgba(wc, 0.08 * env));
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = g;
+        c.fillRect(0, 0, VW, H);
+        for (let i = 0; i < 14; i++) {
+          const aa = i * 0.45 + this.clock * 0.4;
+          const r0 = 150 + (i % 3) * 40, r1 = r0 + 120 + (i % 4) * 30;
+          fxLine(c, clamp(tx + Math.cos(aa) * r0, 0, VW), clamp(ty + Math.sin(aa) * r0 * 0.74, 0, H), clamp(tx + Math.cos(aa) * r1, 0, VW), clamp(ty + Math.sin(aa) * r1 * 0.74, 0, H), i % 2 ? '#ffffff' : wc, 2, 0.32 * env);
+        }
       }
       c.restore();
     }
@@ -4063,21 +4950,27 @@ class Stage {
   specialCut() {
     if (!this.finisher) return;
     const c = this.ctx,
-      { x, y, id, dir, t } = this.finisher;
-    const colors = id ? ['#ff351b50', '#ff933a98', '#fff6ca'] : ['#27bcff55', '#56f3ff9f', '#efffff'];
+      { x, y, id, dir, t, k: fk } = this.finisher;
+    // v16：太刀一闪 → 银白极细延迟十字（更长、更细、更慢），另叠月环牙；其余保持红/蓝终结十字。
+    const moon = !!this.finisher.moon;
+    const colors = moon ? ['#cfe6ff55', '#eaf6ffb8', '#ffffff'] : id ? ['#ff351b50', '#ff933a98', '#fff6ca'] : ['#27bcff55', '#56f3ff9f', '#efffff'];
+    // v15：终结十字斩随目标体型放大（3× Boss → 约 2.46×），交点落在胸口而非脚下。
+    const sk = Math.pow(fk || 1, 0.82);
+    // 太刀一闪的十字/月环按较柔和的体型系数放大（3× Boss 也能看清细线而非整屏过曝）。
+    const msk = moon ? Math.pow(fk || 1, 0.42) : sk;
     c.save();
     c.translate(x, y);
     c.scale(dir, 1);
     c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 3; i++) {
-      const progress = (t - i * 0.053) / 0.35;
+      const progress = moon ? (t - 0.05 - i * 0.075) / 0.44 : (t - i * 0.053) / 0.35;
       if (progress <= 0 || progress > 1) continue;
       c.save();
-      c.rotate([-0.19, 0.42, -0.92][i]);
-      const length = Math.min(1, 0.3 + progress * 5) * (i === 0 ? 510 : 195);
-      c.globalAlpha = (1 - progress) * (lowMotion ? 0.4 : 1);
+      c.rotate(moon ? [-0.11, 0.62, -0.74][i] : [-0.19, 0.42, -0.92][i]);
+      const length = Math.min(1, 0.3 + progress * 5) * (i === 0 ? (moon ? 590 : 510) : moon ? 250 : 195) * msk;
+      c.globalAlpha = (1 - progress) * (lowMotion ? 0.42 : 1);
       for (let j = 0; j < 3; j++) {
-        const thickness = [22, 7, 3][j] * (1 - progress);
+        const thickness = (moon ? [10, 3.6, 1.6] : [22, 7, 3])[j] * (1 - progress) * (0.72 + 0.28 * msk);
         c.fillStyle = colors[j];
         c.beginPath();
         c.moveTo(-length, 0);
@@ -4085,6 +4978,669 @@ class Stage {
         c.lineTo(length, 0);
         c.lineTo(0, thickness);
         c.fill();
+      }
+      c.restore();
+    }
+    if (moon) {
+      // 延迟月环 + 月牙 + 放射细线（命中后 0.05~0.5s 展开）
+      const q = clamp((t - 0.04) / 0.46, 0, 1);
+      if (q > 0) {
+        const e = easeOut(q);
+        const fade = clamp(1.15 - q, 0, 1);
+        fxRingLocal(c, 0, 0, 70 + 170 * e, (70 + 170 * e) * 0.82, '#ffffff', 3.2, 0.86 * fade);
+        fxRingLocal(c, 0, 0, 108 + 230 * e, (108 + 230 * e) * 0.82, '#9fc4ff', 2, 0.7 * fade);
+        fxCrescent(c, 0, 0, (100 + 92 * e) * msk, (96 + 88 * e) * msk, ['rgba(180,212,255,0.22)', 'rgba(220,238,255,0.8)', '#ffffff'], 15 * msk, 0.9 * fade, -0.06);
+        for (let i = 0; i < 12; i++) {
+          const aa = (i / 12) * TAU + 0.26;
+          const r0 = (150 + 110 * e) * msk, r1 = r0 + (26 + (i % 3) * 18) * msk;
+          fxLine(c, Math.cos(aa) * r0, Math.sin(aa) * r0 * 0.82, Math.cos(aa) * r1, Math.sin(aa) * r1 * 0.82, i % 2 ? '#ffffff' : '#bfe0ff', 2, 0.65 * fade);
+        }
+      }
+      c.restore();
+      return;
+    }
+    c.restore();
+  }
+  // ==========================================================================
+  // v16：18 把武器奥义的世界空间专属演出（按武器 id 各自组合；tier 越后越满、全屏要素/二段爆发越多）。
+  // 仅视觉层：不改任何命中/伤害/判定；lowMotion 时粒子数量按 N() 收敛；所有层由 f.age 驱动，无额外状态。
+  // ==========================================================================
+  drawUltWorld(d) {
+    const c = this.ctx;
+    for (const f of d.units) {
+      const a = attacks[f.attack];
+      if (!a?.ult) continue;
+      const w = WEAPONS[f.weapon] || WEAPONS.katana;
+      const st = ULT_STYLE[w.id];
+      if (!st || st.kind === 'taito') continue; // 太刀一闪在 drawTaito / specialCut / specialBackdrop 中独立绘制
+      const foe = d.units[1 - f.id];
+      const dir = f.face || 1;
+      const tx = foe ? foe.x : f.x + 140 * dir;
+      const ty = FLOOR - (foe?.y || 0) - 62 * this.sy * this.bodyK(foe || f);
+      const fk = foe ? this.bodyK(foe) : 1;
+      const kx = Math.pow(fk, 0.82);
+      const casterX = f.x;
+      const t = f.age, wind = a.wind, live = a.live;
+      const liveP = clamp((t - wind) / Math.max(0.06, live + 0.34), 0, 1);
+      const hit = t >= wind - 0.015;
+      const pre = clamp(t / Math.max(0.01, wind), 0, 1);
+      const post = clamp((t - (wind + live + 0.1)) / 0.32, 0, 1);
+      const env = clamp(1.22 - liveP, 0, 1);
+      const low = lowMotion;
+      const N = (n) => (low ? Math.ceil(n * 0.45) : n);
+      const col = st.c1, col2 = st.c2;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      switch (w.id) {
+        case 'fan': {
+          // 回风·千羽：金羽旋涡（三圈）+ 大扇面 + 羽刃风环
+          for (let i = 0; i < N(16); i++) {
+            const aa = i * 0.9 + this.clock * (1.6 + (i % 3) * 0.3) + (hit ? liveP * 3.2 : 0);
+            const rr = ((hit ? 40 + 150 * easeOut(liveP) : 26 + 26 * pre) + (i % 5) * 24) * kx;
+            fxFeather(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.74, 14 + (i % 3) * 5, aa + 1.2, i % 2 ? '#fff3c8' : '#ffd76c', 0.78 * (hit ? env : pre));
+          }
+          if (hit) {
+            const e = easeOut(liveP);
+            fxFanWedge(c, tx, ty, (130 + 110 * e) * kx, -1.05 + liveP * 0.5, 0.72 + liveP * 0.34, [rgba('#fff3c8', 0.2), rgba('#ffd76c', 0.52), '#fffbe8'], 0.55 * env, 8);
+            fxRingLocal(c, tx, ty, (42 + 150 * e) * kx, (36 + 112 * e) * kx, '#ffe9a8', 3.2, 0.86 * env);
+            fxRingLocal(c, tx, ty, (22 + 92 * e) * kx, (18 + 72 * e) * kx, '#ffffff', 2, 0.72 * env);
+            for (let i = 0; i < N(8); i++) fxLine(c, tx + (i - 4) * 14 * kx, FLOOR - 10, tx + (i - 4) * 30 * kx + Math.sin(i) * 44, FLOOR - 6, '#fff3c8', 2, 0.42 * env);
+          }
+          break;
+        }
+        case 'onimaru': {
+          // 赤焰·裂地：双火柱 + 赤焰弧 + 地面裂纹 + 双震环 + 余烬
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(2); i++) fxPillar(c, tx + (i ? 92 : -74) * kx, FLOOR, clamp(liveP * 1.6 - i * 0.12, 0, 1), 30 * kx, (190 + i * 36) * kx, '#ff6a2a', '#ffe0a0', 0.68 * env);
+            for (let i = 0; i < N(6); i++) {
+              const aa = -2.8 + i * 0.5, rr = (30 + 96 * e + i * 14) * kx;
+              fxLine(c, tx, FLOOR - 4, tx + Math.cos(aa) * rr, FLOOR - 4 + Math.sin(aa) * rr * 0.24, '#ff8a3a', 2.6, 0.7 * env);
+            }
+            fxRingLocal(c, tx, FLOOR - 4, (50 + 170 * e) * kx, (12 + 40 * e) * kx, '#ff8a3a', 3.6, 0.85 * env);
+            fxRingLocal(c, tx, FLOOR - 4, (30 + 100 * e) * kx, (8 + 24 * e) * kx, '#ffe9a0', 2.4, 0.72 * env);
+            for (let i = 0; i < N(12); i++) {
+              const aa = i * 0.55 + 0.3, rr = (40 + ((this.clock * 200 + i * 31) % 140)) * kx;
+              fxSpark(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.6 - 40 * kx, 5 + (i % 3) * 2, i % 2 ? '#ffb347' : '#ffe9a0');
+            }
+          }
+          break;
+        }
+        case 'karasu': {
+          // 千羽·乱舞：6 道交错黑影/红弧 + 黑羽爆散 + 青绿残环
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(6); i++) {
+              const kk = clamp(liveP * 1.6 - i * 0.09, 0, 1);
+              if (kk <= 0) continue;
+              const aa = -2.4 + i * 0.72 + this.clock * 0.5;
+              const rr = (90 + i * 12 + 70 * e) * kx;
+              fxCrescent(c, tx + Math.cos(aa) * 10, ty + Math.sin(aa) * 8 - 8, rr * 0.64, rr * 0.42, ['rgba(10,16,12,0.45)', 'rgba(255,60,80,0.62)', i % 2 ? '#53ffba' : '#ff5a6a'], 16 * kx, 0.85 * env * kk, aa + 1.5, -1.1, 1.1);
+            }
+            for (let i = 0; i < N(14); i++) {
+              const aa = i * 0.85 + liveP * 2, rr = (50 + 150 * e + (i % 4) * 26) * kx;
+              fxFeather(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.75 - 10, 16 + (i % 3) * 5, aa + 1.8, i % 2 ? '#12201a' : '#2a3a30', 0.85 * env);
+            }
+            fxRingLocal(c, tx, ty, (40 + 140 * e) * kx, (34 + 100 * e) * kx, '#53ffba', 2.6, 0.72 * env);
+            fxRingLocal(c, tx, ty, (30 + 90 * e) * kx, (24 + 70 * e) * kx, '#ff5a6a', 2.2, 0.66 * env);
+          }
+          break;
+        }
+        case 'shimotsuki': {
+          // 霜月·寒：巨型冰月牙 + 冰晶爆裂 + 霜雾 + 冻结环
+          if (pre > 0.25 && !hit) fxMist(c, tx, ty, 84 * kx, '#9fefff66', 0.5 * pre);
+          if (hit) {
+            const e = easeOut(liveP);
+            fxCrescent(c, tx - 8 * kx, ty, (130 + 70 * e) * kx, (120 + 60 * e) * kx, ['rgba(120,220,255,0.26)', 'rgba(170,240,255,0.72)', '#ffffff'], 34 * kx, 0.86 * env, -0.12, -1.35, 1.35);
+            fxCrescent(c, tx + 10 * kx, ty - 6, (96 + 44 * e) * kx, (86 + 40 * e) * kx, ['rgba(255,255,255,0.2)', 'rgba(230,250,255,0.7)', '#ffffff'], 16 * kx, 0.82 * env, 0.16, -1.2, 1.2);
+            fxMist(c, tx, ty, (130 + 60 * e) * kx, '#9fefff88', 0.6 * env);
+            for (let i = 0; i < N(12); i++) {
+              const aa = i * 0.52 + 0.4 + liveP, rr = (60 + 90 * e + (i % 3) * 30) * kx;
+              fxDiamond(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.72, 5 + (i % 3) * 2, i % 2 ? '#eaffff' : '#8feaff', aa + liveP * 2, 0.9 * env);
+            }
+            fxRingLocal(c, tx, ty, (70 + 160 * e) * kx, (56 + 120 * e) * kx, '#bff6ff', 3.4, 0.85 * env);
+            fxRingLocal(c, tx, FLOOR - 4, (60 + 140 * e) * kx, (12 + 32 * e) * kx, '#8feaff', 2.6, 0.75 * env);
+            fxRingLocal(c, tx, ty, (40 + 90 * e) * kx, (34 + 76 * e) * kx, '#ffffff', 2, 0.7 * env);
+          }
+          break;
+        }
+        case 'raikiri': {
+          // 雷切·奔雷：多道落雷 + 雷环 + 电弧链 + 紫电残影
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(5); i++) {
+              const pp = clamp(liveP * 2.8 - i * 0.22, 0, 1);
+              if (pp <= 0) continue;
+              const px = tx + (i - 2) * 62 * kx + Math.sin(i * 3.1 + this.clock * 9) * 18;
+              fxZig(c, px, 34, px + Math.sin(i * 2 + this.clock * 12) * 16, ty + (i % 2 ? 20 : -10) * kx, i % 2 ? '#e8d4ff' : '#ffffff', 3.4, 16, i + 2, 7);
+              if (pp > 0.4) {
+                fxRingLocal(c, px, FLOOR - 4, (26 + 60 * e) * kx, (8 + 20 * e) * kx, '#cfb0ff', 2.6, 0.8 * env);
+                fxSpark(c, px, FLOOR - 8, 12 + 6 * (i % 2), '#ffffff');
+              }
+            }
+            for (let i = 0; i < N(5); i++) {
+              const aa = i * 1.25 + liveP * 3;
+              fxZig(c, tx, ty, tx + Math.cos(aa) * (150 + 60 * e) * kx, ty + Math.sin(aa) * (110 + 40 * e) * kx, '#e8d4ff', 2.2, 12, i + 7, 5);
+            }
+            fxGlow(c, tx, ty, 140 * kx, '#e8d4ffaa', 0.55 * env);
+            fxRingLocal(c, tx, ty, (50 + 170 * e) * kx, (42 + 130 * e) * kx, '#e8d4ff', 3.6, 0.85 * env);
+            fxRingLocal(c, tx, ty, (30 + 100 * e) * kx, (26 + 80 * e) * kx, '#ffffff', 2.2, 0.75 * env);
+          }
+          break;
+        }
+        case 'gokuen': {
+          // 焚天·震：三火柱 + 熔岩裂地 + 双焰浪 + 火星雨
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(3); i++) fxPillar(c, tx + (i - 1) * 88 * kx, FLOOR, clamp(liveP * 1.7 - i * 0.12, 0, 1), (30 - Math.abs(i - 1) * 5) * kx, (220 + (i === 1 ? 90 : 0)) * kx, '#ff7a2a', '#ffe9a0', 0.68 * env);
+            for (let k = 0; k < 2; k++) {
+              const qq = clamp(liveP * 1.9 - k * 0.22, 0, 1);
+              if (qq > 0) fxCrescent(c, tx - 20 + k * 46 * kx, ty - 8 - k * 16, (130 + 70 * qq) * kx, (100 + 50 * qq) * kx, ['rgba(255,150,60,0.3)', 'rgba(255,140,60,0.78)', '#fff0c8'], 26 * kx, 0.85 * env * clamp(1.25 - qq * 0.7, 0, 1), -0.2 + k * 0.4, -1.25, 1.05);
+            }
+            for (let i = 0; i < N(8); i++) {
+              const aa = -2.8 + i * 0.5, rr = (36 + 120 * e + i * 15) * kx;
+              fxLine(c, tx, FLOOR - 4, tx + Math.cos(aa) * rr, FLOOR - 4 + Math.sin(aa) * rr * 0.22, i % 2 ? '#ffb347' : '#ff6a2a', 3, 0.72 * env);
+            }
+            fxRingLocal(c, tx, FLOOR - 4, (56 + 190 * e) * kx, (14 + 44 * e) * kx, '#ff8a2e', 4, 0.86 * env);
+            fxRingLocal(c, tx, ty, (50 + 160 * e) * kx, (44 + 124 * e) * kx, '#ffe9a0', 3, 0.8 * env);
+            for (let i = 0; i < N(16); i++) {
+              const aa = i * 0.5 + liveP * 2, rr = (44 + 170 * e + (i % 4) * 26) * kx;
+              fxSpark(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.7 - 30 * kx - ((this.clock * 80 + i * 23) % 60), 5 + (i % 3) * 2, i % 2 ? '#ffb347' : '#ffe9a0');
+            }
+          }
+          break;
+        }
+        case 'eclipse': {
+          // 蚀日·天罚：虚空裂隙 + 多道蚀日剑气/光柱 + 紫金环
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(3); i++) {
+              const pp = clamp(liveP * 2.4 - i * 0.3, 0, 1);
+              if (pp <= 0) continue;
+              const px = tx + (i - 1) * 110 * kx, py = ty - 20 + (i - 1) * 16, L = (120 + 100 * e) * kx * easeOut(pp);
+              c.save();
+              c.globalCompositeOperation = 'source-over';
+              c.globalAlpha = 0.82 * env * pp;
+              c.strokeStyle = '#1a0c2e';
+              c.lineWidth = 16 * kx;
+              c.lineCap = 'round';
+              c.beginPath();
+              c.moveTo(px - 30 * kx, py - L);
+              c.quadraticCurveTo(px + 16 * kx, py, px - 18 * kx, py + L);
+              c.stroke();
+              c.restore();
+              c.save();
+              c.globalCompositeOperation = 'lighter';
+              c.globalAlpha = 0.92 * env * pp;
+              c.strokeStyle = '#ffe08a';
+              c.lineWidth = 2.4;
+              c.beginPath();
+              c.moveTo(px - 30 * kx, py - L);
+              c.quadraticCurveTo(px + 16 * kx, py, px - 18 * kx, py + L);
+              c.stroke();
+              c.restore();
+            }
+            for (let i = 0; i < N(2); i++) fxPillar(c, tx + (i ? 78 : -66) * kx, FLOOR, clamp(liveP * 1.7 - i * 0.2, 0, 1), 24 * kx, (240 + i * 40) * kx, '#7a3bd6', '#ffe08a', 0.62 * env);
+            fxCrescent(c, tx, ty, (104 + 76 * e) * kx, (90 + 60 * e) * kx, ['rgba(140,80,220,0.25)', 'rgba(180,120,255,0.7)', '#ffe08a'], 26 * kx, 0.84 * env, -0.28, -1.2, 1.05);
+            fxCrescent(c, tx + 14 * kx, ty - 6, (80 + 50 * e) * kx, (68 + 44 * e) * kx, ['rgba(255,224,138,0.28)', 'rgba(255,224,138,0.75)', '#fffbe8'], 16 * kx, 0.86 * env, 0.24, -1.0, 0.95);
+            fxRingLocal(c, tx, ty, (46 + 150 * e) * kx, (40 + 118 * e) * kx, '#ffe08a', 3.4, 0.86 * env);
+            fxRingLocal(c, tx, ty, (30 + 100 * e) * kx, (26 + 80 * e) * kx, '#b58bff', 2.8, 0.8 * env);
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.63 + liveP * 2, rr = (50 + 130 * e + (i % 3) * 24) * kx;
+              fxDiamond(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.74, 4 + (i % 2), i % 2 ? '#ffe08a' : '#c9a3ff', aa + liveP * 2, 0.86 * env);
+            }
+          }
+          break;
+        }
+        case 'meiyaku': {
+          // 冥狱·轮回：锁链旋涡 + 暗紫环 + 魂火
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * (TAU / 10) + this.clock * 2.4 + liveP * 1.8;
+              const r0 = 30 * kx, r1 = (90 + 120 * e + (i % 3) * 26) * kx;
+              fxChain(c, tx + Math.cos(aa) * r0, ty + Math.sin(aa) * r0 * 0.8, tx + Math.cos(aa + 0.8) * r1, ty + Math.sin(aa + 0.8) * r1 * 0.8, i % 2 ? '#b07cff' : '#ffb15c', '#e9dcff', 0.78 * env, 16, 8);
+            }
+            for (let i = 0; i < N(6); i++) {
+              const aa = i * 1.05 + liveP * 2.4, rr = (60 + 110 * e) * kx;
+              fxGlow(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.76, 24 * kx, i % 2 ? '#b07cffaa' : '#ffb15ccc', 0.66 * env);
+            }
+            fxMist(c, tx, ty, 120 * kx, '#6a3bb088', 0.55 * env);
+            fxRingLocal(c, tx, ty, (60 + 170 * e) * kx, (50 + 130 * e) * kx, '#b07cff', 3.8, 0.86 * env);
+            fxRingLocal(c, tx, ty, (36 + 110 * e) * kx, (30 + 86 * e) * kx, '#ffb15c', 2.4, 0.72 * env);
+            fxRingLocal(c, tx, FLOOR - 4, (70 + 160 * e) * kx, (12 + 34 * e) * kx, '#7a4bd6', 3, 0.75 * env);
+          }
+          break;
+        }
+        case 'eclipseTrue': {
+          // 蚀日·终焉：黑洞坍缩 + 巨型黑金剑弧 + 金色裂隙 + 二段金白大爆
+          const e = easeOut(liveP);
+          const bh = hit ? 1 : pre;
+          const br = (hit ? 46 + 66 * e : 20 + 26 * pre) * kx;
+          fxGlow(c, tx, ty, br * 4.2, '#ffe08a99', 0.5 * Math.min(1, bh * 1.3) * (hit ? env : 1));
+          c.save();
+          c.globalCompositeOperation = 'source-over';
+          c.globalAlpha = 0.94 * Math.min(1, bh * 1.3);
+          c.fillStyle = '#05030c';
+          c.beginPath();
+          c.arc(tx, ty, br, 0, TAU);
+          c.fill();
+          c.restore();
+          fxRingLocal(c, tx, ty, br * 1.32, br * 1.32 * 0.86, '#ffe08a', 4, 0.92 * Math.min(1, bh * 1.4) * (hit ? env : 1));
+          fxRingLocal(c, tx, ty, br * 1.72, br * 1.72 * 0.86, '#b58bff', 2.4, 0.72 * Math.min(1, bh * 1.4) * (hit ? env : 1));
+          fxSunRays(c, tx, ty, br * 2.6, 16, '#ffe08a', 0.55 * (hit ? env : 0.4 + 0.5 * pre), this.clock * 1.2);
+          for (let i = 0; i < N(14); i++) {
+            const aa = i * 0.45 + this.clock * 0.8;
+            fxLine(c, tx + Math.cos(aa) * br * 3.4, ty + Math.sin(aa) * br * 3.4 * 0.8, tx + Math.cos(aa) * br * 1.5, ty + Math.sin(aa) * br * 1.5 * 0.8, i % 2 ? '#ffe08a' : '#b58bff', 2, hit ? 0.58 * env : 0.4 * pre);
+          }
+          if (hit) {
+            fxCrescent(c, tx - 14 * kx, ty, (150 + 60 * e) * kx, (130 + 50 * e) * kx, ['rgba(40,24,70,0.7)', 'rgba(255,224,138,0.75)', '#fffbe8'], 42 * kx, 0.86 * env, -0.3, -1.32, 1.05);
+            fxCrescent(c, tx + 16 * kx, ty + 6, (118 + 40 * e) * kx, (100 + 34 * e) * kx, ['rgba(255,224,138,0.3)', 'rgba(255,236,180,0.8)', '#ffffff'], 24 * kx, 0.86 * env, 0.28, -1.05, 0.9);
+            for (let i = 0; i < N(4); i++) {
+              const aa = -1.2 + i * 0.7, L = (140 + 80 * e) * kx;
+              fxZig(c, tx + Math.cos(aa) * 30 * kx, ty + Math.sin(aa) * 20, tx + Math.cos(aa) * L, ty + Math.sin(aa) * L * 0.8, '#ffe08a', 2.8, 14, i + 3, 6);
+            }
+            for (let i = 0; i < N(2); i++) fxPillar(c, tx + (i ? 94 : -84) * kx, FLOOR, clamp(liveP * 1.6 - i * 0.18, 0, 1), 26 * kx, 300 * kx, '#b58bff', '#ffe08a', 0.6 * env);
+            if (post > 0) {
+              const pe = easeOut(post);
+              fxGlow(c, tx, ty, (150 + 180 * pe) * kx, '#ffe08acc', 0.72 * (1 - pe * 0.6));
+              fxRingLocal(c, tx, ty, (74 + 230 * pe) * kx, (60 + 180 * pe) * kx, '#fffbe8', 4.2, 0.9 * (1 - pe * 0.7));
+              fxRingLocal(c, tx, ty, (110 + 320 * pe) * kx, (90 + 250 * pe) * kx, '#ffe08a', 2.8, 0.75 * (1 - pe * 0.7));
+              for (let i = 0; i < N(16); i++) {
+                const aa = i * 0.72 + 0.2, rr = (60 + 270 * pe) * kx;
+                fxDiamond(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.78, 5 + (i % 3) * 2, i % 2 ? '#fffbe8' : '#ffe08a', aa + pe, 0.9 * (1 - pe * 0.55));
+              }
+            }
+          }
+          break;
+        }
+        case 'onibi': {
+          // 鬼灯·穿魂：贯穿全屏的多段长枪线 + 鬼火 + 枪尖星爆 + 多段枪影
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(3); i++) {
+              const pp = clamp(liveP * 2.6 - i * 0.18, 0, 1);
+              if (pp <= 0) continue;
+              const L = (480 + 130 * i) * kx * easeOut(pp), yy = ty + (i - 1) * 13 * kx;
+              for (const [lw, cc, al] of [[20, 'rgba(127,255,224,0.16)', 0.8], [8, 'rgba(127,255,224,0.58)', 0.9], [2.4, '#ffffff', 1]]) {
+                c.save();
+                c.globalAlpha = al * env * (i === 0 ? 1 : 0.72);
+                c.strokeStyle = cc;
+                c.lineWidth = lw;
+                c.lineCap = 'round';
+                c.beginPath();
+                c.moveTo(tx - L, yy + (i - 1) * 6);
+                c.lineTo(tx + L, yy - (i - 1) * 6);
+                c.stroke();
+                c.restore();
+              }
+              if (pp > 0.5) fxGlow(c, tx + dir * 60 * kx, yy, 64 * kx, '#7fffe0aa', 0.6 * env);
+            }
+            for (let i = 0; i < N(7); i++) {
+              const aa = i * 0.9 + liveP * 2, rr = (50 + 130 * e + (i % 3) * 26) * kx;
+              fxGlow(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.72, 20 * kx, i % 2 ? '#7fffe088' : '#fff6c088', 0.6 * env);
+              fxDiamond(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.72, 5 + (i % 3), i % 2 ? '#7fffe0' : '#fff6c0', aa + liveP * 2, 0.86 * env);
+            }
+            fxBigStar(c, tx, ty, (80 + 90 * e) * kx, '#7fffe0', '#ffffff', 0.92 * env, this.clock * 2);
+            fxRingLocal(c, tx, ty, (46 + 170 * e) * kx, (40 + 130 * e) * kx, '#7fffe0', 3.4, 0.86 * env);
+            fxRingLocal(c, tx, ty, (30 + 100 * e) * kx, (26 + 80 * e) * kx, '#ffffff', 2.4, 0.72 * env);
+            for (let i = 0; i < N(4); i++) fxPillar(c, tx + (i - 1.5) * 46 * kx, FLOOR, clamp(liveP * 1.6 - i * 0.1, 0, 1), 14 * kx, 150 * kx, '#2bd6b8', '#d6fff8', 0.55 * env);
+          }
+          break;
+        }
+        case 'rekkigan': {
+          // 裂岩·崩山：岩刺/岩柱依次喷起 + 震环 + 碎石尘 + 地裂
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(6); i++) {
+              const pp = clamp(liveP * 2.8 - i * 0.12, 0, 1);
+              fxSpike(c, tx + (i - 2.5) * 52 * kx, FLOOR, pp, (70 + (i % 3) * 38) * kx, (20 + (i % 2) * 8) * kx, '#8a6a4a', '#ffcf8a', 0.95 * env);
+            }
+            for (let i = 0; i < N(6); i++) {
+              const aa = -2.8 + i * 0.5;
+              fxLine(c, tx, FLOOR - 3, tx + Math.cos(aa) * (70 + 100 * e), FLOOR - 3 + Math.sin(aa) * 14, '#ffcf8a', 2.6, 0.72 * env);
+            }
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.64 + 0.2, rr = (30 + 130 * e + (i % 3) * 26) * kx;
+              fxDiamond(c, tx + Math.cos(aa) * rr, FLOOR - 12 - Math.abs(Math.sin(aa)) * (50 + 110 * e) * (1 - e * 0.4) - (i % 3) * 16, 5 + (i % 3) * 2, i % 2 ? '#c98b5a' : '#ffe0b0', aa + liveP * 2, 0.9 * env);
+            }
+            fxRingLocal(c, tx, FLOOR - 4, (60 + 190 * e) * kx, (14 + 46 * e) * kx, '#ffcf8a', 4, 0.86 * env);
+            fxRingLocal(c, tx, FLOOR - 4, (36 + 110 * e) * kx, (9 + 26 * e) * kx, '#fff0c8', 2.6, 0.76 * env);
+            fxRingLocal(c, tx, FLOOR - 4, (90 + 260 * e) * kx, (18 + 56 * e) * kx, '#c98b5a', 2.4, 0.55 * env);
+            c.save();
+            c.globalCompositeOperation = 'source-over';
+            c.globalAlpha = 0.34 * env;
+            c.fillStyle = '#3a2a1e';
+            c.beginPath();
+            c.ellipse(tx, FLOOR - 2, (90 + 160 * e) * kx, 22 + 12 * e, 0, 0, TAU);
+            c.fill();
+            c.restore();
+          }
+          break;
+        }
+        case 'shimohane': {
+          // 霜羽·箭雨：多波箭雨 + 冰环 + 巨大冰箭 + 箭羽风暴
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(12); i++) {
+              const pp = clamp(liveP * 3.0 - (i % 4) * 0.16 - Math.floor(i / 4) * 0.1, 0, 1);
+              if (pp <= 0) continue;
+              const px = tx + ((i % 6) - 2.5) * 40 * kx + Math.sin(i * 2.3) * 18;
+              const yy = 20 + (FLOOR - 16 - 20) * easeOut(pp);
+              fxArrowFall(c, px, yy, 1, 30 * kx, i % 2 ? '#bfe9ff' : '#ffffff', '#7fe6ff', 0.9 * env * (1 - Math.max(0, pp - 0.9) * 8));
+            }
+            fxBeam(c, casterX + dir * 24 * kx, ty, tx + dir * 230 * kx, ty, '#bfe9ff', '#ffffff', 15 * kx, 0.88 * env, true);
+            fxBeam(c, casterX + dir * 24 * kx, ty, tx + dir * 230 * kx, ty, '#7fe6ff', '#ffffff', 4 * kx, 0.9 * env, false);
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.65 + liveP * 2, rr = (50 + 140 * e + (i % 3) * 24) * kx;
+              fxFeather(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.72, 15 + (i % 3) * 4, aa + 1.4, i % 2 ? '#eaffff' : '#bfe9ff', 0.82 * env);
+            }
+            fxRingLocal(c, tx, ty, (50 + 170 * e) * kx, (42 + 130 * e) * kx, '#bfe9ff', 3.4, 0.86 * env);
+            fxRingLocal(c, tx, ty, (30 + 100 * e) * kx, (26 + 80 * e) * kx, '#ffffff', 2.2, 0.76 * env);
+            fxRingLocal(c, tx, FLOOR - 4, (70 + 160 * e) * kx, (12 + 32 * e) * kx, '#7fe6ff', 2.8, 0.7 * env);
+            fxMist(c, tx, ty, 110 * kx, '#bfe9ff88', 0.5 * env);
+          }
+          break;
+        }
+        case 'yofukuro': {
+          // 夜枭·旋舞：双镰旋风 + 红色残影 + 血羽/花瓣 + 多段环
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let k = 0; k < 2; k++) {
+              const aa = -1.4 + k * Math.PI + this.clock * 9 + liveP * 2;
+              const R = (150 + 70 * e) * kx;
+              fxCrescent(c, tx + Math.cos(aa) * 26 * kx, ty + Math.sin(aa) * 18, R * 0.72, R * 0.42, ['rgba(20,8,12,0.45)', 'rgba(255,90,110,0.55)', k ? '#ffd0d8' : '#ff8a98'], 22 * kx, 0.86 * env, aa + 1.57, -1.25, 1.25);
+            }
+            for (let i = 0; i < N(14); i++) {
+              const aa = i * 0.78 + this.clock * (3.4 + (i % 3) * 0.5), rr = (46 + 120 * e + (i % 4) * 26) * kx;
+              fxFeather(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.76 - 6, 15 + (i % 3) * 5, aa + 1.8 + liveP * 2, i % 2 ? '#ff8a98' : '#ffd0d8', 0.88 * env);
+            }
+            for (let i = 0; i < 3; i++) {
+              const pp = clamp(liveP * 2.4 - i * 0.2, 0, 1);
+              if (pp > 0) fxRingLocal(c, tx, ty, (40 + i * 20 + 170 * e) * kx, (34 + i * 16 + 130 * e) * kx, i % 2 ? '#ff8a98' : '#ffd0d8', 3.2 - i * 0.5, 0.8 * env * (1 - i * 0.15));
+            }
+            fxRingLocal(c, tx, FLOOR - 4, (60 + 150 * e) * kx, (12 + 34 * e) * kx, '#ff5a6a', 3, 0.75 * env);
+            fxMist(c, tx, ty, 110 * kx, '#ff6a7a66', 0.5 * env);
+          }
+          break;
+        }
+        case 'suzaku': {
+          // 铜雀·万箭：齿轮环 + 连弩箭幕（两波）+ 机括火花 + 铜屑
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(2); i++) {
+              const rr = (64 + i * 34 + 50 * e) * kx, rot = this.clock * (i ? -7 : 9) + liveP * 4;
+              fxGearShape(c, tx + (i ? 70 : -64) * kx, ty - 12 + (i ? -20 : 16), rr, rot, '#e8b955', '#fff2c8', 0.88 * env);
+            }
+            c.save();
+            c.translate(tx, ty);
+            c.scale(dir, 1);
+            for (let i = 0; i < N(10); i++) {
+              const pp = clamp(liveP * 3.2 - (i % 5) * 0.14 - Math.floor(i / 5) * 0.2, 0, 1);
+              if (pp <= 0) continue;
+              const yy = ((i % 5) - 2) * 15 * kx;
+              const xx = (-230 + 420 * easeOut(pp)) * kx;
+              fxArrow(c, xx, yy, w, { big: false, kind: i % 2 ? 'bolt' : 'arrow', alpha: 0.9 * env * clamp(1.3 - pp, 0, 1), trail: 44 });
+            }
+            c.restore();
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.63 + liveP * 2, rr = (50 + 140 * e + (i % 3) * 24) * kx;
+              fxSpark(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.72, 5 + (i % 2) * 3, i % 2 ? '#e8b955' : '#d8ffe8');
+            }
+            fxRingLocal(c, tx, ty, (46 + 170 * e) * kx, (40 + 130 * e) * kx, '#e8b955', 3.4, 0.86 * env);
+            fxRingLocal(c, tx, ty, (30 + 100 * e) * kx, (26 + 80 * e) * kx, '#d8ffe8', 2.2, 0.72 * env);
+            for (let i = 0; i < N(5); i++) fxZig(c, tx + (i - 2) * 44 * kx, ty - 20, tx + (i - 2) * 52 * kx, ty + 30 * kx, '#e8b955', 2.2, 10, i + 4, 5);
+          }
+          break;
+        }
+        case 'ryusei': {
+          // 陨星·坠：多颗陨石坠落 + 方天戟贯地 + 星环 + 大爆炸
+          for (let i = 0; i < N(4); i++) {
+            const pp = hit ? clamp(liveP * 2.4 - i * 0.16, 0, 1) : clamp(pre * 0.6 - i * 0.08, 0, 1);
+            if (pp <= 0) continue;
+            const lx = tx + (i - 1.5) * 88 * kx;
+            const startX = lx - 240 + i * 50, startY = 20;
+            const x = startX + (lx - startX) * easeOut(pp), y = startY + (FLOOR - 14 - startY) * easeOut(pp);
+            fxMeteor(c, x, y, pp, (24 + (i % 2) * 10) * kx, '#c39bff', '#fff1c1', 0.95 * (1 - Math.max(0, pp - 0.92) * 10));
+          }
+          if (hit) {
+            const e = easeOut(liveP);
+            fxBeam(c, tx, 30, tx, FLOOR - 8, '#c39bff', '#fff1c1', 13 * kx, 0.8 * env, true);
+            fxBigStar(c, tx, ty, (86 + 96 * e) * kx, '#c39bff', '#ffffff', 0.92 * env, this.clock * 1.6);
+            fxRingLocal(c, tx, ty, (50 + 170 * e) * kx, (42 + 130 * e) * kx, '#c39bff', 3.6, 0.86 * env);
+            fxRingLocal(c, tx, FLOOR - 4, (70 + 200 * e) * kx, (14 + 46 * e) * kx, '#fff1c1', 3.4, 0.86 * env);
+            for (let i = 0; i < N(14); i++) {
+              const aa = i * 0.56 + 0.3, rr = (40 + 150 * e + (i % 3) * 26) * kx;
+              fxDiamond(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.72, 4 + (i % 3) * 2, i % 2 ? '#f2e8ff' : '#c39bff', aa + liveP * 2, 0.88 * env);
+            }
+            if (post > 0) {
+              const pe = easeOut(post);
+              fxGlow(c, tx, FLOOR - 40, (120 + 160 * pe) * kx, '#fff1c1aa', 0.7 * (1 - pe * 0.5));
+              fxRingLocal(c, tx, FLOOR - 4, (90 + 230 * pe) * kx, (18 + 56 * pe) * kx, '#fff1c1', 3.6, 0.86 * (1 - pe * 0.65));
+            }
+          }
+          break;
+        }
+        case 'kyuyu': {
+          // 九幽·震狱：三重震地 + 青焰鬼火柱 + 裂纹 + 双震环
+          if (hit) {
+            const e = easeOut(liveP);
+            for (let i = 0; i < N(3); i++) {
+              const pp = clamp(liveP * 2.6 - i * 0.22, 0, 1);
+              if (pp <= 0) continue;
+              const rr = 30 + 140 * easeOut(pp);
+              fxRingLocal(c, tx, FLOOR - 4, rr * kx, rr * 0.24 * kx, i === 1 ? '#d8fff8' : '#6ff2c8', 3.6 - i * 0.6, 0.86 * env * (1 - Math.max(0, pp - 0.8)));
+              fxRingLocal(c, tx, FLOOR - 4, rr * 0.62 * kx, rr * 0.16 * kx, '#ffffff', 2, 0.72 * env * (1 - Math.max(0, pp - 0.8)));
+            }
+            for (let i = 0; i < N(3); i++) fxPillar(c, tx + (i - 1) * 86 * kx, FLOOR, clamp(liveP * 1.7 - i * 0.14, 0, 1), 22 * kx, (210 + i * 40) * kx, '#2bd6b8', '#d8fff8', 0.62 * env);
+            for (let i = 0; i < N(6); i++) {
+              const aa = -2.8 + i * 0.52;
+              fxLine(c, tx, FLOOR - 3, tx + Math.cos(aa) * (66 + 110 * e), FLOOR - 3 + Math.sin(aa) * 14, '#6ff2c8', 2.6, 0.72 * env);
+            }
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.64 + 0.25, rr = (40 + 130 * e + (i % 3) * 24) * kx;
+              fxDiamond(c, tx + Math.cos(aa) * rr, FLOOR - 16 - Math.abs(Math.sin(aa)) * (60 + 90 * e), 4 + (i % 3) * 2, i % 2 ? '#6ff2c8' : '#d8fff8', aa + liveP * 2, 0.86 * env);
+            }
+            c.save();
+            c.globalCompositeOperation = 'source-over';
+            c.globalAlpha = 0.32 * env;
+            c.fillStyle = '#05100f';
+            c.beginPath();
+            c.ellipse(tx, FLOOR - 2, (90 + 170 * e) * kx, 20 + 12 * e, 0, 0, TAU);
+            c.fill();
+            c.restore();
+          }
+          break;
+        }
+        case 'amaterasu': {
+          // 天照·日蚀：日珥光柱 + 多道日轮剑气 + 金白大爆 + 日环 + 二段日珥爆闪/火雨（最华丽）
+          const e = easeOut(liveP);
+          if (!hit) {
+            for (let i = 0; i < N(14); i++) {
+              const aa = i * 0.45 + this.clock * 2, rr = (160 - 90 * pre + (i % 3) * 22) * kx;
+              fxDiamond(c, tx + Math.cos(aa) * rr, ty - 60 * kx + Math.sin(aa) * rr * 0.6, 4 + (i % 2), i % 2 ? '#ffe27a' : '#fffbe8', aa + pre * 2, 0.85 * pre);
+            }
+            fxGlow(c, tx, ty - 40 * kx, (70 + 70 * pre) * kx, '#ffe27acc', 0.7 * pre);
+            fxRingLocal(c, tx, ty, (40 + 60 * pre) * kx, (36 + 50 * pre) * kx, '#ffe27a', 2.6, 0.7 * pre);
+          }
+          if (hit) {
+            for (let i = 0; i < N(3); i++) {
+              const pp = clamp(liveP * 2.0 - i * 0.14, 0, 1);
+              if (pp <= 0) continue;
+              fxPillar(c, tx + (i - 1) * 74 * kx, FLOOR, easeOut(pp), (30 - Math.abs(i - 1) * 6) * kx, 470 * kx, i === 1 ? '#fffbe8' : '#ffe27a', '#ffffff', (i === 1 ? 0.72 : 0.52) * env);
+            }
+            for (let i = 0; i < 3; i++) {
+              const pp = clamp(liveP * 2.8 - i * 0.2, 0, 1);
+              if (pp <= 0) continue;
+              fxCrescent(c, tx - 18 + i * 16 * kx, ty - 8 + (i - 1) * 22 * kx, (150 + 100 * easeOut(pp)) * kx, (110 + 70 * easeOut(pp)) * kx, ['rgba(255,226,122,0.24)', 'rgba(255,226,122,0.75)', '#fffbe8'], 26 * kx, 0.88 * env * clamp(1.2 - pp * 0.7, 0, 1), -0.34 + i * 0.3, -1.3, 1.1);
+            }
+            fxGlow(c, tx, ty, (140 + 150 * e) * kx, '#fffbe8cc', 0.58 * env);
+            fxRingLocal(c, tx, ty, (60 + 190 * e) * kx, (50 + 150 * e) * kx, '#fffbe8', 4.4, 0.9 * env);
+            fxRingLocal(c, tx, ty, (86 + 260 * e) * kx, (70 + 200 * e) * kx, '#ffe27a', 3.2, 0.86 * env);
+            fxRingLocal(c, tx, ty, (120 + 340 * e) * kx, (96 + 260 * e) * kx, '#ffab39', 2.4, 0.66 * env);
+            fxBigStar(c, tx, ty, (100 + 130 * e) * kx, '#ffe27a', '#ffffff', 0.95 * env, this.clock * 1.8);
+            fxSunRays(c, tx, ty, (130 + 110 * e) * kx, 24, '#fff6c8', 0.7 * env, this.clock * 1.4);
+            for (let i = 0; i < N(18); i++) {
+              const aa = i * 0.55 + 0.2, rr = (50 + 200 * e + (i % 4) * 26) * kx;
+              fxDiamond(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.72, 5 + (i % 3) * 2, i % 2 ? '#fffbe8' : '#ffe27a', aa + liveP * 3, 0.9 * env);
+            }
+            for (let i = 0; i < N(7); i++) {
+              const aa = -2.7 + i * 0.5, rr = (70 + 140 * e) * kx;
+              fxLine(c, tx + Math.cos(aa) * 40 * kx, FLOOR - 20, tx + Math.cos(aa) * rr, FLOOR - 24 + Math.sin(aa) * 70 * kx, i % 2 ? '#ffab39' : '#ffe27a', 3, 0.7 * env);
+            }
+            if (post > 0) {
+              const pe = easeOut(post);
+              fxGlow(c, tx, ty, (150 + 190 * pe) * kx, '#fffbe8cc', 0.62 * (1 - pe * 0.6));
+              fxRingLocal(c, tx, ty, (80 + 250 * pe) * kx, (64 + 200 * pe) * kx, '#ffffff', 4, 0.9 * (1 - pe * 0.7));
+              fxRingLocal(c, tx, ty, (120 + 360 * pe) * kx, (96 + 280 * pe) * kx, '#ffe27a', 3, 0.8 * (1 - pe * 0.7));
+              fxSunRays(c, tx, ty, (160 + 180 * pe) * kx, 28, '#fff6c8', 0.6 * (1 - pe * 0.6), this.clock * 2.4);
+              for (let i = 0; i < N(14); i++) {
+                const aa = i * 0.52 + 0.1, rr = (70 + 300 * pe) * kx;
+                fxDiamond(c, tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr * 0.78, 5 + (i % 3) * 2, i % 2 ? '#fffbe8' : '#ffab39', aa + pe * 2, 0.9 * (1 - pe * 0.55));
+              }
+            }
+          }
+          break;
+        }
+        default:
+          break;
+      }
+      c.restore();
+    }
+  }
+  // ===== v16：太刀「月影一闪」世界空间专用绘制（细白横断一闪 + 月环 + 延迟月牙/星爆 + 墨银飞散）=====
+  drawTaito(c) {
+    const q = this.taito;
+    if (!q) return;
+    const kx = Math.pow(q.k || 1, 0.82);
+    const y = q.y;
+    if (!q.fired) {
+      // 背后现身、0.13s 蓄势：刀锋聚光 + 冷环（让「瞬移后停顿一瞬」可读）
+      const a = clamp(1 - q.t / 0.2, 0, 1);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      fxGlow(c, q.toX + 30 * q.face, y, 86 * kx, '#cfe6ffcc', 0.42 + 0.35 * a);
+      fxRingLocal(c, q.toX - 10 * q.face, y, 46 * kx, 46 * kx, '#eaf6ff', 2.2, 0.75 * a + 0.25);
+      fxRingLocal(c, q.toX - 10 * q.face, y, 74 * kx, 74 * kx, '#8fa8d8', 1.4, 0.55 * a + 0.2);
+      fxLine(c, q.toX - 74 * q.face, y, q.toX + 54 * q.face, y - 2, '#eaf6ff', 1.8, 0.5 + 0.3 * a);
+      c.restore();
+      return;
+    }
+    const b = this.moonBurst;
+    if (!b) return;
+    const bt = b.t, life = b.life;
+    const fade = clamp(1 - (bt - life * 0.32) / (life * 0.68), 0, 1);
+    const x = b.x, cy = b.y, kk = Math.pow(b.k || 1, 0.42);
+    c.save();
+    // 1) 月盘 + 月环 + 月牙（延迟 0.04s 展开）
+    const mq = clamp((bt - 0.04) / 0.32, 0, 1);
+    if (mq > 0) {
+      const e = easeOut(mq);
+      const r = (74 + 66 * e) * kk;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      fxGlow(c, x, cy, r * 2.1, '#dfeeff66', 0.46 * fade);
+      c.globalAlpha = 0.3 * fade;
+      c.fillStyle = '#eaf3ff';
+      c.beginPath();
+      c.arc(x, cy, r * 0.62, 0, TAU);
+      c.fill();
+      c.restore();
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      fxRingLocal(c, x, cy, r * 1.28, r * 1.28 * 0.86, '#ffffff', 3.4, 0.9 * fade);
+      fxRingLocal(c, x, cy, r * 1.72, r * 1.72 * 0.86, '#9fc4ff', 2, 0.68 * fade);
+      fxRingLocal(c, x, cy, r * 2.18, r * 2.18 * 0.86, '#6f8fd0', 1.4, 0.45 * fade);
+      fxCrescent(c, x - 10 * kk, cy, r * 1.02, r * 1.02, ['rgba(160,200,255,0.2)', 'rgba(215,235,255,0.85)', '#ffffff'], 16 * kk, 0.9 * fade);
+      c.restore();
+    }
+    // 2) 主斩线：极细白/银，0.11s 内横断展开（比普通月牙更细更利落），随后收细淡出
+    const cq = clamp(bt / 0.11, 0, 1);
+    if (cq > 0) {
+      const len = (340 + 36 * kk) * kk * easeOut(cq);
+      const tilt = -0.07, dx = Math.cos(tilt), dy = Math.sin(tilt);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (const [lw, col, al] of [[20, 'rgba(150,190,255,0.16)', 0.9], [7, 'rgba(200,228,255,0.55)', 0.95], [2.2, '#ffffff', 1]]) {
+        c.globalAlpha = (lowMotion ? 0.62 : 0.96) * al * fade;
+        c.strokeStyle = col;
+        c.lineWidth = lw * (0.68 + 0.32 * kk);
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(x - dx * len, cy - dy * len);
+        c.lineTo(x + dx * len, cy + dy * len);
+        c.stroke();
+      }
+      // 副刀锋残光（稍斜的细线，强化「一闪」的锋利感）
+      c.globalAlpha = (lowMotion ? 0.4 : 0.7) * fade;
+      c.strokeStyle = '#bfe9ff';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(x - 250 * kk * easeOut(cq), cy + 14 * kk);
+      c.lineTo(x + 280 * kk * easeOut(cq), cy - 12 * kk);
+      c.stroke();
+      c.restore();
+      if (!lowMotion)
+        for (let i = 0; i < 16; i++) {
+          const u2 = (i / 15) * 2 - 1;
+          fxDiamond(c, x + dx * len * u2 * 0.86 + Math.sin(i * 2.7) * 10, cy + dy * len * u2 * 0.86 + (i % 2 ? -1 : 1) * (8 + (i % 3) * 7), 2 + (i % 3), i % 2 ? '#ffffff' : '#cfe6ff', i + bt * 4, 0.82 * fade);
+        }
+    }
+    // 3) 延迟斜十字（0.07~0.28s）：两道细斜线交叉 + 中心星爆
+    const dq = clamp((bt - 0.07) / 0.14, 0, 1);
+    if (dq > 0) {
+      const dl = (270 + 72 * kk) * kk * easeOut(dq);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (const [ang, lw, col, al] of [[0.56, 2.6, '#ffffff', 0.95], [0.56, 10, 'rgba(180,215,255,0.4)', 0.85], [-0.72, 1.6, '#dff1ff', 0.78]]) {
+        c.globalAlpha = al * fade * (lowMotion ? 0.55 : 1);
+        c.strokeStyle = col;
+        c.lineWidth = lw;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(x - Math.cos(ang) * dl, cy - Math.sin(ang) * dl);
+        c.lineTo(x + Math.cos(ang) * dl, cy + Math.sin(ang) * dl);
+        c.stroke();
+      }
+      if (dq > 0.5) {
+        const sq = clamp((dq - 0.5) / 0.5, 0, 1);
+        c.globalAlpha = 0.92 * (1 - sq * 0.5) * fade;
+        c.translate(x, cy);
+        c.rotate(0.3);
+        for (const [big, fill] of [[1, 'rgba(205,232,255,0.6)'], [0, '#ffffff']]) {
+          c.fillStyle = fill;
+          c.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const aa = (i / 8) * TAU;
+            const rr = big ? (120 * kk * (0.45 + 0.55 * sq)) : i % 2 ? 4 : 74 * kk * (0.4 + 0.6 * sq);
+            const px = Math.cos(aa) * rr, py = Math.sin(aa) * rr * 0.72;
+            if (i) c.lineTo(px, py);
+            else c.moveTo(px, py);
+          }
+          c.closePath();
+          c.fill();
+        }
+      }
+      c.restore();
+    }
+    // 4) 墨迹 + 银屑飞散（暗色花瓣与冷白碎屑；lowMotion 减半）
+    if (bt < 0.55) {
+      const n = lowMotion ? 6 : 18;
+      c.save();
+      for (let i = 0; i < n; i++) {
+        const aa = i * 0.77 + 0.4, rr = (44 + ((bt * 280 + i * 23) % 116)) * kk;
+        c.globalAlpha = (0.5 + 0.32 * Math.sin(i + bt * 8)) * fade;
+        if (i % 3 === 0) {
+          c.globalCompositeOperation = 'source-over';
+          c.fillStyle = '#0b0714';
+          c.beginPath();
+          c.ellipse(x + Math.cos(aa) * rr, cy + Math.sin(aa) * rr * 0.6, 5 + (i % 3) * 2, 2.4, aa, 0, TAU);
+          c.fill();
+        } else {
+          c.globalCompositeOperation = 'lighter';
+          c.fillStyle = i % 2 ? '#ffffff' : '#bfe0ff';
+          c.fillRect(x + Math.cos(aa) * rr, cy + Math.sin(aa) * rr * 0.6, 3, 3);
+        }
       }
       c.restore();
     }
@@ -4368,7 +5924,7 @@ class Stage {
     $('#flash').style.opacity = lowMotion ? 0 : this.flash;
     // 屏幕空间：奥义暗场（铺满整个视野）
     this.specialBackdrop(d);
-    // —— 世界空间：整体随镜头平移、裁剪到 768×432 视野 ——
+    // —— 世界空间：整体随镜头平移、裁剪到 960×540 视野 ——
     c.save();
     c.beginPath();
     c.rect(0, 0, VW, H);
@@ -4384,9 +5940,15 @@ class Stage {
       if (g.dark) {
         c.globalAlpha = g.t * 2.1;
         c.filter = 'brightness(0.32) saturate(0.45)';
+      } else if (g.silver) {
+        // v16：太刀一闪的银白残影（高亮冷白剪影）
+        c.globalAlpha = Math.min(1, g.t * 2.6);
+        c.filter = 'brightness(1.9) saturate(0.25)';
       }
+      // v15：残影按记录/角色体型 k 缩放（围绕脚底），Boss 残影与本体等大。
+      const gk = g.k || 1;
       c.translate(g.x, FLOOR - g.y);
-      c.scale(g.dir * this.sx, this.sy);
+      c.scale(g.dir * this.sx * gk, this.sy * gk);
       c.drawImage(g.art.frame, -g.art.x, -g.art.y);
       if (g.wp) drawWeaponLocal(this, c, g.wp, 0);
       c.restore();
@@ -4402,6 +5964,8 @@ class Stage {
     this.drawShots(d);
     for (const h of d.hazards) if (h.age >= h.wait) this.scenery.hazard(this, h);
     this.drawImpact(c);
+    this.drawUltWorld(d);
+    this.drawTaito(c);
     this.specialCut();
     for (const r of this.rings) {
       const v = r.t / r.life;
