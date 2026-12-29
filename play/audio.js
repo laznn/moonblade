@@ -381,6 +381,21 @@ this._sfxNodes = [];
 this._sfxBootPromise = null;
 this._sfxBootDone = false;
 this._sfxPreloadStarted = false;
+// ── BGM sample loops (v11: Suno 8-bit loops; synth BGM remains as fallback) ──
+this._bgmUrls = null; // slot -> dataURL
+this._bgmTried = false;
+this._bgmKey = null; // currently requested slot
+this._bgmSrc = null; // current AudioBufferSourceNode
+this._bgmGainNode = null;
+this._bgmBuffers = {};
+this._bgmPending = {};
+this._bgmFailed = {};
+this._bgmReq = 0;
+this._bgmGain = 1.35;
+this._bgmFade = 0.45;
+this.bgmReady = false;
+this.bgmError = null;
+try { this._bgmTryLoad(); } catch {}
 try {
 if (typeof window !== 'undefined' && (window.SFX_BANK || typeof document !== 'undefined')) this._sfxEnsureLoaded();
 } catch {}
@@ -465,6 +480,19 @@ music(intense) {
 const n = Number(intense);
 const tier = !isFinite(n) || n <= 0 ? 0 : n >= 5 ? 5 : Math.floor(n);
 if (!this.ctx) this._try();
+if (!this._bgmUrls) this._bgmTryLoad();
+const slot = ['field', 'tense', 'final', 'sanzu', 'kurogane', 'kyuyu'][tier];
+if (this._bgmHas(slot)) {
+if (this.mode === 'battle' && this.tier === tier && this.trackId === slot) {
+if (this.ctx && !this.muted && !this._bgmSrc && !this._bgmPending[slot]) this._bgmPlay(slot);
+return;
+}
+this.mode = 'battle';
+this.tier = tier;
+this.themeName = null;
+this._bgmStart(slot);
+return;
+}
 if (this.mode === 'battle' && this.tier === tier) {
 this._play();
 return;
@@ -485,6 +513,19 @@ this._stop();
 return;
 }
 if (!this.ctx) this._try();
+if (!this._bgmUrls) this._bgmTryLoad();
+if ((name === 'menu' || name === 'training') && this._bgmHas(name)) {
+if (this.mode === 'theme' && this.themeName === name && this.trackId === name) {
+if (this.ctx && !this.muted && !this._bgmSrc && !this._bgmPending[name]) this._bgmPlay(name);
+return;
+}
+this.mode = 'theme';
+this.tier = -1;
+this.themeName = name;
+this._bgmStart(name);
+return;
+}
+if (name === 'win' || name === 'lose') this._bgmStop();
 if (this.mode === 'theme' && this.themeName === name) {
 this._play();
 return;
@@ -493,6 +534,187 @@ this.mode = 'theme';
 this.tier = -1;
 this.themeName = name;
 this._begin(name);
+}
+
+// ── BGM sample loops (Suno 8-bit loops: menu/training/field/tense/final/sanzu/kurogane/kyuyu) ──
+// Bank: window.BGM_BANK (single-file build) or dynamically loaded assets/bgm/bgm-bank.js.
+// Synth tracks above stay as fallback until the bank is ready (and win/lose jingles always use synth).
+_bgmSlotFor() {
+if (this.mode === 'battle') return ['field', 'tense', 'final', 'sanzu', 'kurogane', 'kyuyu'][this.tier] || null;
+if (this.mode === 'theme' && (this.themeName === 'menu' || this.themeName === 'training')) return this.themeName;
+return null;
+}
+_bgmHas(slot) {
+return !!(slot && this._bgmUrls && this._bgmUrls[slot] && !(this._bgmFailed && this._bgmFailed[slot]));
+}
+_bgmTryLoad() {
+if (this._bgmUrls || this._bgmTried) return;
+this._bgmTried = true;
+try {
+if (typeof window !== 'undefined' && window.BGM_BANK && typeof window.BGM_BANK === 'object') {
+this._bgmUrls = window.BGM_BANK;
+this._bgmSwitch();
+return;
+}
+} catch {}
+if (typeof document === 'undefined' || !document.createElement) return;
+const s = document.createElement('script');
+s.src = ['assets', 'bgm', 'bgm-bank.js'].join('/');
+s.async = true;
+const adopt = () => {
+try {
+if (typeof window !== 'undefined' && window.BGM_BANK && typeof window.BGM_BANK === 'object') {
+this._bgmUrls = window.BGM_BANK;
+this._bgmFailed = {};
+this.bgmReady = false;
+this.bgmError = null;
+this._bgmSwitch();
+}
+} catch {}
+};
+s.onload = adopt;
+s.onerror = () => {};
+try { (document.head || document.documentElement).appendChild(s); } catch {}
+}
+_bgmSwitch() {
+const slot = this._bgmSlotFor();
+if (!slot || !this._bgmHas(slot)) return;
+if (this._bgmKey === slot && this._bgmSrc) return;
+this._bgmStart(slot);
+}
+_bgmStart(slot) {
+if (!this._bgmHas(slot)) return false;
+this._bgmKey = slot;
+this.trackId = slot;
+this.track = null;
+this.pos = 0;
+this.loops = 0;
+this.steps = 0;
+this.scheduled = 0;
+this.allScheduled = false;
+this.finishedAt = 0;
+this.pausedAt = 0;
+if (this.timer) {
+clearInterval(this.timer);
+this.timer = null;
+}
+this._drop();
+if (this.ctx && !this.muted) this._bgmPlay(slot);
+return true;
+}
+_bgmEnsureActive() {
+if (!this.ctx || this.muted || !this._bgmKey) return;
+if (!this._bgmSrc && !this._bgmPending[this._bgmKey]) this._bgmPlay(this._bgmKey);
+}
+_bgmDecode(slot) {
+if (this._bgmBuffers[slot]) return Promise.resolve(this._bgmBuffers[slot]);
+if (this._bgmPending[slot]) return this._bgmPending[slot];
+const u = this._bgmUrls && this._bgmUrls[slot];
+if (!u || !this.ctx) return Promise.reject(new Error('bgm unavailable'));
+const toAb = () => {
+if (u.indexOf('data:') === 0) {
+const b64 = u.slice(u.indexOf(',') + 1);
+const bin = atob(b64);
+const arr = new Uint8Array(bin.length);
+for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+return Promise.resolve(arr.buffer);
+}
+return fetch(u).then((r) => r.arrayBuffer());
+};
+const p = toAb()
+.then((ab) => new Promise((resolve, reject) => {
+try {
+this.ctx.decodeAudioData(ab, (b) => resolve(b), (e) => reject(e || new Error('bgm decode failed')));
+} catch (e) { reject(e); }
+}))
+.then((b) => {
+this._bgmBuffers[slot] = b;
+return b;
+})
+.finally(() => { delete this._bgmPending[slot]; });
+this._bgmPending[slot] = p;
+return p;
+}
+_bgmPlay(slot) {
+const c = this.ctx;
+if (!c || !this._bgmUrls || !this._bgmUrls[slot]) return;
+const req = ++this._bgmReq;
+const start = (buf) => {
+if (!buf || req !== this._bgmReq || !this.ctx) return;
+const now = this.ctx.currentTime;
+const src = this.ctx.createBufferSource();
+src.buffer = buf;
+src.loop = true;
+src.loopStart = 0;
+src.loopEnd = buf.duration;
+const g = this.ctx.createGain();
+g.gain.value = 0.0001;
+src.connect(g);
+g.connect(this.musicBus);
+try {
+g.gain.setValueAtTime(0.0001, now);
+g.gain.exponentialRampToValueAtTime(Math.max(0.02, this._bgmGain), now + this._bgmFade);
+} catch {}
+try { src.start(now + 0.02); } catch {}
+const oldSrc = this._bgmSrc;
+const oldG = this._bgmGainNode;
+this._bgmSrc = src;
+this._bgmGainNode = g;
+if (oldSrc && oldSrc !== src) {
+try {
+if (oldG) {
+oldG.gain.cancelScheduledValues(now);
+oldG.gain.setValueAtTime(Math.max(0.0001, oldG.gain.value), now);
+oldG.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+}
+} catch {}
+setTimeout(() => {
+try { oldSrc.stop(); } catch {}
+try { oldSrc.disconnect(); if (oldG) oldG.disconnect(); } catch {}
+}, 460);
+}
+this.bgmReady = true;
+this.bgmError = null;
+};
+const cached = this._bgmBuffers[slot];
+if (cached) {
+start(cached);
+return;
+}
+this._bgmDecode(slot)
+.then(start)
+.catch((e) => {
+this.bgmError = e && e.message ? e.message : String(e);
+this._bgmFailed[slot] = true;
+if (this._bgmKey === slot) {
+this._bgmKey = null;
+try { if (this.ctx && !this.muted) this._begin(slot); } catch {}
+}
+});
+}
+_bgmStop(fade) {
+this._bgmReq++;
+this._bgmKey = null;
+const src = this._bgmSrc;
+const g = this._bgmGainNode;
+this._bgmSrc = null;
+this._bgmGainNode = null;
+this.bgmReady = false;
+if (!src) return;
+const t = fade === undefined ? 0.3 : fade;
+const c = this.ctx;
+if (c && g) {
+try {
+const now = c.currentTime;
+g.gain.cancelScheduledValues(now);
+g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+g.gain.exponentialRampToValueAtTime(0.0001, now + t);
+} catch {}
+}
+setTimeout(() => {
+try { src.stop(); } catch {}
+try { src.disconnect(); if (g) g.disconnect(); } catch {}
+}, Math.round((t + 0.1) * 1000));
 }
 
 // ── v10 SFX: bank loader + decoder ──────────────────────────────────────
@@ -1787,6 +2009,7 @@ old.disconnect();
 }
 
 _stop() {
+this._bgmStop();
 if (this.timer) {
 clearInterval(this.timer);
 this.timer = null;
@@ -1834,6 +2057,7 @@ if (this.ctx && !this.muted) this._play();
 
 _play() {
 const c = this.ctx;
+if (this._bgmKey) this._bgmEnsureActive();
 if (!c || this.muted || !this.track) return;
 if (!this.trackGain) {
 this.trackGain = c.createGain();
