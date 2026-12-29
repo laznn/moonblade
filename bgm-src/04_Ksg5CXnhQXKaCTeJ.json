@@ -4,8 +4,11 @@
   "link": "https://suno.com/s/Ksg5CXnhQXKaCTeJ",
   "id": "a463e733-d661-41f6-ac3a-34b7aada49da",
   "file": "04_Ksg5CXnhQXKaCTeJ.m4a",
-  "how": "media_urls",
+  "how": "encrypted-stream",
   "bytes": 1075348,
+  "probed": {
+   "error": "spawnSync ffprobe ENOENT"
+  },
   "title": "Game Blade 2D",
   "tags": "8bit game music; sparse, token-saving loops with occasional Japanese-inspired modal color; ten-second repeats at the listed BPMs, pace accelerating through later tracks; instrumental; square-wave lead, triangle bass, noise-channel percussion, and short harmonica-like synth fills that grow denser; tense, oppressive boss sections, with brief victory and defeat phrases.",
   "prompt": "曲名\t用途\tBPM/调\t时长\t优先级\n00_menu.mp3\t月下启程 · Moonlit Departure\t开始页/选关/主页\t100 / Dm\t2:30–3:00\tP1\n01_training.mp3\t竹影小试 · Bamboo Grove Practice\t训练模式\t114 / G 五声\t2:00–2:40\tP2\n02_field.mp3\t月下对决 · 荒原\t前 8 关·普通战斗\t148 / Em\t2:30–3:10\tP0\n03_tense.mp3\t刀锋迫近\t前 8 关·Boss 觉醒/残血\t160 / Dm\t2:30–3:10\tP0\n04_final.mp3\t赤月终焉\t前 8 关·终焉\t176 / Cm\t2:40–3:30\tP0\n05_sanzu.mp3\t三途川 · 彼岸行\t后 8 关(9–12)·普通战斗\t168 / Fm\t2:40–3:20\tP0\n06_kurogane.mp3\t黑铁血枫 · 鬼哭\t后 8 关(9–12)·Boss/残血\t178 / Gm\t2:40–3:20\tP0\n07_kyuyu.mp3\t九幽高天 · 终焉\t后 8 关(13–16)·终焉\t192 / C#m→E\t3:00–3:40\tP0\n08_win.mp3\t月华凯歌\t胜利短乐句\t~150 / D\t10–14 秒\tP1\n09_lose.mp3\t月蚀挽歌\t失败短乐句\t72 / Dm\t12–16 秒\tP1\n10_amaterasu.mp3（可选）\t天照 · 高天原决战\t第 16 关「天照」专属\t196 / Em→G\t3:00–3:40\tP2\n\n就是时长不用这么久 8bit风格，怎么节省怎么来，每个做个循环那种，一个曲子做个十几秒的循环就行了。然后放到一起我会让ai分辨的，这个是个游戏的曲子，就是主角打各种boss的。所以越到后面紧张感大一点，然后有一种压迫感，很难打的感觉尤其是后面的。不需要人生，就是8bit风格那种非常简单 ，节省token谢谢，因为我没有多少",
