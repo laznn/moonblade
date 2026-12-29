@@ -1994,6 +1994,14 @@ function weaponPose(stage, f, frame, a) {
       ang = lerp(0.1, 0.32, e);
     }
   }
+  // v17：MOVE_STYLE.swing 覆盖挥砍轨迹（角度/位移；仅视觉，不改判定）
+  const recS = a && f.attack && MOVE_STYLE[w.id] && MOVE_STYLE[w.id][f.attack];
+  if (recS && recS.swing && f.age >= a.wind - 0.02) {
+    const ee = easeOut(clamp((f.age - a.wind) / Math.max(0.04, a.live), 0, 1));
+    if (recS.swing.a0 != null) ang = lerp(recS.swing.a0, recS.swing.a1 ?? recS.swing.a0, ee);
+    if (recS.swing.dx != null) x += recS.swing.dx * unit * ee;
+    if (recS.swing.dy != null) y += recS.swing.dy * unit * ee;
+  }
   // 目标长度与地面限位（武器尖不深插入地面；倒地/下劈时略收）
   // v15：大 Boss 的武器随身体 k 放大，但略收一点（k^-0.22），避免 3× Boss 的兵器过度出框/遮挡。
   const bodyScale = stage && stage.bodyK ? stage.bodyK(f) : f.size || 1;
@@ -2440,6 +2448,9 @@ function pose(f) {
     case 'attack': {
       const a = attacks[f.attack];
       if (f.attack === 'dive' && f.y > 0) return a.pose;
+      // v17：MOVE_STYLE.pose 可覆盖出招/收招身体帧（仅用现有 0–8 帧）
+      const recP = MOVE_STYLE[f.weapon] && MOVE_STYLE[f.weapon][f.attack];
+      if (recP && recP.pose != null && f.age >= a.wind - 0.02) return recP.pose;
       if (f.age < a.wind) return a.pose === 4 && !a.ult ? 6 : 3;
       if (f.age > a.end - 0.127) return a.pose === 4 ? 5 : 6;
       return a.pose;
@@ -2471,6 +2482,27 @@ const ULT_STYLE = {
   ryusei: { tier: 3, dim: '#100a1e', dimA: 0.54, c1: '#c39bff', c2: '#fff1c1', world: ['meteors', 'halberd', 'starring', 'explosion'] },
   kyuyu: { tier: 3, dim: '#061514', dimA: 0.56, c1: '#6ff2c8', c2: '#d8fff8', world: ['tripleslam', 'ghostpillars', 'cracks', 'shockring'] },
   amaterasu: { tier: 4, dim: '#1a0e04', dimA: 0.64, c1: '#ffe27a', c2: '#fffbe8', screen: 'eclipse', world: ['sun', 'pillars', 'solarblades', 'explosion', 'ember'] },
+};
+// v17：奥义题字副题（≤10 字；太刀主标题=「一闪」、副题=「月影一闪」；L16 双行「天照·日蚀 / 终焉 · 日蚀」）。
+const ULT_SUB = {
+  katana: '月影一闪',
+  fan: '千羽回风',
+  onimaru: '赤焰裂地',
+  karasu: '千羽乱舞',
+  shimotsuki: '冰月霜华',
+  raikiri: '奔雷落尽',
+  gokuen: '焚天震地',
+  eclipse: '紫金天罚',
+  meiyaku: '轮回锁狱',
+  eclipseTrue: '黑金裂空',
+  onibi: '穿魂鬼火',
+  rekkigan: '岩柱崩天',
+  shimohane: '霜羽箭雨',
+  yofukuro: '血羽旋舞',
+  suzaku: '连弩倾泻',
+  ryusei: '星坠陨群',
+  kyuyu: '三震青焰',
+  amaterasu: '终焉 · 日蚀',
 };
 
 // ===== v16：奥义世界空间 helper（岩刺 / 光柱 / 陨石 / 齿轮 / 落箭 / 星爆）=====
@@ -2950,6 +2982,140 @@ function weaponSig(stage, f, w, a, p, kind, mv) {
 }
 
 
+// ============================================================================
+// v17：每把武器每一招「单独设计」配方（MOVE_STYLE[weaponId][attackKey]）。
+// 覆盖/叠加专属弧光几何（arcs）、挥砍直/折线（lines/zigs/chains）、弧面（wedges）、月牙（crescents）、
+// 环（rings）、星/日冕（stars/rays）、地尘（ground/dust）、终结步余韵（after 0.28–0.38s）、
+// 武器挥砍轨迹（swing）与身体帧（pose，仅用现有 0–8 帧）。v16 WEAPON_SIG 粒子仍在其后叠加；不改判定。
+// 每个武器覆盖其连招全部唯一键（18 武器共 80 键）；连招最后一步为终结式（带 after）。
+// ============================================================================
+const MA = (r, hh, thick, a0, a1, tilt = 0, o = {}) => ({ r, hh, thick, a0, a1, tilt, ...o });
+const ML = (x1, y1, x2, y2, w = 2, tone = 'silver', o = {}) => ({ x1, y1, x2, y2, w, tone, ...o });
+const MR = (x, y, r, tone = 'silver', o = {}) => ({ x, y, r, ...o, tone });
+const MOVE_TONES = {
+  silver: () => ['rgba(170,205,255,0.28)', 'rgba(215,235,255,0.72)', '#ffffff'],
+  white: () => ['rgba(255,255,255,0.24)', 'rgba(255,246,224,0.74)', '#ffffff'],
+  ice: () => ['rgba(120,215,255,0.28)', 'rgba(170,240,255,0.72)', '#ffffff'],
+  fire: () => ['rgba(255,120,40,0.3)', 'rgba(255,160,70,0.78)', '#fff0c8'],
+  blood: () => ['rgba(255,60,80,0.26)', 'rgba(255,100,116,0.68)', '#ffe0e4'],
+  gold: () => ['rgba(255,220,130,0.3)', 'rgba(255,230,160,0.78)', '#fffbe8'],
+  cyan: () => ['rgba(110,255,230,0.26)', 'rgba(140,255,236,0.7)', '#ffffff'],
+  void: () => ['rgba(120,70,200,0.3)', 'rgba(170,110,255,0.7)', '#ffe08a'],
+  dark: () => ['rgba(30,18,48,0.55)', 'rgba(255,224,138,0.7)', '#fffbe8'],
+  thunder: () => ['rgba(200,160,255,0.28)', 'rgba(230,210,255,0.72)', '#ffffff'],
+  rock: () => ['rgba(255,200,130,0.28)', 'rgba(255,214,160,0.72)', '#fff4dc'],
+  green: () => ['rgba(60,255,190,0.22)', 'rgba(120,255,214,0.62)', '#f0fff8'],
+  copper: () => ['rgba(255,210,120,0.28)', 'rgba(255,228,170,0.72)', '#fff8e0'],
+};
+const MOVE_STYLE = {
+  katana: {
+    cut: { tone: 'silver', pose: 4, swing: { a0: -0.55, a1: 0.1 }, arcs: [MA(200, 26, 10, -0.5, 0.5, -0.06, { p: 1.7 })], lines: [ML(-44, -66, 206, -70, 2.2, 'silver'), ML(-8, -58, 170, -58, 1.1, 'silver', { alpha: 0.7 })], shards: { n: 6, tone: 'silver', x: 90, y: -64, spread: 70 } },
+    thrust: { tone: 'silver', arcs: [MA(86, 22, 8, -0.45, 0.45, 0, { alpha: 0.5 })], lines: [ML(18, -68, 238, -70, 2.6, 'silver'), ML(8, -61, 206, -61, 1.2, 'silver', { alpha: 0.65 })] },
+    chop: { tone: 'silver', swing: { a0: -1.4, a1: 0.25 }, arcs: [MA(176, 94, 20, -1.95, 1.15, -0.06)], lines: [ML(10, -130, 70, -10, 1.8, 'silver', { alpha: 0.7 })], dust: { x: 70, n: 4 } },
+    rise: { tone: 'silver', arcs: [MA(158, 88, 24, 1.05, -1.2, -0.16)], lines: [ML(40, -6, 64, -112, 1.8, 'silver', { alpha: 0.7 })], shards: { n: 5, tone: 'silver', x: 70, y: -80, spread: 60 } },
+    cleave: { tone: 'silver', pose: 5, swing: { a0: -1.9, a1: 0.5 }, arcs: [MA(224, 76, 34, -1.72, 1.12, -0.18), MA(190, 58, 16, 1.35, 4.3, 0.2, { alpha: 0.85 })], rings: [MR(84, -58, 150, 'silver', { flat: 0.72, delay: 0.2 })], lines: [ML(-30, -60, 130, -50, 1.6, 'silver', { alpha: 0.65 })], shards: { n: 10, tone: 'silver', x: 100, y: -64, spread: 120 }, dust: { x: 80, n: 5 }, after: { life: 0.34 } },
+  },
+  fan: {
+    fanslash: { tone: 'gold', wedges: [{ R: 118, a0: -0.96, a1: 0.6, x: 6, y: -48, ribs: 6 }], arcs: [MA(176, 52, 26, -0.8, 0.72, -0.08, { tone: 'gold', alpha: 0.7 })], shards: { n: 5, tone: 'gold', x: 80, y: -58, spread: 60 } },
+    fanflick: { tone: 'gold', wedges: [{ R: 104, a0: 0.68, a1: -0.86, x: 14, y: -52, ribs: 6 }], arcs: [MA(186, 46, 22, 0.86, -0.74, 0.12, { tone: 'gold', alpha: 0.72 })], shards: { n: 5, tone: 'gold', x: 84, y: -56, spread: 50 } },
+    fanthrow: { tone: 'gold', pose: 4, wedges: [{ R: 98, a0: -0.96, a1: 0.64, x: 10, y: -50, ribs: 7 }], arcs: [MA(196, 56, 26, 0.9, -0.8, 0.16, { tone: 'gold', alpha: 0.72 })], rings: [MR(84, -58, 130, 'gold', { flat: 0.78, delay: 0.18 })], shards: { n: 9, tone: 'gold', x: 96, y: -60, spread: 110 }, after: { life: 0.34 } },
+  },
+  onimaru: {
+    hcut: { tone: 'fire', swing: { a0: -0.55, a1: 0.35 }, arcs: [MA(214, 56, 44, -0.86, 0.86, -0.08)], ground: { x: 86, big: 1.3 }, dust: { x: 80, n: 8, spread: 120 }, flames: [{ x: 80, y: -52, r: 54 }] },
+    hchop: { tone: 'fire', arcs: [MA(184, 100, 36, -1.94, 1.2, -0.06), MA(160, 84, 16, -1.7, 1.0, 0.1, { alpha: 0.85 })], ground: { x: 84, big: 1.25 }, dust: { x: 78, n: 6 } },
+    hslam: { tone: 'fire', pose: 5, swing: { a0: -1.5, a1: 0.42 }, arcs: [MA(214, 104, 44, -2.02, 1.24, -0.05), MA(186, 86, 18, -1.74, 1.08, 0.12, { alpha: 0.85 })], ground: { x: 90, big: 1.55 }, rings: [MR(90, -4, 176, 'fire', { flat: 0.24, delay: 0.12 }), MR(90, -4, 110, 'gold', { flat: 0.22, delay: 0.2 })], shards: { n: 8, tone: 'fire', x: 90, y: -20, spread: 120 }, after: { life: 0.36 } },
+  },
+  karasu: {
+    tslash: { tone: 'green', arcs: [MA(156, 34, 14, -0.7, 0.7, -0.12, { tone: 'green' }), MA(146, 30, 10, 0.74, -0.68, 0.14, { tone: 'blood', alpha: 0.8 })], lines: [ML(-10, -64, 150, -58, 1.4, 'green', { alpha: 0.7 })] },
+    tstab: { tone: 'green', arcs: [MA(120, 26, 10, -0.5, 0.5, 0, { tone: 'green', alpha: 0.5 })], rings: [MR(96, -64, 110, 'green', { flat: 0.8, delay: 0.1 })], lines: [ML(14, -68, 190, -68, 2.4, 'green'), ML(10, -58, 176, -58, 2, 'blood')], after: { life: 0.34 } },
+    back: { tone: 'green', arcs: [MA(168, 52, 16, -2.35, 0.36, -0.26, { tone: 'green' }), MA(142, 44, 12, 2.92, 1.0, 0.34, { tone: 'blood', alpha: 0.75 })], crescents: [{ x: -42, y: -56, r: 52, hh: 44, thick: 10, tone: 'green', alpha: 0.8 }] },
+    tsweep: { tone: 'green', arcs: [MA(200, 34, 20, -1.04, 1.0, 0.02, { tone: 'green' }), MA(180, 28, 10, 0.92, -0.9, 0.12, { tone: 'blood', alpha: 0.72 })], lines: [ML(20, -40, 190, -38, 1.4, 'green', { alpha: 0.55 })], dust: { x: 80, n: 4 } },
+    blinkcut: { tone: 'green', arcs: [MA(170, 54, 18, -1.3, 0.5, -0.5, { tone: 'green' }), MA(148, 42, 12, 0.62, -0.9, 0.36, { tone: 'blood', alpha: 0.8 })], lines: [ML(10, -70, 190, -62, 1.6, 'green'), ML(10, -62, 190, -70, 1.3, 'blood')], after: { life: 0.3 } },
+  },
+  shimotsuki: {
+    cut: { tone: 'ice', swing: { a0: -0.62, a1: 0.16 }, arcs: [MA(198, 42, 24, -0.66, 0.68, -0.08, { tone: 'ice' }), MA(170, 30, 10, -0.5, 0.55, -0.04, { tone: 'white', alpha: 0.8 })], mist: { x: 64, y: -58, r: 64 }, shards: { n: 7, tone: 'ice', x: 90, y: -60, spread: 70 } },
+    diag: { tone: 'ice', arcs: [MA(182, 74, 26, -1.16, 0.68, -0.5, { tone: 'ice' }), MA(150, 54, 12, -1.0, 0.5, -0.44, { tone: 'white', alpha: 0.8 })], mist: { x: 74, y: -58, r: 60 }, shards: { n: 8, tone: 'ice', x: 96, y: -70, spread: 80 } },
+    thrust: { tone: 'ice', arcs: [MA(84, 22, 8, -0.42, 0.42, 0, { tone: 'ice', alpha: 0.5 })], lines: [ML(18, -68, 226, -70, 2.2, 'ice')], shards: { n: 6, tone: 'ice', x: 140, y: -68, spread: 50 } },
+    rise: { tone: 'ice', arcs: [MA(156, 88, 24, 1.02, -1.2, -0.16, { tone: 'ice' })], crescents: [{ x: 40, y: -84, r: 44, hh: 52, thick: 14, tone: 'white', tilt: -0.4, alpha: 0.85 }], mist: { x: 50, y: -70, r: 50 } },
+    frostwave: { tone: 'ice', pose: 5, arcs: [MA(202, 62, 30, -1.1, 0.86, -0.26, { tone: 'ice' }), MA(168, 48, 14, 0.86, -0.8, 0.1, { tone: 'white', alpha: 0.8 })], rings: [MR(100, -60, 130, 'ice', { delay: 0.16 })], mist: { x: 90, y: -58, r: 86 }, shards: { n: 10, tone: 'ice', x: 104, y: -60, spread: 120 }, after: { life: 0.34 } },
+  },
+  raikiri: {
+    tslash: { tone: 'thunder', arcs: [MA(160, 38, 16, -0.68, 0.7, -0.1, { tone: 'thunder' })], zigs: [{ x1: 30, y1: -82, x2: 150, y2: -46, w: 2.2, amp: 12, n: 5, seed: 3 }], sparks: { n: 5, tone: 'thunder', x: 100, y: -64, spread: 50 } },
+    thrust: { tone: 'thunder', arcs: [MA(86, 20, 8, -0.4, 0.4, 0, { tone: 'thunder', alpha: 0.45 })], lines: [ML(18, -68, 232, -70, 2.6, 'thunder')], zigs: [{ x1: 40, y1: -58, x2: 200, y2: -72, w: 2, amp: 10, n: 5, seed: 5 }] },
+    hchop: { tone: 'thunder', arcs: [MA(182, 98, 30, -1.94, 1.2, -0.06, { tone: 'thunder' }), MA(158, 84, 14, -1.7, 1.0, 0.1, { tone: 'white', alpha: 0.8 })], zigs: [{ x1: 60, y1: -150, x2: 110, y2: -20, w: 2.6, amp: 14, n: 6, seed: 2 }], rings: [MR(78, -6, 120, 'thunder', { flat: 0.26, delay: 0.16 })], dust: { x: 74, n: 5 } },
+    back: { tone: 'thunder', pose: 5, arcs: [MA(176, 54, 18, -2.35, 0.36, -0.26, { tone: 'thunder' }), MA(150, 44, 12, 2.92, 1.0, 0.34, { tone: 'white', alpha: 0.78 })], zigs: [{ x1: -40, y1: -70, x2: 120, y2: -104, w: 2, amp: 12, n: 5, seed: 7 }], rings: [MR(26, -58, 130, 'thunder', { delay: 0.18 })], sparks: { n: 7, tone: 'thunder', x: 60, y: -64, spread: 80 }, after: { life: 0.34 } },
+  },
+  gokuen: {
+    hcut: { tone: 'fire', arcs: [MA(212, 54, 42, -0.86, 0.86, -0.08)], ground: { x: 86, big: 1.32 }, flames: [{ x: 92, y: -50, r: 60 }], dust: { x: 80, n: 8, spread: 120 } },
+    hchop: { tone: 'fire', arcs: [MA(186, 100, 38, -1.94, 1.2, -0.06), MA(162, 84, 16, -1.7, 1.0, 0.1, { tone: 'gold', alpha: 0.82 })], ground: { x: 86, big: 1.28 }, flames: [{ x: 88, y: -44, r: 66 }], shards: { n: 8, tone: 'fire', x: 86, y: -40, spread: 100 } },
+    hslam: { tone: 'fire', pose: 5, arcs: [MA(214, 104, 44, -2.02, 1.24, -0.05), MA(186, 86, 18, -1.74, 1.08, 0.12, { tone: 'gold', alpha: 0.85 })], ground: { x: 90, big: 1.56 }, rings: [MR(90, -4, 170, 'fire', { flat: 0.24, delay: 0.12 }), MR(90, -4, 106, 'gold', { flat: 0.22, delay: 0.2 })], flames: [{ x: 90, y: -36, r: 74 }], after: { life: 0.34 } },
+    infernowave: { tone: 'fire', pose: 5, swing: { a0: -1.3, a1: 0.32 }, arcs: [MA(200, 92, 34, -1.96, 1.2, -0.06), MA(176, 78, 16, -1.7, 1.04, 0.12, { tone: 'gold', alpha: 0.85 })], ground: { x: 88, big: 1.4 }, rings: [MR(96, -58, 150, 'fire', { delay: 0.16 }), MR(96, -58, 96, 'gold', { delay: 0.24 })], flames: [{ x: 100, y: -58, r: 70 }, { x: 64, y: -48, r: 48 }], after: { life: 0.36 } },
+  },
+  eclipse: {
+    cut: { tone: 'void', arcs: [MA(196, 38, 16, -0.6, 0.62, -0.08, { tone: 'void' }), MA(168, 26, 8, -0.46, 0.5, -0.04, { tone: 'gold', alpha: 0.7 })], lines: [ML(20, -64, 180, -66, 1.4, 'void')] },
+    beam: { tone: 'void', arcs: [MA(210, 70, 26, -1.24, 0.92, -0.24, { tone: 'void' }), MA(176, 54, 12, -1.0, 0.74, -0.18, { tone: 'gold', alpha: 0.82 })], rings: [MR(100, -64, 120, 'gold', { delay: 0.14 })], shards: { n: 8, tone: 'void', x: 104, y: -64, spread: 90 }, after: { life: 0.36 } },
+    blinkcut: { tone: 'void', arcs: [MA(172, 52, 18, -1.32, 0.5, -0.52, { tone: 'void' }), MA(146, 40, 12, 0.62, -0.9, 0.34, { tone: 'gold', alpha: 0.82 })], lines: [ML(12, -72, 190, -62, 1.6, 'void'), ML(12, -62, 190, -72, 1.2, 'gold')], after: { life: 0.3 } },
+    rise: { tone: 'void', arcs: [MA(160, 88, 22, 1.02, -1.22, -0.16, { tone: 'void' }), MA(140, 72, 10, 1.02, -1.06, -0.12, { tone: 'gold', alpha: 0.78 })], shards: { n: 7, tone: 'void', x: 66, y: -84, spread: 70 } },
+  },
+  meiyaku: {
+    scut: { tone: 'void', arcs: [MA(170, 42, 18, -0.76, 0.66, -0.12, { tone: 'void' }), MA(140, 32, 10, -2.2, 0.3, -0.3, { tone: 'blood', alpha: 0.7 })], chains: [{ x1: 28, y1: -62, x2: 136, y2: -54, sag: 14, links: 8 }], after: { life: 0.28 } },
+    crouch: { tone: 'void', arcs: [MA(154, 22, 26, -0.96, 0.96, 0.02, { tone: 'void' }), MA(112, 16, 14, -0.8, 0.82, 0.06, { tone: 'blood', alpha: 0.75 })], chains: [{ x1: 22, y1: -24, x2: 142, y2: -16, sag: -8, links: 9 }], dust: { x: 60, n: 6 }, ground: { x: 64, big: 1.05 } },
+    ssweep: { tone: 'void', pose: 5, arcs: [MA(196, 44, 22, -1.08, 1.0, 0.02, { tone: 'void' }), MA(170, 34, 12, 0.86, -0.96, 0.14, { tone: 'blood', alpha: 0.78 })], chains: [{ x1: 20, y1: -56, x2: 150, y2: -46, sag: 16, links: 9 }, { x1: 10, y1: -70, x2: 100, y2: -98, sag: -10, links: 7 }], rings: [MR(64, -58, 140, 'void', { delay: 0.16 })], after: { life: 0.36 } },
+  },
+  eclipseTrue: {
+    cut: { tone: 'dark', arcs: [MA(206, 44, 24, -0.62, 0.64, -0.08, { tone: 'dark' }), MA(176, 32, 10, -0.48, 0.52, -0.04, { tone: 'gold', alpha: 0.82 })], rings: [MR(78, -64, 92, 'gold', { delay: 0.18 })] },
+    beam: { tone: 'dark', swing: { a0: -1.3, a1: 0.28 }, arcs: [MA(214, 74, 30, -1.26, 0.94, -0.24, { tone: 'dark' }), MA(180, 58, 14, -1.02, 0.76, -0.18, { tone: 'gold', alpha: 0.86 })], rings: [MR(104, -64, 130, 'gold', { delay: 0.14 })], shards: { n: 8, tone: 'gold', x: 106, y: -64, spread: 90 }, after: { life: 0.36 } },
+    hchop: { tone: 'dark', arcs: [MA(192, 102, 34, -1.94, 1.2, -0.06, { tone: 'dark' }), MA(166, 86, 16, -1.7, 1.0, 0.1, { tone: 'gold', alpha: 0.86 })], rings: [MR(84, -8, 136, 'gold', { flat: 0.26, delay: 0.14 })], ground: { x: 86, big: 1.35 }, shards: { n: 7, tone: 'gold', x: 84, y: -30, spread: 100 } },
+    back: { tone: 'dark', arcs: [MA(184, 58, 24, -2.35, 0.36, -0.26, { tone: 'dark' }), MA(156, 46, 12, 2.92, 1.0, 0.34, { tone: 'gold', alpha: 0.84 })], crescents: [{ x: -46, y: -58, r: 58, hh: 48, thick: 14, tone: 'gold', alpha: 0.82 }], rings: [MR(20, -58, 112, 'gold', { delay: 0.16 })] },
+  },
+  onibi: {
+    pthrust: { tone: 'cyan', pose: 4, swing: { a0: -0.1, a1: 0.02 }, arcs: [MA(74, 18, 8, -0.4, 0.4, 0, { tone: 'cyan', alpha: 0.45 })], flames: [{ x: 150, y: -68, r: 38 }], lines: [ML(14, -72, 220, -74, 2.4, 'cyan'), ML(10, -64, 206, -66, 2, 'cyan', { alpha: 0.85 })], after: { life: 0.28 } },
+    pthrust2: { tone: 'cyan', pose: 4, swing: { a0: -0.12, a1: 0.02 }, arcs: [MA(84, 20, 9, -0.42, 0.42, 0, { tone: 'cyan', alpha: 0.48 })], rings: [MR(168, -70, 96, 'cyan', { flat: 0.82, delay: 0.14 })], flames: [{ x: 176, y: -70, r: 52 }], lines: [ML(14, -76, 244, -78, 2.6, 'cyan'), ML(10, -68, 232, -70, 2.2, 'cyan', { alpha: 0.9 }), ML(10, -60, 214, -62, 1.8, 'white', { alpha: 0.8 })], after: { life: 0.34 } },
+    psweep: { tone: 'cyan', arcs: [MA(210, 36, 26, -1.04, 0.98, 0.02, { tone: 'cyan' }), MA(180, 26, 12, 0.9, -0.92, 0.12, { tone: 'white', alpha: 0.75 })], lines: [ML(24, -40, 196, -36, 2, 'cyan')], flames: [{ x: 120, y: -34, r: 34 }], dust: { x: 82, n: 5 } },
+    crouch: { tone: 'cyan', arcs: [MA(152, 26, 26, -0.94, 0.96, 0.02, { tone: 'cyan' }), MA(112, 18, 14, 0.86, -0.84, 0.06, { tone: 'white', alpha: 0.75 })], lines: [ML(20, -12, 182, -8, 2.2, 'cyan')], flames: [{ x: 60, y: -14, r: 38 }, { x: 120, y: -14, r: 38 }, { x: 170, y: -14, r: 32 }], ground: { x: 70, big: 1.12 }, after: { life: 0.3 } },
+  },
+  rekkigan: {
+    hchop: { tone: 'rock', arcs: [MA(194, 102, 38, -1.94, 1.2, -0.06, { tone: 'rock' }), MA(168, 86, 16, -1.7, 1.0, 0.1, { tone: 'gold', alpha: 0.8 })], ground: { x: 88, big: 1.4 }, shards: { n: 9, tone: 'rock', x: 88, y: -30, spread: 110 }, dust: { x: 84, n: 8, spread: 130 } },
+    psweep: { tone: 'rock', pose: 5, arcs: [MA(210, 40, 28, -1.08, 1.0, 0.02, { tone: 'rock' }), MA(182, 30, 13, 0.9, -0.94, 0.14, { tone: 'gold', alpha: 0.78 })], ground: { x: 92, big: 1.5 }, rings: [MR(92, -4, 150, 'rock', { flat: 0.26, delay: 0.14 })], shards: { n: 11, tone: 'rock', x: 104, y: -26, spread: 130 }, dust: { x: 86, n: 9, spread: 140 }, after: { life: 0.36 } },
+    jumpcut: { tone: 'rock', pose: 5, swing: { a0: -1.45, a1: 0.28 }, arcs: [MA(180, 96, 34, -1.9, 1.22, -0.08, { tone: 'rock' }), MA(154, 78, 14, -1.66, 1.04, 0.08, { tone: 'gold', alpha: 0.8 })], lines: [ML(-40, -132, -28, -16, 2, 'gold', { alpha: 0.6 }), ML(20, -132, 30, -16, 2, 'gold', { alpha: 0.6 })], ground: { x: 80, big: 1.2, air: true }, after: { life: 0.34 } },
+    hslam: { tone: 'rock', pose: 5, arcs: [MA(216, 106, 44, -2.02, 1.24, -0.05, { tone: 'rock' }), MA(188, 88, 18, -1.74, 1.08, 0.12, { tone: 'gold', alpha: 0.84 })], ground: { x: 92, big: 1.6 }, rings: [MR(92, -4, 182, 'rock', { flat: 0.24, delay: 0.12 }), MR(92, -4, 112, 'gold', { flat: 0.22, delay: 0.2 })], shards: { n: 10, tone: 'rock', x: 92, y: -26, spread: 130 }, after: { life: 0.36 } },
+  },
+  shimohane: {
+    shotA: { tone: 'ice', arcs: [MA(96, 32, 12, -0.5, 0.5, -0.1, { tone: 'ice', alpha: 0.55 })], rings: [MR(74, -74, 52, 'ice', { flat: 0.9, delay: 0 })], shards: { n: 5, tone: 'ice', x: 96, y: -74, spread: 50 } },
+    shotB: { tone: 'ice', arcs: [MA(110, 38, 14, -0.56, 0.56, -0.12, { tone: 'ice', alpha: 0.6 })], rings: [MR(78, -74, 62, 'ice', { flat: 0.9, delay: 0 })], shards: { n: 6, tone: 'ice', x: 104, y: -74, spread: 56 } },
+    shotC: { tone: 'ice', arcs: [MA(126, 44, 16, -0.6, 0.6, -0.14, { tone: 'ice', alpha: 0.68 })], rings: [MR(82, -74, 74, 'ice', { flat: 0.9, delay: 0 }), MR(82, -74, 48, 'white', { flat: 0.9, delay: 0.1 })], shards: { n: 9, tone: 'ice', x: 112, y: -74, spread: 80 }, after: { life: 0.36 } },
+  },
+  yofukuro: {
+    tslash: { tone: 'blood', arcs: [MA(158, 36, 16, -0.72, 0.72, -0.12, { tone: 'blood' }), MA(146, 30, 10, 0.76, -0.68, 0.14, { tone: 'white', alpha: 0.7 })], shards: { n: 6, tone: 'blood', x: 96, y: -62, spread: 64 } },
+    crouch: { tone: 'blood', arcs: [MA(154, 24, 26, -0.96, 0.96, 0.02, { tone: 'blood' }), MA(114, 18, 14, 0.86, -0.84, 0.06, { tone: 'white', alpha: 0.7 })], ground: { x: 66, big: 1.1 }, shards: { n: 6, tone: 'blood', x: 80, y: -20, spread: 70 } },
+    scut: { tone: 'blood', arcs: [MA(172, 44, 20, -0.78, 0.68, -0.12, { tone: 'blood' }), MA(140, 34, 10, -2.2, 0.3, -0.3, { tone: 'white', alpha: 0.72 })], chains: [{ x1: 26, y1: -62, x2: 132, y2: -54, sag: 12, links: 8 }], after: { life: 0.28 } },
+    back: { tone: 'blood', arcs: [MA(172, 54, 18, -2.35, 0.36, -0.26, { tone: 'blood' }), MA(146, 44, 12, 2.92, 1.0, 0.34, { tone: 'white', alpha: 0.72 })], crescents: [{ x: -44, y: -58, r: 54, hh: 46, thick: 12, tone: 'blood', alpha: 0.82 }], shards: { n: 7, tone: 'blood', x: 10, y: -62, spread: 80 } },
+    ssweep: { tone: 'blood', pose: 5, arcs: [MA(202, 44, 24, -1.08, 1.0, 0.02, { tone: 'blood' }), MA(172, 34, 12, 0.86, -0.96, 0.16, { tone: 'white', alpha: 0.75 })], rings: [MR(60, -56, 140, 'blood', { delay: 0.14 }), MR(60, -56, 92, 'white', { delay: 0.22 })], shards: { n: 12, tone: 'blood', x: 96, y: -56, spread: 120 }, after: { life: 0.36 } },
+  },
+  suzaku: {
+    shotA: { tone: 'copper', arcs: [MA(98, 34, 12, -0.5, 0.5, -0.1, { tone: 'copper', alpha: 0.55 })], rings: [MR(72, -74, 54, 'copper', { flat: 0.9, delay: 0 })], sparks: { n: 5, tone: 'copper', x: 96, y: -74, spread: 50 } },
+    shotB: { tone: 'copper', arcs: [MA(112, 40, 14, -0.56, 0.56, -0.12, { tone: 'copper', alpha: 0.6 })], rings: [MR(76, -74, 64, 'copper', { flat: 0.9, delay: 0 }), MR(76, -72, 36, 'gold', { flat: 0.9, delay: 0.08 })], sparks: { n: 6, tone: 'copper', x: 104, y: -74, spread: 56 }, after: { life: 0.34 } },
+    shotC: { tone: 'copper', arcs: [MA(128, 44, 16, -0.6, 0.6, -0.14, { tone: 'copper', alpha: 0.68 })], rings: [MR(80, -74, 78, 'copper', { flat: 0.9, delay: 0 }), MR(80, -74, 50, 'gold', { flat: 0.9, delay: 0.1 })], sparks: { n: 8, tone: 'copper', x: 112, y: -74, spread: 80 } },
+    psweep: { tone: 'copper', arcs: [MA(206, 38, 26, -1.06, 1.0, 0.02, { tone: 'copper' }), MA(178, 28, 12, 0.9, -0.94, 0.12, { tone: 'gold', alpha: 0.75 })], rings: [MR(70, -58, 90, 'copper', { delay: 0.12 })], sparks: { n: 7, tone: 'copper', x: 110, y: -40, spread: 80 }, dust: { x: 82, n: 5 } },
+  },
+  ryusei: {
+    pthrust2: { tone: 'void', arcs: [MA(84, 20, 9, -0.42, 0.42, 0, { tone: 'void', alpha: 0.48 })], lines: [ML(14, -74, 236, -76, 2.4, 'void'), ML(10, -66, 222, -68, 2, 'white', { alpha: 0.82 })], stars: [{ x: 170, y: -72, r: 24, tone: 'void' }], after: { life: 0.28 } },
+    psweep: { tone: 'void', arcs: [MA(210, 38, 26, -1.06, 1.0, 0.02, { tone: 'void' }), MA(182, 28, 12, 0.9, -0.94, 0.12, { tone: 'gold', alpha: 0.78 })], shards: { n: 9, tone: 'void', x: 110, y: -40, spread: 110 }, stars: [{ x: 150, y: -46, r: 22, tone: 'void' }] },
+    jumpcut: { tone: 'void', swing: { a0: -1.45, a1: 0.28 }, arcs: [MA(182, 96, 34, -1.9, 1.22, -0.08, { tone: 'void' }), MA(156, 78, 14, -1.66, 1.04, 0.08, { tone: 'gold', alpha: 0.82 })], lines: [ML(-36, -132, -24, -16, 1.8, 'gold', { alpha: 0.6 })], ground: { x: 78, big: 1.16, air: true }, after: { life: 0.34 } },
+    hslam: { tone: 'void', pose: 5, arcs: [MA(216, 106, 44, -2.02, 1.24, -0.05, { tone: 'void' }), MA(188, 88, 18, -1.74, 1.08, 0.12, { tone: 'gold', alpha: 0.86 })], ground: { x: 90, big: 1.56 }, rings: [MR(90, -4, 176, 'void', { flat: 0.24, delay: 0.12 }), MR(90, -4, 112, 'gold', { flat: 0.22, delay: 0.2 })], stars: [{ x: 90, y: -30, r: 44, tone: 'void' }], after: { life: 0.36 } },
+  },
+  kyuyu: {
+    hcut: { tone: 'cyan', arcs: [MA(212, 54, 40, -0.86, 0.86, -0.08, { tone: 'cyan' }), MA(182, 40, 16, -0.72, 0.74, -0.04, { tone: 'white', alpha: 0.78 })], ground: { x: 86, big: 1.32 }, flames: [{ x: 90, y: -46, r: 52 }, { x: 132, y: -40, r: 36 }], dust: { x: 80, n: 6 } },
+    jumpcut: { tone: 'cyan', pose: 5, arcs: [MA(182, 96, 34, -1.9, 1.22, -0.08, { tone: 'cyan' }), MA(156, 78, 14, -1.66, 1.04, 0.08, { tone: 'white', alpha: 0.8 })], ground: { x: 80, big: 1.2, air: true }, flames: [{ x: 80, y: -20, r: 44 }], after: { life: 0.34 } },
+    hslam: { tone: 'cyan', pose: 5, swing: { a0: -1.5, a1: 0.42 }, arcs: [MA(216, 106, 44, -2.02, 1.24, -0.05, { tone: 'cyan' }), MA(188, 88, 18, -1.74, 1.08, 0.12, { tone: 'white', alpha: 0.84 })], ground: { x: 92, big: 1.58 }, rings: [MR(92, -4, 184, 'cyan', { flat: 0.24, delay: 0.1 }), MR(92, -4, 120, 'white', { flat: 0.22, delay: 0.18 })], flames: [{ x: 92, y: -30, r: 64 }, { x: 52, y: -20, r: 40 }, { x: 134, y: -20, r: 40 }], after: { life: 0.38 } },
+  },
+  amaterasu: {
+    diag: { tone: 'gold', pose: 5, swing: { a0: -1.2, a1: 0.36 }, arcs: [MA(188, 80, 28, -1.16, 0.68, -0.5, { tone: 'gold' }), MA(156, 58, 12, -1.0, 0.5, -0.44, { tone: 'white', alpha: 0.82 })], rays: [{ x: 88, y: -68, r: 46, n: 12, rot: 0.6 }], rings: [MR(88, -68, 84, 'gold', { delay: 0.16 })], shards: { n: 8, tone: 'gold', x: 100, y: -70, spread: 80 } },
+    beam: { tone: 'gold', pose: 5, swing: { a0: -1.3, a1: 0.28 }, arcs: [MA(214, 74, 30, -1.26, 0.94, -0.24, { tone: 'gold' }), MA(180, 58, 14, -1.02, 0.76, -0.18, { tone: 'white', alpha: 0.86 })], rings: [MR(104, -64, 128, 'gold', { delay: 0.12 })], rays: [{ x: 104, y: -64, r: 54, n: 14, rot: 0.4 }], shards: { n: 9, tone: 'gold', x: 108, y: -64, spread: 96 }, after: { life: 0.38 } },
+    hchop: { tone: 'gold', pose: 5, arcs: [MA(196, 102, 36, -1.94, 1.2, -0.06, { tone: 'gold' }), MA(170, 86, 16, -1.7, 1.0, 0.1, { tone: 'white', alpha: 0.86 })], ground: { x: 88, big: 1.42 }, rings: [MR(88, -6, 140, 'gold', { flat: 0.26, delay: 0.12 })], rays: [{ x: 88, y: -60, r: 60, n: 14, rot: 0.2 }], shards: { n: 9, tone: 'gold', x: 88, y: -34, spread: 100 } },
+    psweep: { tone: 'gold', arcs: [MA(210, 38, 26, -1.06, 1.0, 0.02, { tone: 'gold' }), MA(182, 28, 12, 0.9, -0.94, 0.12, { tone: 'white', alpha: 0.8 })], ground: { x: 88, big: 1.3 }, rays: [{ x: 96, y: -44, r: 48, n: 12, rot: 0.8 }], shards: { n: 8, tone: 'gold', x: 108, y: -42, spread: 90 } },
+  },
+};
 class Stage {
   constructor() {
     this.ctx = $('#action').getContext('2d');
@@ -3094,6 +3260,16 @@ class Stage {
     // v16：太刀一闪 / 命中延迟爆 状态（每帧在 update 里推进）。
     this.taito = null;
     this.moonBurst = null;
+    // v17：奥义题字 / 二段观测 / 转向提示 / 终结余韵 / 巨型 Boss 绘制顺序。
+    this.ultBanner = null;
+    this._bannerCache = null;
+    this.ultSecond = null;
+    this.turnCue = null;
+    this._eFace = null;
+    this.moveAfter = [];
+    this._afterSeen = {};
+    this.bigBoss = false;
+    this.drawOrder = '';
     // v14：跳斩落地缓存；prevX（瞬移前位置）不在这里清——它每帧在 update() 末尾刷新，
     // 清掉会让「出招前先 clear()」的 blink 事件拿不到旧位置（残影会落到错误处）。
     this._jc = {};
@@ -3206,6 +3382,8 @@ class Stage {
         const wp = WEAPONS[source.weapon] || WEAPONS.katana;
         const wc = wp.color,
           wc2 = wp.color2 || '#ffffff';
+        // v17：太刀一闪命中——降一档白团/白闪（更利落、白夜与敌人轮廓可读）。
+        const isTaitoHit = data.ult && (data.weapon || wp.id) === 'katana' && data.key === 'moon';
         // 打击感：越重的招式 → 越大的镜头冲击、闪白、顿帧缩放与放射线
         const weight = data.ult
           ? 1.6
@@ -3235,7 +3413,7 @@ class Stage {
         this.shake = Math.max(this.shake, 4 + weight * 9);
         this.flash = Math.max(this.flash, 0.1 + weight * 0.17);
         this.zoom = Math.max(this.zoom, 0.014 + weight * 0.036);
-        this.impactStar(sx, sy, wc, (24 + weight * 30) * fkx);
+        this.impactStar(sx, sy, wc, (isTaitoHit ? 44 : 24 + weight * 30) * fkx);
         if (weight >= 0.5) this.speedLines(sx, sy, 10 + Math.round(weight * 8), wc, 0.18 + weight * 0.07);
         if (crit && !data.shot) this.finisher = { x: f.x, y: fy - 66 * this.sy * fk, dir: source.face, id: source.id, t: 0, k: fk };
         // v16：奥义命中按 tier 提升屏闪/震屏/镜头冲击；太刀「月影一闪」走专属：细白一闪 + 延迟十字/月环 + 银白残影。
@@ -3249,24 +3427,30 @@ class Stage {
         if (data.ult && (data.weapon || wp.id) === 'katana' && data.key === 'moon') {
           // 巨型 Boss 目标时略收屏闪/环径，避免整屏过曝（仍保持极亮/利落）。
           const bigT = fk > 1.6;
-          this.flash = Math.max(this.flash, bigT ? 0.4 : 0.52);
-          this.shake = Math.max(this.shake, 18);
-          this.zoom = Math.max(this.zoom, 0.085);
+          this.flash = Math.max(this.flash, bigT ? 0.26 : 0.34);
+          this.shake = Math.max(this.shake, bigT ? 12 : 14);
+          this.zoom = Math.max(this.zoom, 0.07);
           if (this.finisher) this.finisher.moon = true;
           this.moonBurst = { x: f.x, y: fy - 66 * this.sy * fk, k: fk, dir: source.face, t: 0, life: 0.95 };
           if (this.taito) { this.taito.fired = true; this.taito.hitAt = this.taito.t; }
           const artT = this.art[source.id] && this.art[source.id][4];
           if (artT) this.trails.push({ x: source.x - 30 * source.face, y: source.y || 0, art: artT, dir: source.face, t: 0.42, wp: null, silver: true, k: srcK });
-          this.speedLines(sx, sy, bigT ? 16 : 24, '#eaf6ff', 0.42);
+          this.speedLines(sx, sy, bigT ? 9 : 13, '#eaf6ff', 0.38);
           this.bolt(f.x - 150 * source.face * srcK, sy, f.x + 150 * source.face * srcK, sy, '#eaf6ff', 0.2);
-          this.ring(f.x, sy, '#ffffff', (bigT ? 160 : 230) * fkx, 0.5, 3);
-          this.ring(f.x, sy, '#9fc4ff', (bigT ? 104 : 150) * fkx, 0.38, 5);
-          this.ring(f.x, sy, '#0b0714', 90 * fkx, 0.3, 7);
+          this.ring(f.x, sy, '#ffffff', (bigT ? 120 : 150) * fkx, 0.46, 2.2);
+          this.ring(f.x, sy, '#9fc4ff', (bigT ? 76 : 92) * fkx, 0.36, 3.6);
+          this.ring(f.x, sy, '#0b0714', 72 * fkx, 0.3, 6);
+        }
+        // v17：奥义命中镜头冲击收一档（zoom/shake 过大时 #world 的 CSS 变换在软件合成下会把 FPS 拉到 ~90；
+        // 实测 zoom≤0.045 / shake≤11 时 FPS 165；普通命中不受影响，仍保留 v15/v16 手感）。
+        if (data.ult) {
+          this.zoom = Math.min(this.zoom, 0.045);
+          this.shake = Math.min(this.shake, 11);
         }
         this.burst(
           sx,
           sy,
-          data.ult ? 72 : data.grab ? 22 : data.shot ? 14 : 32,
+          isTaitoHit ? 38 : data.ult ? 72 : data.grab ? 22 : data.shot ? 14 : 32,
           [wc, wc2, '#ffffff'],
           data.ult ? 1.6 : 1,
         );
@@ -3279,7 +3463,7 @@ class Stage {
           0.34,
           data.ult ? 7 : 4,
         );
-        if (data.ult) this.ring(sx, sy, '#ffffff', 190 * fkx, 0.42, 3);
+        if (data.ult) this.ring(sx, sy, '#ffffff', (isTaitoHit ? 110 : 190) * fkx, isTaitoHit ? 0.36 : 0.42, isTaitoHit ? 2 : 3);
         // 武器特性/招式专属命中特效：冰屑、日轮金环、扇羽、锁镰/双镰的锁链拉拽。
         const trait = data.trait || wp.trait || '';
         if (trait === 'frost') this.burst(sx, sy, 10, ['#d8fbff', '#7fe6ff', '#ffffff'], 1.15, 'shard');
@@ -3501,7 +3685,10 @@ class Stage {
         // v16：太刀奥义「月影一闪」——起手瞬身：原位黑烟/残影 → 银白闪现线 → 背后现身（暗场由 specialBackdrop 压暗）。
         if (isCut && wb.id === 'katana' && f.attack === 'moon') {
           const foeX = this.prevX && typeof this.prevX[1 - (f.id || 0)] === 'number' ? this.prevX[1 - (f.id || 0)] : f.x + 92 * (f.face || 1);
-          this.taito = { t: 0, life: 1.18, fromX, toX: f.x, tx: foeX, y: cy, face: f.face || 1, k: fk, fired: false, hitAt: 0 };
+          this.taito = { t: 0, life: 1.15, fromX, toX: f.x, tx: foeX, y: cy, face: f.face || 1, k: fk, fired: false, hitAt: 0 };
+          // 背后现身的白夜银色剪影（衣带残影由 drawTaito 画）
+          const artS = this.art[f.id] && this.art[f.id][4];
+          if (artS) this.trails.push({ x: f.x - 30 * (f.face || 1), y: f.y || 0, art: artS, dir: f.face, t: 0.5, wp: null, silver: true, k: fk });
           this.burst(fromX, cy, 34, ['#07050d', '#1a1026', '#3a2a58', '#8f7fb8'], 1.35);
           this.burst(fromX, cy, 16, ['#07050d', '#241638'], 1.75, 'shard');
           this.ring(fromX, cy, '#0b0714', 146 * fkx, 0.38, 9);
@@ -3513,9 +3700,9 @@ class Stage {
           this.speedLines(f.x, cy, 18, '#eaf6ff', 0.3);
           this.ring(f.x, cy, '#ffffff', 94 * fkx, 0.3, 2.5);
           this.ring(f.x, cy, '#8fa8d8', 152 * fkx, 0.26, 4);
-          this.flash = Math.max(this.flash, 0.4);
-          this.shake = Math.max(this.shake, 10);
-          this.zoom = Math.max(this.zoom, 0.06);
+          this.flash = Math.max(this.flash, 0.28);
+          this.shake = Math.max(this.shake, 8);
+          this.zoom = Math.max(this.zoom, 0.05);
         }
         break;
       }
@@ -3585,19 +3772,38 @@ class Stage {
           this.ring(f.x, my, '#eaf6ff', 92 * fkx, 0.4, 2.4);
           this.ring(f.x, my, '#9fc4ff', 148 * fkx, 0.34, 1.6);
           this.ring(f.x, my, '#07050d', 180 * fkx, 0.3, 8);
-          this.zoom = Math.max(this.zoom, 0.075);
-          this.flash = Math.max(this.flash, 0.22);
-          this.speedLines(f.x, my, 18, '#eaf6ff', 0.36);
-          this.label(f, pwp.ultName || '月影一闪', '#eaf6ff', 0.72, true);
+          this.zoom = Math.max(this.zoom, 0.06);
+          this.flash = Math.max(this.flash, 0.15);
+          this.speedLines(f.x, my, 14, '#eaf6ff', 0.36);
+          // v17：题字已由 stage.ultBanner 在屏幕空间显示（不再叠 DOM label，避免「一闪/月影一闪」重复）
+          // v17：太刀题字（主标题「一闪」+ 副题「月影一闪」；tier4、1.35s、带墨迹/冷月银光）
+          this.ultBanner = { weapon: 'katana', text: '一闪', sub: ULT_SUB.katana || '月影一闪', tier: 4, boss: false, color: '#eaf6ff', color2: '#bfe9ff', taito: true, t: 0, life: 1.35 };
           break;
         }
+        // v17：奥义题字（canvas，屏幕空间；按武器/奥义名；太刀主标题=「一闪」；L16 双行）。
+        const stB = ULT_STYLE[pwp.id] || null;
+        const isTaitoB = !f.id && pwp.id === 'katana' && f.attack === 'moon';
+        const tierB = stB ? stB.tier || 1 : 1;
+        this.ultBanner = {
+          weapon: pwp.id,
+          // v17：Boss 题字按武器同名（L10 裂岩·崩山 / L13 铜雀·万箭 / L15 九幽·震狱 / L16 天照·日蚀）；太刀=「一闪」。
+          text: isTaitoB ? '一闪' : pwp.ultName || (f.id ? this.level.skill : '奥义'),
+          sub: ULT_SUB[pwp.id] || '',
+          tier: tierB,
+          boss: !!f.id,
+          color: stB ? stB.c1 : pwp.color,
+          color2: stB ? stB.c2 : pwp.color2 || '#ffffff',
+          taito: isTaitoB,
+          t: 0,
+          life: isTaitoB ? 1.35 : tierB >= 4 ? 1.35 : tierB === 3 ? 1.15 : tierB === 2 ? 0.8 : 0.65,
+        };
         const tb = ust ? (ust.tier || 1) - 1 : 0;
         this.ring(f.x, fy - 64 * this.sy * fk, hue, (120 + tb * 26) * fkx, 0.45, 5);
         if (ust && ust.tier >= 3) this.ring(f.x, fy - 64 * this.sy * fk, '#ffffff', (190 + tb * 20) * fkx, 0.36, 2.4);
         this.zoom = Math.max(this.zoom, f.id ? 0.03 + tb * 0.006 : 0.055 + tb * 0.008);
         this.flash = Math.max(this.flash, 0.12 + tb * 0.03);
         this.speedLines(f.x, fy - 64 * this.sy * fk, (f.id ? 12 : 20) + tb * 6, hue2, f.id ? 0.26 : 0.38);
-        this.label(f, f.id ? this.level.skill : pwp.ultName || '月影一闪', hue2, f.id ? 0.81 : 0.52, true);
+        // v17：题字由 stage.ultBanner 统一显示（不再叠 DOM label，避免与题字重复）
         break;
       }
       case 'perceive': {
@@ -3669,6 +3875,46 @@ class Stage {
     // v16：太刀一闪 / 延迟月爆计时（视觉层，不影响判定）。
     if (this.taito && (this.taito.t += dt) > this.taito.life) this.taito = null;
     if (this.moonBurst && (this.moonBurst.t += dt) > this.moonBurst.life) this.moonBurst = null;
+    // v17：题字计时 / 二段观测 / 转向提示 / 终结余韵（纯视觉，不改判定）。
+    if (this.ultBanner && (this.ultBanner.t += dt) > this.ultBanner.life) this.ultBanner = null;
+    this.ultSecond = null;
+    if (d && d.units) {
+      for (const f of d.units) {
+        const a = attacks[f.attack];
+        if (!a?.ult) continue;
+        const tier = (ULT_STYLE[f.weapon] || {}).tier || 1;
+        const hitAge = f.age - (a.wind + a.live);
+        this.ultSecond = { weapon: f.weapon, boss: !!f.id, tier, hitAge: +hitAge.toFixed(2), active: tier >= 3 && hitAge >= 0.16 && hitAge <= 0.62, at: 0.18, hasSecond: tier >= 3 };
+      }
+      // 敌方起手被绕背/瞬移时转向：轻微弧光 + 「转向」callout（已挥出的招不转、保持落空）。
+      const e = d.units[1];
+      const ea = attacks[e.attack];
+      if (e.act === 'attack' && ea && e.age < ea.wind && this._eFace && e.face !== this._eFace && Math.abs(e.face) === 1) {
+        this.turnCue = { x: e.x, y: FLOOR - 62 * this.sy * this.bodyK(e), dir: e.face, t: 0, life: 0.32 };
+        this.label(e, '转向', '#ffd27a', 0.5);
+      }
+      this._eFace = e.face;
+      // 终结步余韵：MOVE_STYLE[weapon][key].after 在 live 结束 +0.02s 入队，独立绘制 0.28–0.36s。
+      for (const f of d.units) {
+        const a2 = attacks[f.attack];
+        if (f.act !== 'attack' || !a2 || !f.attack) {
+          this._afterSeen[f.id] = null;
+          continue;
+        }
+        const rec = MOVE_STYLE[f.weapon] && MOVE_STYLE[f.weapon][f.attack];
+        if (!rec || !rec.after) {
+          this._afterSeen[f.id] = null;
+          continue;
+        }
+        if (f.age >= a2.wind + a2.live + 0.02 && this._afterSeen[f.id] !== f.attack) {
+          this._afterSeen[f.id] = f.attack;
+          this.moveAfter.push({ weapon: f.weapon, key: f.attack, x: f.x, face: f.face || 1, y: f.y || 0, k: this.bodyK(f), t: 0, life: rec.after.life || 0.32 });
+        }
+      }
+    }
+    if (this.turnCue && (this.turnCue.t += dt) > this.turnCue.life) this.turnCue = null;
+    for (const m of this.moveAfter) m.t += dt;
+    this.moveAfter = this.moveAfter.filter((m) => m.t < m.life);
     // 镜头横向跟随两人中点（限制在 0…W-VW=192）；v15：巨型 Boss 加右侧留边，3× Boss 贴右缘/武器不出框。
     if (d && d.units) {
       const mid = (d.units[0].x + d.units[1].x) / 2;
@@ -4128,6 +4374,14 @@ class Stage {
       fxAccent(c, w, { kind, p: pp, pts: res.pts, head: [res.hx, res.hy], arc: opt, big: big * (o.big || 1) });
     return res;
   };
+  // v17：MOVE_STYLE 配方优先——每把武器每招专属弧光几何/挥砍轨迹/终结余韵（v16 WEAPON_SIG 粒子仍在其后叠加）。
+  const recM = !a.ult && MOVE_STYLE[w.id] && MOVE_STYLE[w.id][f.attack];
+  if (recM) {
+    this._recF = f;
+    this.moveRecipeFx(recM, w, a, p, kind, mv);
+    weaponSig(this, f, w, a, p, kind, mv);
+    return;
+  }
 
   if (kind === 'diag') {
     // v14 斜斩：斜向大弧（-1.16→0.64，椭圆倾斜约 40°）+ 斜劈速度线；慢版更大更厚并裂地，快版更短。
@@ -4967,10 +5221,10 @@ class Stage {
       if (progress <= 0 || progress > 1) continue;
       c.save();
       c.rotate(moon ? [-0.11, 0.62, -0.74][i] : [-0.19, 0.42, -0.92][i]);
-      const length = Math.min(1, 0.3 + progress * 5) * (i === 0 ? (moon ? 590 : 510) : moon ? 250 : 195) * msk;
+      const length = Math.min(1, 0.3 + progress * 5) * (i === 0 ? (moon ? 540 : 510) : moon ? 215 : 195) * msk;
       c.globalAlpha = (1 - progress) * (lowMotion ? 0.42 : 1);
       for (let j = 0; j < 3; j++) {
-        const thickness = (moon ? [10, 3.6, 1.6] : [22, 7, 3])[j] * (1 - progress) * (0.72 + 0.28 * msk);
+        const thickness = (moon ? [7.5, 2.8, 1.3] : [22, 7, 3])[j] * (1 - progress) * (0.72 + 0.28 * msk);
         c.fillStyle = colors[j];
         c.beginPath();
         c.moveTo(-length, 0);
@@ -5002,6 +5256,608 @@ class Stage {
     c.restore();
   }
   // ==========================================================================
+  // ==========================================================================
+  // v17：MOVE_STYLE 配方渲染（在 slash() 中替代 generic kind 分支；弧光几何/挥砍轨迹/收招全部按武器×招式）
+  // ==========================================================================
+  // （顶层函数 moveRecipeFx 见本文件下方，class Stage 之前）
+
+  // ===== v17：终结步余韵（延迟 0.15–0.35s；按武器专属）=====
+  drawMoveAfter(c) {
+    if (!this.moveAfter || !this.moveAfter.length) return;
+    const low = lowMotion;
+    const N = (n) => (low ? Math.ceil(n * 0.45) : n);
+    for (const m of this.moveAfter) {
+      const q = clamp(m.t / m.life, 0, 1), e = easeOut(q), fade = clamp(1.15 - q, 0, 1);
+      const kx = Math.pow(m.k || 1, 0.82);
+      const x = m.x + 34 * (m.face || 1), ty = FLOOR - 62 * this.sy * (m.k || 1);
+      c: {
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        switch (m.weapon) {
+          case 'katana':
+            fxRingLocal(c, x, ty, (50 + 100 * e) * kx, (42 + 84 * e) * kx, '#ffffff', 2, 0.6 * fade);
+            fxCrescent(c, x, ty, (68 + 44 * e) * kx, (58 + 38 * e) * kx, ['rgba(255,215,230,0.22)', 'rgba(255,240,246,0.7)', '#ffffff'], 12 * kx, 0.75 * fade, 0.4);
+            for (let i = 0; i < N(9); i++) fxFeather(c, x + (i - 4) * 14 + Math.sin(i * 2.1) * 16, ty + Math.cos(i * 1.7) * 24 - 10, 11, i + q * 3, i % 2 ? '#ffd7e6' : '#ffffff', 0.8 * fade);
+            break;
+          case 'fan':
+            fxRingLocal(c, x, ty, (34 + 90 * e) * kx, (30 + 74 * e) * kx, '#ffe6a8', 2.6, 0.75 * fade);
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.63 + q * 2.4;
+              fxFeather(c, x + Math.cos(aa) * (40 + 70 * e) * kx, ty + Math.sin(aa) * (34 + 54 * e) * kx, 13, aa + 1.2, i % 2 ? '#ffe6a8' : '#fff6d8', 0.85 * fade);
+            }
+            break;
+          case 'onimaru':
+          case 'gokuen':
+            fxRingLocal(c, x, FLOOR - 4, (60 + 150 * e) * kx, (16 + 40 * e) * kx, '#ff8a3a', 3.2, 0.82 * fade);
+            fxRingLocal(c, x, FLOOR - 4, (36 + 90 * e) * kx, (10 + 24 * e) * kx, '#ffe9a0', 2, 0.68 * fade);
+            for (let i = 0; i < N(6); i++) fxSpark(c, x + Math.sin(i * 2.1) * 46 * kx + (i - 3) * 12, FLOOR - 20 - ((i * 17 + q * 90) % 70), 5 + (i % 3) * 2, i % 2 ? '#ffb347' : '#ffe9a0');
+            for (let i = 0; i < N(4); i++) fxPillar(c, x + (i - 1.5) * 34 * kx, FLOOR, clamp(e * 1.3 - i * 0.1, 0, 1), 12 * kx, (70 + (i % 2) * 26) * kx, m.weapon === 'gokuen' ? '#ff7a2a' : '#ff6a3a', '#ffe0a0', 0.55 * fade);
+            break;
+          case 'karasu':
+            for (const [lw, cc, al] of [[2.6, '#ffffff', 0.9], [8, 'rgba(83,255,186,0.4)', 0.8]]) {
+              c.save();
+              c.globalAlpha = al * fade * (low ? 0.6 : 1);
+              c.strokeStyle = cc;
+              c.lineWidth = lw;
+              c.lineCap = 'round';
+              c.beginPath();
+              c.moveTo(x - 62 * kx, ty - 54 * kx);
+              c.lineTo(x + 62 * kx, ty + 54 * kx);
+              c.moveTo(x - 62 * kx, ty + 54 * kx);
+              c.lineTo(x + 62 * kx, ty - 54 * kx);
+              c.stroke();
+              c.restore();
+            }
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.7 + q * 2.2;
+              fxFeather(c, x + Math.cos(aa) * (40 + 86 * e) * kx, ty + Math.sin(aa) * (34 + 70 * e) * kx, 14, aa + 1.6, i % 2 ? '#0e1b14' : '#2a3a30', 0.86 * fade);
+            }
+            fxRingLocal(c, x, ty, (44 + 120 * e) * kx, (38 + 96 * e) * kx, '#53ffba', 2.4, 0.75 * fade);
+            break;
+          case 'shimotsuki':
+            fxRingLocal(c, x, ty, (50 + 130 * e) * kx, (42 + 104 * e) * kx, '#bff6ff', 2.8, 0.82 * fade);
+            fxRingLocal(c, x, ty, (80 + 190 * e) * kx, (66 + 150 * e) * kx, '#ffffff', 1.6, 0.6 * fade);
+            fxMist(c, x, ty, (90 + 40 * e) * kx, '#9fefff88', 0.55 * fade);
+            for (let i = 0; i < N(9); i++) {
+              const aa = i * 0.65 + q * 2;
+              fxDiamond(c, x + Math.cos(aa) * (50 + 90 * e) * kx, ty + Math.sin(aa) * (42 + 72 * e) * kx, 5 + (i % 3) * 2, i % 2 ? '#eaffff' : '#8feaff', aa + q * 2, 0.86 * fade);
+            }
+            break;
+          case 'raikiri':
+            fxRingLocal(c, x, ty, (50 + 130 * e) * kx, (42 + 104 * e) * kx, '#e8d4ff', 2.8, 0.82 * fade);
+            for (let i = 0; i < N(3); i++) fxZig(c, x + (i - 1) * 60 * kx, 26, x + (i - 1) * 70 * kx + Math.sin(i * 2 + q * 6) * 18, ty + 20 * kx, i % 2 ? '#e8d4ff' : '#ffffff', 2.6, 14, i + 4, 6);
+            fxGlow(c, x, ty, 90 * kx, '#e8d4ffaa', 0.55 * fade);
+            break;
+          case 'eclipse':
+            fxRingLocal(c, x, ty, (44 + 120 * e) * kx, (38 + 98 * e) * kx, '#ffe08a', 2.8, 0.82 * fade);
+            fxRingLocal(c, x, ty, (66 + 160 * e) * kx, (56 + 130 * e) * kx, '#b58bff', 1.8, 0.62 * fade);
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.6 + q * 2.4;
+              fxDiamond(c, x + Math.cos(aa) * (46 + 100 * e) * kx, ty + Math.sin(aa) * (38 + 80 * e) * kx, 4, i % 2 ? '#ffe08a' : '#c9a3ff', aa + q * 2, 0.82 * fade);
+            }
+            break;
+          case 'meiyaku':
+            fxRingLocal(c, x, ty, (48 + 130 * e) * kx, (40 + 104 * e) * kx, '#b07cff', 3, 0.82 * fade);
+            fxRingLocal(c, x, ty, (30 + 84 * e) * kx, (26 + 68 * e) * kx, '#ffb15c', 2, 0.68 * fade);
+            fxMist(c, x, ty, (90 + 30 * e) * kx, '#6a3bb088', 0.5 * fade);
+            for (let i = 0; i < N(6); i++) {
+              const aa = i * 1.05 + q * 2.6;
+              fxChain(c, x, ty, x + Math.cos(aa) * (66 + 60 * e) * kx, ty + Math.sin(aa) * (52 + 46 * e) * kx, i % 2 ? '#b07cff' : '#ffb15c', '#e9dcff', 0.72 * fade, 14, 7);
+            }
+            break;
+          case 'eclipseTrue':
+            fxRingLocal(c, x, ty, (50 + 140 * e) * kx, (42 + 112 * e) * kx, '#ffe08a', 3.4, 0.86 * fade);
+            fxRingLocal(c, x, ty, (90 + 210 * e) * kx, (74 + 168 * e) * kx, '#b58bff', 2, 0.68 * fade);
+            fxSunRays(c, x, ty, (70 + 40 * e) * kx, 16, '#ffe08a', 0.6 * fade, q * 2);
+            fxCrescent(c, x, ty, (86 + 40 * e) * kx, (72 + 32 * e) * kx, ['rgba(40,24,70,0.5)', 'rgba(255,224,138,0.72)', '#fffbe8'], 20 * kx, 0.82 * fade, -0.3);
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.63 + q * 2;
+              fxDiamond(c, x + Math.cos(aa) * (56 + 100 * e) * kx, ty + Math.sin(aa) * (46 + 80 * e) * kx, 4.4, i % 2 ? '#ffe08a' : '#fffbe8', aa + q * 2, 0.85 * fade);
+            }
+            break;
+          case 'onibi':
+            for (let i = 0; i < N(2); i++) {
+              const yy = ty + (i ? 30 : -26) * kx;
+              fxLine(c, x - 420 * kx * e, yy, x + 420 * kx * e, yy - (i ? 6 : -6), i ? '#7fffe0' : '#ffffff', i ? 3.6 : 2.2, 0.82 * fade);
+            }
+            fxBigStar(c, x, ty, (48 + 46 * e) * kx, '#7fffe0', '#ffffff', 0.86 * fade, q * 3);
+            for (let i = 0; i < N(4); i++) fxPillar(c, x + (i - 1.5) * 40 * kx, FLOOR, clamp(e * 1.4 - i * 0.1, 0, 1), 13 * kx, (110 + i * 16) * kx, '#2bd6b8', '#d6fff8', 0.58 * fade);
+            fxRingLocal(c, x, ty, (46 + 130 * e) * kx, (40 + 100 * e) * kx, '#7fffe0', 2.6, 0.78 * fade);
+            break;
+          case 'rekkigan':
+            for (let i = 0; i < N(5); i++) fxSpike(c, x + (i - 2) * 50 * kx + 10, FLOOR, clamp(e * 2.2 - i * 0.12, 0, 1), (58 + (i % 2) * 28) * kx, (19 + (i % 2) * 6) * kx, '#8a6a4a', '#ffcf8a', 0.95 * fade);
+            fxRingLocal(c, x, FLOOR - 4, (70 + 160 * e) * kx, (16 + 40 * e) * kx, '#ffcf8a', 3.4, 0.84 * fade);
+            fxRingLocal(c, x, FLOOR - 4, (40 + 96 * e) * kx, (10 + 24 * e) * kx, '#fff0c8', 2, 0.68 * fade);
+            for (let i = 0; i < N(8); i++) {
+              const aa = i * 0.7 + 0.2;
+              fxDiamond(c, x + Math.cos(aa) * (40 + 100 * e) * kx, FLOOR - 24 - Math.abs(Math.sin(aa)) * (56 + 66 * e) * kx, 5 + (i % 2) * 2, i % 2 ? '#c98b5a' : '#ffe0b0', aa + q * 2, 0.84 * fade);
+            }
+            break;
+          case 'shimohane':
+            for (let i = 0; i < N(7); i++) {
+              const pp = clamp(e * 1.5 - (i % 3) * 0.12, 0, 1);
+              fxArrowFall(c, x + ((i % 5) - 2) * 42 * kx + Math.sin(i * 1.9) * 12, 26 + (FLOOR - 22 - 26) * easeOut(pp), 1, 26 * kx, i % 2 ? '#bfe9ff' : '#ffffff', '#7fe6ff', 0.86 * fade);
+            }
+            fxRingLocal(c, x, ty, (50 + 140 * e) * kx, (42 + 110 * e) * kx, '#bfe9ff', 3, 0.84 * fade);
+            fxMist(c, x, ty, 100 * kx, '#bfe9ff88', 0.45 * fade);
+            break;
+          case 'yofukuro':
+            for (let i = 0; i < N(12); i++) {
+              const aa = i * 0.64 + q * 3.2;
+              fxFeather(c, x + Math.cos(aa) * (48 + 92 * e) * kx, ty + Math.sin(aa) * (40 + 76 * e) * kx - 6, 14, aa + 2, i % 2 ? '#ff8a98' : '#ffd0d8', 0.86 * fade);
+            }
+            fxRingLocal(c, x, ty, (44 + 130 * e) * kx, (38 + 104 * e) * kx, '#ff8a98', 2.8, 0.84 * fade);
+            fxRingLocal(c, x, ty, (30 + 88 * e) * kx, (24 + 70 * e) * kx, '#ffd0d8', 2, 0.7 * fade);
+            break;
+          case 'suzaku':
+            fxGearShape(c, x + 44 * kx, ty - 8, (44 + 14 * e) * kx, q * 9, '#e8b955', '#fff2c8', 0.84 * fade);
+            fxRingLocal(c, x, ty, (46 + 130 * e) * kx, (40 + 104 * e) * kx, '#e8b955', 2.8, 0.82 * fade);
+            for (let i = 0; i < N(6); i++) fxSpark(c, x + Math.sin(i * 2.2) * (70 + 40 * e) * kx, ty + Math.cos(i * 1.7) * (50 + 30 * e) * kx, 5 + (i % 2) * 2, i % 2 ? '#e8b955' : '#d8ffe8');
+            break;
+          case 'ryusei':
+            fxRingLocal(c, x, ty, (50 + 140 * e) * kx, (42 + 112 * e) * kx, '#c39bff', 3, 0.84 * fade);
+            fxRingLocal(c, x, FLOOR - 4, (64 + 170 * e) * kx, (14 + 42 * e) * kx, '#fff1c1', 2.8, 0.82 * fade);
+            fxBigStar(c, x, ty, (42 + 40 * e) * kx, '#c39bff', '#ffffff', 0.84 * fade, q * 2);
+            for (let i = 0; i < N(3); i++) {
+              const pp = clamp(e * 1.4 - i * 0.16, 0, 1);
+              if (pp > 0) fxMeteor(c, x + (i - 1) * 84 * kx, 40 + (FLOOR - 40) * easeOut(pp), pp, 16 * kx, '#c39bff', '#fff1c1', 0.86 * fade);
+            }
+            break;
+          case 'kyuyu':
+            for (let i = 0; i < 2; i++) {
+              const pp = clamp(e * 2.2 - i * 0.3, 0, 1);
+              if (pp <= 0) continue;
+              const rr = 56 + 150 * easeOut(pp);
+              fxRingLocal(c, x, FLOOR - 4, rr * kx, rr * 0.24 * kx, i ? '#ffffff' : '#6ff2c8', 3.2, 0.84 * fade);
+              fxRingLocal(c, x, FLOOR - 4, rr * 0.6 * kx, rr * 0.16 * kx, '#d8fff8', 2, 0.68 * fade);
+            }
+            for (let i = 0; i < N(3); i++) fxPillar(c, x + (i - 1) * 62 * kx, FLOOR, clamp(e * 1.5 - i * 0.12, 0, 1), 17 * kx, (170 + i * 28) * kx, '#2bd6b8', '#d8fff8', 0.58 * fade);
+            for (let i = 0; i < N(8); i++) {
+              const aa = i * 0.64 + q * 2;
+              fxDiamond(c, x + Math.cos(aa) * (40 + 110 * e) * kx, FLOOR - 20 - Math.abs(Math.sin(aa)) * (64 + 76 * e) * kx, 4 + (i % 2) * 2, i % 2 ? '#6ff2c8' : '#d8fff8', aa + q * 2, 0.82 * fade);
+            }
+            break;
+          case 'amaterasu':
+            fxGlow(c, x, ty, (120 + 110 * e) * kx, '#ffe27a99', 0.55 * fade);
+            fxRingLocal(c, x, ty, (56 + 160 * e) * kx, (46 + 126 * e) * kx, '#fffbe8', 3.4, 0.86 * fade);
+            fxRingLocal(c, x, ty, (90 + 240 * e) * kx, (72 + 190 * e) * kx, '#ffe27a', 2.4, 0.74 * fade);
+            fxSunRays(c, x, ty, (80 + 60 * e) * kx, 20, '#fff6c8', 0.62 * fade, q * 2.4);
+            for (let i = 0; i < N(10); i++) {
+              const aa = i * 0.6 + q * 2;
+              fxDiamond(c, x + Math.cos(aa) * (56 + 120 * e) * kx, ty + Math.sin(aa) * (46 + 96 * e) * kx, 4.6, i % 2 ? '#fffbe8' : '#ffe27a', aa + q * 2, 0.86 * fade);
+            }
+            break;
+          default:
+            fxRingLocal(c, x, ty, (44 + 100 * e) * kx, (38 + 84 * e) * kx, '#ffffff', 2, 0.6 * fade);
+            break;
+        }
+        c.restore();
+      }
+    }
+  }
+  // ===== v17：敌方起手被绕背/瞬移 → 转身弧光（轻微；不改判定；已挥出的招不触发）=====
+  drawTurnCue(c) {
+    const q = this.turnCue;
+    if (!q) return;
+    const v = clamp(q.t / q.life, 0, 1), e = easeOut(clamp(v * 1.35, 0, 1)), a = (1 - v) * 0.85;
+    const dir = q.dir || 1;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = a;
+    c.strokeStyle = '#ffd27a';
+    c.lineWidth = 3;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(q.x, q.y, 44 + 16 * e, -2.2 + (dir > 0 ? 0 : Math.PI), -0.4 + (dir > 0 ? 0 : Math.PI));
+    c.stroke();
+    c.strokeStyle = '#fff6d8';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(q.x, q.y, 54 + 22 * e, -1.9 + (dir > 0 ? 0 : Math.PI), -0.7 + (dir > 0 ? 0 : Math.PI));
+    c.stroke();
+    for (let i = 0; i < 3; i++) {
+      const aa = -1.55 + i * 0.46 + (dir > 0 ? 0 : Math.PI);
+      const rr = 44 + 16 * e + i * 4;
+      c.fillStyle = i === 1 ? '#ffffff' : '#ffd27a';
+      c.beginPath();
+      c.arc(q.x + Math.cos(aa) * rr, q.y + Math.sin(aa) * rr, 3.6 - i * 0.7, 0, TAU);
+      c.fill();
+    }
+    c.restore();
+  }
+  // ===== v17：奥义题字（canvas 屏幕空间；在 world 之上、HUD DOM 之下；太刀=「一闪」；L16 双行最华丽）=====
+  // 性能：题字静态层（墨迹/描边/渐变/副题/金粉底）缓存到离屏 canvas，每帧只 drawImage + 黑边 + 少量金粉，
+  // 避免大字号 shadowBlur 每帧重绘导致 FPS 掉到 100 左右（实测缓存后 165）。
+  buildUltBanner(b) {
+    const cv = document.createElement('canvas');
+    cv.width = VW;
+    cv.height = H;
+    const c = cv.getContext('2d');
+    const tier = b.tier || 1;
+    const low = lowMotion;
+    const isTaito = !!b.taito;
+    const mainSize = low ? (tier >= 4 ? 42 : 28) : tier >= 4 ? (isTaito ? 96 : 78) : tier === 3 ? 58 : tier === 2 ? 44 : 32;
+    const subSize = low ? 15 : tier >= 4 ? 28 : tier === 3 ? 22 : tier === 2 ? 18 : 15;
+    const cx = VW * 0.5, cy = tier >= 4 ? 198 : tier === 3 ? 182 : tier === 2 ? 158 : 142;
+    const font = "'STKaiti','KaiTi','Kaiti SC','STSong','SimSun','serif'";
+    // 墨迹/笔势底（tier>=3 && !low）
+    if (tier >= 3 && !low) {
+      const lw = tier >= 4 ? 520 : 380;
+      const g = c.createLinearGradient(cx - lw / 2, 0, cx + lw / 2, 0);
+      g.addColorStop(0, 'rgba(8,5,14,0)');
+      g.addColorStop(0.18, 'rgba(8,5,14,0.74)');
+      g.addColorStop(0.82, 'rgba(8,5,14,0.74)');
+      g.addColorStop(1, 'rgba(8,5,14,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(cx - lw / 2, cy + 10);
+      c.quadraticCurveTo(cx, cy - mainSize * 0.66, cx + lw / 2, cy - 6);
+      c.quadraticCurveTo(cx, cy + mainSize * 0.52, cx - lw / 2, cy + 10);
+      c.fill();
+    }
+    // 光晕
+    const gl = c.createRadialGradient(cx, cy - 6, 10, cx, cy - 6, tier >= 4 ? 300 : 190);
+    gl.addColorStop(0, rgba(b.color, 0.26));
+    gl.addColorStop(1, rgba(b.color, 0));
+    c.fillStyle = gl;
+    c.fillRect(cx - 320, cy - 160, 640, 300);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    // 主标题：描边+发光 + 渐变填充
+    c.font = '700 ' + mainSize + 'px ' + font;
+    c.save();
+    c.lineJoin = 'round';
+    c.shadowColor = rgba(b.color, 0.9);
+    c.shadowBlur = low ? 0 : tier >= 4 ? 14 : tier === 3 ? 10 : 6;
+    c.strokeStyle = 'rgba(6,4,10,0.92)';
+    c.lineWidth = Math.max(4, mainSize * 0.12);
+    c.strokeText(b.text, cx, cy);
+    c.restore();
+    const tg = c.createLinearGradient(0, cy - mainSize * 0.56, 0, cy + mainSize * 0.56);
+    tg.addColorStop(0, '#ffffff');
+    tg.addColorStop(0.42, b.color2 || '#fff3cf');
+    tg.addColorStop(1, b.color || '#ffd166');
+    c.fillStyle = tg;
+    c.fillText(b.text, cx, cy);
+    // 金粉/银屑（静态底；动画粒子在 drawUltBanner 里少量补）
+    if (tier >= 3 && !low) {
+      for (let i = 0; i < (tier >= 4 ? 16 : 10); i++) {
+        const aa = i * 0.61 + 0.7, rr = mainSize * 0.9 + (i % 4) * 22;
+        c.globalAlpha = 0.4 + 0.28 * Math.sin(i * 1.7);
+        c.fillStyle = i % 2 ? '#fffbe8' : b.color;
+        c.fillRect(cx + Math.cos(aa) * rr * 1.7, cy + Math.sin(aa) * rr * 0.5, 3 + (i % 2) * 2, 3 + (i % 2) * 2);
+      }
+      c.globalAlpha = 1;
+    }
+    // 副题
+    c.font = '600 ' + subSize + 'px ' + font;
+    c.save();
+    c.globalAlpha = low ? 0.85 : 0.96;
+    c.shadowColor = 'rgba(0,0,0,0.9)';
+    c.shadowBlur = 5;
+    c.fillStyle = b.color2 || '#fff3cf';
+    c.fillText(b.sub || '', cx, cy + mainSize * 0.62 + subSize * 0.5);
+    c.restore();
+    // 下划细线
+    if (!low && tier >= 2) {
+      const lw2 = tier >= 4 ? 360 : 220;
+      c.globalAlpha = 0.8;
+      c.strokeStyle = b.color;
+      c.lineWidth = tier >= 4 ? 2.4 : 1.6;
+      c.beginPath();
+      c.moveTo(cx - lw2 / 2, cy + mainSize * 0.52);
+      c.lineTo(cx + lw2 / 2, cy + mainSize * 0.52);
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+    return cv;
+  }
+  drawUltBanner() {
+    const b = this.ultBanner;
+    if (!b) return;
+    const c = this.ctx;
+    const t = b.t, life = b.life;
+    const inP = clamp(t / 0.16, 0, 1), outP = clamp((t - (life - 0.28)) / 0.28, 0, 1);
+    const alpha = inP * (1 - outP);
+    if (alpha <= 0.003) return;
+    const tier = b.tier || 1;
+    const low = lowMotion;
+    if (!this._bannerCache || this._bannerCache.b !== b) this._bannerCache = { b, cv: this.buildUltBanner(b) };
+    const cv = this._bannerCache.cv;
+    const kIn2 = easeOut(clamp(t / 0.18, 0, 1));
+    const slide = low ? 0 : (1 - kIn2) * (tier >= 4 ? 46 : tier === 3 ? 26 : 10);
+    const dy = low ? 0 : -(1 - kIn2) * 10;
+    c.save();
+    // letterbox（tier>=3；0.25s 渐入渐出；L16 最宽）
+    if (tier >= 3 && !low) {
+      const kIn = clamp(t / 0.25, 0, 1), kOut = clamp((life - t) / 0.3, 0, 1);
+      const k = kIn * kOut;
+      const lb = (tier >= 4 ? 36 : 24) * k;
+      if (lb > 0.5) {
+        c.fillStyle = 'rgba(5,3,10,' + (0.82 * k).toFixed(3) + ')';
+        c.fillRect(0, 0, VW, lb);
+        c.fillRect(0, H - lb, VW, lb);
+        c.globalAlpha = 0.55 * k;
+        c.fillStyle = b.color;
+        c.fillRect(0, lb - 2, VW, 2);
+        c.fillRect(0, H - lb, VW, 2);
+        c.globalAlpha = 1;
+      }
+    }
+    // 静态题字层（缓存）
+    c.globalAlpha = alpha;
+    c.drawImage(cv, Math.round(slide), Math.round(dy));
+    c.globalAlpha = 1;
+    // 动态金粉（少量；tier>=3 && !low）
+    if (tier >= 3 && !low) {
+      const cy = tier >= 4 ? 198 : 182;
+      const cx = VW * 0.5;
+      const mainSize = tier >= 4 ? 78 : 58;
+      for (let i = 0; i < (tier >= 4 ? 10 : 6); i++) {
+        const aa = i * 0.9 + t * 2.6, rr = (mainSize * 0.9 + (i % 3) * 26) * (0.6 + 0.4 * clamp(t / 0.5, 0, 1));
+        c.globalAlpha = alpha * (0.3 + 0.35 * Math.sin(i + t * 6));
+        c.fillStyle = i % 2 ? '#fffbe8' : b.color;
+        c.fillRect(cx + Math.cos(aa) * rr * 1.7 - slide, cy + Math.sin(aa) * rr * 0.5 + dy, 3 + (i % 2) * 2, 3 + (i % 2) * 2);
+      }
+      c.globalAlpha = 1;
+    }
+    c.restore();
+  }
+  // ===== v17：奥义二段/余韵（L10–L16 专属二段；L6–L9 余韵环/残影；L1–L5 收招余韵）=====
+  drawUltSecond(c, f, w, st, foe, kx, col, col2, post, tier, liveP, env) {
+    if (post <= 0.02) return;
+    const dir = f.face || 1;
+    const tx = foe ? foe.x : f.x + 140 * dir;
+    const ty = FLOOR - (foe?.y || 0) - 62 * this.sy * this.bodyK(foe || f);
+    const casterX = f.x;
+    const pe = easeOut(post);
+    const fade = clamp(1.15 - post, 0, 1);
+    const low = lowMotion;
+    const N = (n) => (low ? Math.ceil(n * 0.45) : n);
+    const lowFade = low ? 0.55 : 1;
+    const w0 = w.id;
+    if (w0 === 'eclipseTrue' || w0 === 'ryusei' || w0 === 'amaterasu') return; // 已有专属二段
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    switch (w0) {
+      case 'onibi': {
+        const yy = ty + 22 * kx;
+        for (const [lw, cc, al] of [[18, 'rgba(127,255,224,0.16)', 0.8], [7, 'rgba(127,255,224,0.58)', 0.9], [2.2, '#ffffff', 1]]) {
+          c.save();
+          c.globalAlpha = al * fade * lowFade;
+          c.strokeStyle = cc;
+          c.lineWidth = lw;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(tx - 560 * kx * pe, yy);
+          c.lineTo(tx + 560 * kx * pe, yy - 10);
+          c.stroke();
+          c.restore();
+        }
+        for (let i = 0; i < N(4); i++) fxPillar(c, tx + (i - 1.5) * 52 * kx, FLOOR, clamp(pe * 1.3 - i * 0.1, 0, 1), 14 * kx, (130 + i * 20) * kx, '#2bd6b8', '#d6fff8', 0.6 * fade);
+        fxBigStar(c, tx, yy, (56 + 44 * pe) * kx, '#7fffe0', '#ffffff', 0.85 * fade, post * 3);
+        break;
+      }
+      case 'rekkigan': {
+        for (let i = 0; i < N(5); i++) fxSpike(c, tx + (i - 2) * 58 * kx + 14, FLOOR, clamp(pe * 2.2 - i * 0.14, 0, 1), (64 + (i % 2) * 30) * kx, (20 + (i % 2) * 7) * kx, '#8a6a4a', '#ffcf8a', 0.95 * fade);
+        for (let i = 0; i < N(8); i++) {
+          const aa = i * 0.7 + 0.2;
+          fxDiamond(c, tx + Math.cos(aa) * (40 + 110 * pe) * kx, FLOOR - 26 - Math.abs(Math.sin(aa)) * (60 + 70 * pe) * kx, 5 + (i % 3) * 2, i % 2 ? '#c98b5a' : '#ffe0b0', aa + post * 2, 0.86 * fade);
+        }
+        fxRingLocal(c, tx, FLOOR - 4, (70 + 190 * pe) * kx, (16 + 46 * pe) * kx, '#ffcf8a', 3.6, 0.82 * fade);
+        fxRingLocal(c, tx, FLOOR - 4, (40 + 110 * pe) * kx, (10 + 26 * pe) * kx, '#fff0c8', 2.2, 0.7 * fade);
+        break;
+      }
+      case 'shimohane': {
+        for (let i = 0; i < N(9); i++) {
+          const pp = clamp(pe * 1.6 - (i % 3) * 0.14, 0, 1);
+          const px = tx + ((i % 5) - 2) * 42 * kx + Math.sin(i * 1.9) * 16;
+          fxArrowFall(c, px, 20 + (FLOOR - 16 - 20) * easeOut(pp), 1, 28 * kx, i % 2 ? '#bfe9ff' : '#ffffff', '#7fe6ff', 0.86 * fade);
+        }
+        fxBeam(c, casterX + dir * 20 * kx, ty, tx + dir * 210 * kx, ty, '#bfe9ff', '#ffffff', 12 * kx, 0.82 * fade, true);
+        fxRingLocal(c, tx, ty, (44 + 150 * pe) * kx, (36 + 116 * pe) * kx, '#bfe9ff', 3, 0.82 * fade);
+        fxMist(c, tx, ty, 100 * kx, '#bfe9ff88', 0.45 * fade);
+        break;
+      }
+      case 'yofukuro': {
+        for (let k = 0; k < 2; k++) {
+          const aa = -1.2 + k * Math.PI + post * 7, R = (130 + 70 * pe) * kx;
+          fxCrescent(c, tx + Math.cos(aa) * 22 * kx, ty + Math.sin(aa) * 16, R * 0.7, R * 0.4, ['rgba(20,8,12,0.4)', 'rgba(255,90,110,0.55)', k ? '#ffd0d8' : '#ff8a98'], 18 * kx, 0.82 * fade, aa + 1.57, -1.25, 1.25);
+        }
+        for (let i = 0; i < N(10); i++) {
+          const aa = i * 0.72 + post * 5;
+          fxFeather(c, tx + Math.cos(aa) * (46 + 100 * pe) * kx, ty + Math.sin(aa) * (40 + 76 * pe) * kx - 6, 14, aa + 2, i % 2 ? '#ff8a98' : '#ffd0d8', 0.84 * fade);
+        }
+        fxRingLocal(c, tx, ty, (40 + 140 * pe) * kx, (34 + 108 * pe) * kx, '#ff8a98', 2.8, 0.8 * fade);
+        fxRingLocal(c, tx, ty, (30 + 92 * pe) * kx, (24 + 72 * pe) * kx, '#ffd0d8', 2, 0.7 * fade);
+        break;
+      }
+      case 'suzaku': {
+        for (let i = 0; i < N(9); i++) {
+          const pp = clamp(pe * 1.7 - (i % 3) * 0.12, 0, 1);
+          if (pp <= 0) continue;
+          c.save();
+          c.translate(tx, ty);
+          c.scale(dir, 1);
+          fxArrow(c, (-230 + 420 * easeOut(pp)) * kx, ((i % 5) - 2) * 14 * kx, w, { kind: i % 2 ? 'bolt' : 'arrow', alpha: 0.86 * fade, trail: 40 });
+          c.restore();
+        }
+        fxGearShape(c, tx + 54 * kx, FLOOR - 74, (46 + 16 * pe) * kx, post * 8, '#e8b955', '#fff2c8', 0.84 * fade);
+        fxRingLocal(c, tx, ty, (40 + 130 * pe) * kx, (36 + 100 * pe) * kx, '#e8b955', 2.8, 0.82 * fade);
+        for (let i = 0; i < N(8); i++) {
+          const aa = i * 0.72 + 0.3;
+          fxSpark(c, tx + Math.cos(aa) * (44 + 110 * pe) * kx, ty + Math.sin(aa) * (38 + 86 * pe) * kx, 5 + (i % 2) * 2, i % 2 ? '#e8b955' : '#d8ffe8');
+        }
+        break;
+      }
+      case 'kyuyu': {
+        for (let i = 0; i < 2; i++) {
+          const pp = clamp(pe * 2.2 - i * 0.3, 0, 1);
+          if (pp <= 0) continue;
+          const rr = 50 + 150 * easeOut(pp);
+          fxRingLocal(c, tx, FLOOR - 4, rr * kx, rr * 0.24 * kx, i ? '#ffffff' : '#6ff2c8', 3.2, 0.82 * fade);
+          fxRingLocal(c, tx, FLOOR - 4, rr * 0.6 * kx, rr * 0.16 * kx, '#d8fff8', 2, 0.68 * fade);
+        }
+        for (let i = 0; i < N(3); i++) fxPillar(c, tx + (i - 1) * 70 * kx, FLOOR, clamp(pe * 1.5 - i * 0.12, 0, 1), 18 * kx, (190 + i * 30) * kx, '#2bd6b8', '#d8fff8', 0.58 * fade);
+        for (let i = 0; i < N(8); i++) {
+          const aa = i * 0.64 + 0.3;
+          fxDiamond(c, tx + Math.cos(aa) * (40 + 120 * pe) * kx, FLOOR - 20 - Math.abs(Math.sin(aa)) * (70 + 80 * pe) * kx, 4 + (i % 2) * 2, i % 2 ? '#6ff2c8' : '#d8fff8', aa + post * 2, 0.82 * fade);
+        }
+        break;
+      }
+      case 'eclipse': {
+        for (let i = 0; i < 2; i++) {
+          const pp = clamp(pe * 1.8 - i * 0.2, 0, 1);
+          if (pp <= 0) continue;
+          const px = tx + (i ? 70 : -62) * kx, L = (100 + 80 * pe) * kx;
+          c.save();
+          c.globalCompositeOperation = 'source-over';
+          c.globalAlpha = 0.72 * fade * pp;
+          c.strokeStyle = '#1a0c2e';
+          c.lineWidth = 12 * kx;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(px - 22 * kx, ty - L);
+          c.quadraticCurveTo(px + 12 * kx, ty, px - 14 * kx, ty + L);
+          c.stroke();
+          c.restore();
+        }
+        fxRingLocal(c, tx, ty, (44 + 150 * pe) * kx, (38 + 118 * pe) * kx, '#ffe08a', 3, 0.82 * fade);
+        fxRingLocal(c, tx, ty, (66 + 210 * pe) * kx, (56 + 164 * pe) * kx, '#b58bff', 2, 0.65 * fade);
+        for (let i = 0; i < N(9); i++) {
+          const aa = i * 0.63 + post * 2;
+          fxDiamond(c, tx + Math.cos(aa) * (46 + 120 * pe) * kx, ty + Math.sin(aa) * (40 + 96 * pe) * kx, 4, i % 2 ? '#ffe08a' : '#c9a3ff', aa + post * 2, 0.8 * fade);
+        }
+        break;
+      }
+      default: {
+        if (tier >= 2) {
+          fxRingLocal(c, tx, ty, (34 + 110 * pe) * kx, (30 + 88 * pe) * kx, col, 2.4, 0.62 * fade);
+          fxRingLocal(c, tx, ty, (50 + 150 * pe) * kx, (42 + 120 * pe) * kx, col2, 1.6, 0.46 * fade);
+          for (let i = 0; i < N(6); i++) {
+            const aa = i * 0.8 + post * 2.2;
+            fxDiamond(c, tx + Math.cos(aa) * (50 + 80 * pe) * kx, ty + Math.sin(aa) * (42 + 64 * pe) * kx, 3.4, i % 2 ? col : col2, aa + post * 2, 0.75 * fade);
+          }
+        } else {
+          fxRingLocal(c, tx, ty, (26 + 64 * pe) * kx, (22 + 54 * pe) * kx, col2, 1.8, 0.5 * fade);
+          for (let i = 0; i < N(4); i++) fxSpark(c, tx + Math.sin(i * 2.1 + post * 3) * 40 * kx, ty + Math.cos(i * 1.7) * 30 * kx, 4 + (i % 2), i % 2 ? col : col2);
+        }
+        break;
+      }
+    }
+    c.restore();
+  }
+  // ==========================================================================
+  // v17：MOVE_STYLE 配方渲染（在 slash() 中替代 generic kind 分支；弧光几何/挥砍轨迹/收招全部按武器×招式）
+  // ==========================================================================
+  moveRecipeFx(rec, w, a, p, kind, mv) {
+    const f = this._recF;
+    const c = this.ctx;
+    const low = lowMotion;
+    const N = (n) => (low ? Math.ceil(n * 0.42) : n);
+    const e = easeOut(clamp(p, 0, 1));
+    const q = 1 - p;
+    const tonePal = (tone) => (MOVE_TONES[tone] || MOVE_TONES.white)();
+    const baseTone = rec.tone || 'white';
+    // 地面（jumpcut 的落点用 air 平移到起跳高度）
+    if (rec.ground) {
+      c.save();
+      if (rec.ground.air) c.translate(0, f.attack === 'jumpcut' ? f.y || 0 : 0);
+      fxGround(c, rec.ground.x || 70, Math.max(p, 0.55), w, { big: rec.ground.big || 1.1 });
+      c.restore();
+    }
+    // 扇面（扇）
+    for (const wd of rec.wedges || []) {
+      const pp = clamp(p * (wd.p || 1.4) - (wd.delay || 0), 0, 1);
+      if (pp <= 0) continue;
+      fxFanWedge(c, wd.x ?? 6, wd.y ?? -50, (wd.R || 108) * (0.72 + 0.28 * easeOut(pp)), wd.a0, wd.a1, fanPalette(w), (wd.alpha || 0.82) * clamp(1.5 - pp * 1.2, 0, 1), wd.ribs || 6);
+    }
+    // 弧光
+    for (const ar of rec.arcs || []) {
+      const pp = clamp(p * (ar.p || 1.02) - (ar.delay || 0), 0, 1);
+      if (pp <= 0) continue;
+      fxArc(c, { cx: ar.cx ?? 0, cy: ar.cy ?? -60, r: ar.r, hh: ar.hh, a0: ar.a0, a1: ar.a1, thick: ar.thick, tilt: ar.tilt || 0, pal: ar.pal || tonePal(ar.tone || baseTone), p: pp, grow: ar.grow || 3.2, alpha: ar.alpha ?? 1 });
+    }
+    // 月牙
+    for (const cr of rec.crescents || []) {
+      const pp = clamp(p * (cr.p || 1.5), 0, 1);
+      if (pp <= 0) continue;
+      fxCrescent(c, cr.x || 0, cr.y ?? -60, cr.r * (0.7 + 0.3 * easeOut(pp)), cr.hh * (0.7 + 0.3 * easeOut(pp)), cr.pal || tonePal(cr.tone || baseTone), cr.thick || 14, (cr.alpha ?? 0.85) * clamp(1.3 - pp * 0.8, 0, 1), cr.tilt || 0, cr.a0 ?? -1.28, cr.a1 ?? 1.28);
+    }
+    // 直/折线（斩线/枪线/星轨）
+    for (const ln of rec.lines || []) {
+      const pp = clamp(p * (ln.p || 1.5) - (ln.delay || 0), 0, 1);
+      if (pp <= 0) continue;
+      const ee = easeOut(pp);
+      const x2 = ln.grow === false ? ln.x2 : ln.x1 + (ln.x2 - ln.x1) * ee;
+      const y2 = ln.grow === false ? ln.y2 : ln.y1 + (ln.y2 - ln.y1) * ee;
+      const pal = ln.color ? [ln.color, ln.color, ln.color] : tonePal(ln.tone || baseTone);
+      const al = (ln.alpha ?? 1) * (1 - p * 0.35);
+      if (ln.glow !== false) fxLine(c, ln.x1, ln.y1, x2, y2, pal[0], (ln.w || 2) * 5, 0.35 * al);
+      fxLine(c, ln.x1, ln.y1, x2, y2, pal[1], (ln.w || 2) * 1.8, 0.7 * al);
+      fxLine(c, ln.x1, ln.y1, x2, y2, pal[2], ln.w || 2, al);
+    }
+    // 锁链
+    for (const ch of rec.chains || []) {
+      const pp = clamp(p * (ch.p || 1.6), 0, 1);
+      if (pp <= 0) continue;
+      const ee = easeOut(pp);
+      fxChain(c, ch.x1, ch.y1, ch.x1 + (ch.x2 - ch.x1) * ee, ch.y1 + (ch.y2 - ch.y1) * ee, ch.col || '#ffb15c', ch.col2 || '#ffe9c2', (ch.alpha ?? 0.85) * clamp(1.3 - pp * 0.7, 0, 1), ch.sag ?? 14, ch.links || 8);
+    }
+    // 电弧
+    for (const z of rec.zigs || []) {
+      const pp = clamp(p * (z.p || 1.7), 0, 1);
+      if (pp <= 0) continue;
+      const ee = easeOut(pp);
+      fxZig(c, z.x1, z.y1, z.x1 + (z.x2 - z.x1) * ee, z.y1 + (z.y2 - z.y1) * ee, z.color || tonePal(z.tone || baseTone)[2], z.w || 2.2, z.amp || 12, z.seed || 3, z.n || 5);
+    }
+    // 环
+    for (const rg of rec.rings || []) {
+      const pp = clamp(p * (rg.p || 1.5) - (rg.delay || 0), 0, 1);
+      if (pp <= 0) continue;
+      const ee = easeOut(pp);
+      const r = (rg.r || 100) * (0.32 + 0.68 * ee);
+      const col = rg.color || tonePal(rg.tone || baseTone)[2];
+      fxRingLocal(c, rg.x ?? 60, rg.y ?? -58, r, r * (rg.flat || 0.84), col, rg.w || 2.6, (rg.alpha ?? 0.85) * (1 - pp * 0.55));
+    }
+    // 星爆
+    for (const st of rec.stars || []) {
+      const pp = clamp(p * (st.p || 1.6), 0, 1);
+      if (pp <= 0) continue;
+      fxBigStar(c, st.x, st.y, (st.r || 22) * (0.5 + 0.5 * easeOut(pp)), tonePal(st.tone || baseTone)[1], tonePal(st.tone || baseTone)[2], (st.alpha ?? 0.85) * clamp(1.2 - pp * 0.6, 0, 1), p * 2);
+    }
+    // 日冕
+    for (const ry of rec.rays || []) {
+      const pp = clamp(p * (ry.p || 1.5), 0, 1);
+      if (pp <= 0) continue;
+      fxSunRays(c, ry.x, ry.y, (ry.r || 46) * (0.7 + 0.3 * easeOut(pp)), ry.n || 12, tonePal(ry.tone || baseTone)[2], (ry.alpha ?? 0.75) * clamp(1.25 - pp * 0.7, 0, 1), ry.rot || 0);
+    }
+    // 雾（配方里可写单个对象或数组）
+    for (const ms of Array.isArray(rec.mist) ? rec.mist : rec.mist ? [rec.mist] : []) {
+      const pp = clamp(p * (ms.p || 1.4), 0, 1);
+      if (pp <= 0) continue;
+      fxMist(c, ms.x, ms.y ?? -58, (ms.r || 60) * (0.7 + 0.3 * easeOut(pp)), ms.color || 'rgba(159,239,255,0.45)', (ms.alpha ?? 0.6) * clamp(1.2 - pp * 0.6, 0, 1));
+    }
+    // 焰光
+    for (const fl of rec.flames || []) {
+      const pp = clamp(p * (fl.p || 1.5), 0, 1);
+      if (pp <= 0) continue;
+      fxGlow(c, fl.x, fl.y ?? -50, (fl.r || 48) * (0.75 + 0.25 * easeOut(pp)), fl.color || w.color || '#ffd166', (fl.alpha ?? 0.55) * (1 - p * 0.4));
+    }
+    // 地尘
+    if (rec.dust) fxDust(c, rec.dust.x || 76, p, tonePal(rec.dust.tone || baseTone)[1], low ? 3 : rec.dust.n || 6, rec.dust.spread || 110);
+    // 碎屑/火星（lowMotion 减半）
+    if (rec.shards)
+      for (let i = 0; i < N(rec.shards.n || 6); i++) {
+        const aa = i * 1.9 + 0.4, rr = 26 + (i % 4) * 14 + 46 * e;
+        fxDiamond(c, (rec.shards.x || 90) + Math.cos(aa) * rr, (rec.shards.y ?? -60) + Math.sin(aa) * rr * 0.7, 3.2 + (i % 3) * 1.6, tonePal(rec.shards.tone || baseTone)[i % 2 ? 2 : 1], aa + p * 3, 0.85 * q);
+      }
+    if (rec.sparks)
+      for (let i = 0; i < N(rec.sparks.n || 5); i++) {
+        const aa = i * 2.3 + 0.2, rr = 20 + (i % 3) * 16 + 36 * e;
+        fxSpark(c, (rec.sparks.x || 90) + Math.cos(aa) * rr, (rec.sparks.y ?? -64) + Math.sin(aa) * rr * 0.7, 5 + (i % 2) * 3, tonePal(rec.sparks.tone || baseTone)[i % 2 ? 2 : 1]);
+      }
+  }
   // v16：18 把武器奥义的世界空间专属演出（按武器 id 各自组合；tier 越后越满、全屏要素/二段爆发越多）。
   // 仅视觉层：不改任何命中/伤害/判定；lowMotion 时粒子数量按 N() 收敛；所有层由 f.age 驱动，无额外状态。
   // ==========================================================================
@@ -5505,6 +6361,8 @@ class Stage {
         default:
           break;
       }
+      // v17：二段/余韵（post 命中后 0.1s 起 0..1；L10–L16 专属二段 + L6–L9 余韵环 + L1–L5 收招余韵）
+      this.drawUltSecond(c, f, w, st, foe, kx, col, col2, post, st.tier || 1, liveP, env);
       c.restore();
     }
   }
@@ -5514,15 +6372,45 @@ class Stage {
     if (!q) return;
     const kx = Math.pow(q.k || 1, 0.82);
     const y = q.y;
-    if (!q.fired) {
-      // 背后现身、0.13s 蓄势：刀锋聚光 + 冷环（让「瞬移后停顿一瞬」可读）
-      const a = clamp(1 - q.t / 0.2, 0, 1);
+    // v17：① 原位 → 背后的银色极细贯穿线（消失→现身轨迹；命中后短暂保留）
+    const tr = clamp(1 - q.t / 0.5, 0, 1);
+    if (tr > 0) {
+      const ex = q.fromX + (q.toX - q.fromX) * clamp(q.t / 0.11, 0, 1);
       c.save();
       c.globalCompositeOperation = 'lighter';
-      fxGlow(c, q.toX + 30 * q.face, y, 86 * kx, '#cfe6ffcc', 0.42 + 0.35 * a);
-      fxRingLocal(c, q.toX - 10 * q.face, y, 46 * kx, 46 * kx, '#eaf6ff', 2.2, 0.75 * a + 0.25);
-      fxRingLocal(c, q.toX - 10 * q.face, y, 74 * kx, 74 * kx, '#8fa8d8', 1.4, 0.55 * a + 0.2);
-      fxLine(c, q.toX - 74 * q.face, y, q.toX + 54 * q.face, y - 2, '#eaf6ff', 1.8, 0.5 + 0.3 * a);
+      for (const [lw, col, al] of [[9, 'rgba(160,200,255,0.14)', 0.85], [3, 'rgba(220,238,255,0.58)', 0.95], [1.1, '#ffffff', 1]]) {
+        c.globalAlpha = al * tr * (lowMotion ? 0.7 : 1);
+        c.strokeStyle = col;
+        c.lineWidth = lw;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(q.fromX, y - 1);
+        c.lineTo(ex, y - 2);
+        c.stroke();
+      }
+      c.restore();
+    }
+    if (!q.fired) {
+      // 背后现身、0.13s 蓄势：刀锋聚光 + 冷环 + 衣带残影（青色飘带拖尾）
+      const a = clamp(1 - q.t / 0.2, 0, 1);
+      const back = -(q.face || 1);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) {
+        const lx = q.toX + back * (26 + i * 16), ly = y + 12 + i * 9;
+        c.globalAlpha = (0.5 - i * 0.1) * (0.5 + 0.5 * a);
+        c.strokeStyle = i === 1 ? '#bff8f0' : '#4fe6d8';
+        c.lineWidth = 5 - i * 1.2;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(lx, ly);
+        c.quadraticCurveTo(lx + back * (26 + 10 * Math.sin(q.t * 20 + i)), ly - 8 - i * 3, lx + back * (52 + i * 8), ly + 5 - i * 4);
+        c.stroke();
+      }
+      fxGlow(c, q.toX + 30 * q.face, y, 72 * kx, '#cfe6ffcc', 0.3 + 0.28 * a);
+      fxRingLocal(c, q.toX - 10 * q.face, y, 44 * kx, 44 * kx, '#eaf6ff', 2, 0.6 * a + 0.22);
+      fxRingLocal(c, q.toX - 10 * q.face, y, 68 * kx, 68 * kx, '#8fa8d8', 1.3, 0.42 * a + 0.18);
+      fxLine(c, q.toX - 74 * q.face, y, q.toX + 54 * q.face, y - 2, '#eaf6ff', 1.6, 0.42 + 0.3 * a);
       c.restore();
       return;
     }
@@ -5539,8 +6427,8 @@ class Stage {
       const r = (74 + 66 * e) * kk;
       c.save();
       c.globalCompositeOperation = 'lighter';
-      fxGlow(c, x, cy, r * 2.1, '#dfeeff66', 0.46 * fade);
-      c.globalAlpha = 0.3 * fade;
+      fxGlow(c, x, cy, r * 1.8, '#dfeeff66', 0.28 * fade);
+      c.globalAlpha = 0.14 * fade;
       c.fillStyle = '#eaf3ff';
       c.beginPath();
       c.arc(x, cy, r * 0.62, 0, TAU);
@@ -5548,9 +6436,9 @@ class Stage {
       c.restore();
       c.save();
       c.globalCompositeOperation = 'lighter';
-      fxRingLocal(c, x, cy, r * 1.28, r * 1.28 * 0.86, '#ffffff', 3.4, 0.9 * fade);
-      fxRingLocal(c, x, cy, r * 1.72, r * 1.72 * 0.86, '#9fc4ff', 2, 0.68 * fade);
-      fxRingLocal(c, x, cy, r * 2.18, r * 2.18 * 0.86, '#6f8fd0', 1.4, 0.45 * fade);
+      fxRingLocal(c, x, cy, r * 1.24, r * 1.24 * 0.86, '#ffffff', 2.4, 0.82 * fade);
+      fxRingLocal(c, x, cy, r * 1.64, r * 1.64 * 0.86, '#9fc4ff', 1.6, 0.56 * fade);
+      fxRingLocal(c, x, cy, r * 2.06, r * 2.06 * 0.86, '#6f8fd0', 1.2, 0.38 * fade);
       fxCrescent(c, x - 10 * kk, cy, r * 1.02, r * 1.02, ['rgba(160,200,255,0.2)', 'rgba(215,235,255,0.85)', '#ffffff'], 16 * kk, 0.9 * fade);
       c.restore();
     }
@@ -5561,7 +6449,7 @@ class Stage {
       const tilt = -0.07, dx = Math.cos(tilt), dy = Math.sin(tilt);
       c.save();
       c.globalCompositeOperation = 'lighter';
-      for (const [lw, col, al] of [[20, 'rgba(150,190,255,0.16)', 0.9], [7, 'rgba(200,228,255,0.55)', 0.95], [2.2, '#ffffff', 1]]) {
+      for (const [lw, col, al] of [[12, 'rgba(150,190,255,0.14)', 0.9], [4.6, 'rgba(200,228,255,0.5)', 0.95], [1.8, '#ffffff', 1]]) {
         c.globalAlpha = (lowMotion ? 0.62 : 0.96) * al * fade;
         c.strokeStyle = col;
         c.lineWidth = lw * (0.68 + 0.32 * kk);
@@ -5592,7 +6480,7 @@ class Stage {
       const dl = (270 + 72 * kk) * kk * easeOut(dq);
       c.save();
       c.globalCompositeOperation = 'lighter';
-      for (const [ang, lw, col, al] of [[0.56, 2.6, '#ffffff', 0.95], [0.56, 10, 'rgba(180,215,255,0.4)', 0.85], [-0.72, 1.6, '#dff1ff', 0.78]]) {
+      for (const [ang, lw, col, al] of [[0.56, 2.2, '#ffffff', 0.92], [0.56, 6.5, 'rgba(180,215,255,0.34)', 0.8], [-0.72, 1.4, '#dff1ff', 0.72]]) {
         c.globalAlpha = al * fade * (lowMotion ? 0.55 : 1);
         c.strokeStyle = col;
         c.lineWidth = lw;
@@ -5612,7 +6500,7 @@ class Stage {
           c.beginPath();
           for (let i = 0; i < 8; i++) {
             const aa = (i / 8) * TAU;
-            const rr = big ? (120 * kk * (0.45 + 0.55 * sq)) : i % 2 ? 4 : 74 * kk * (0.4 + 0.6 * sq);
+            const rr = big ? (94 * kk * (0.45 + 0.55 * sq)) : i % 2 ? 3.4 : 60 * kk * (0.4 + 0.6 * sq);
             const px = Math.cos(aa) * rr, py = Math.sin(aa) * rr * 0.72;
             if (i) c.lineTo(px, py);
             else c.moveTo(px, py);
@@ -5954,15 +6842,21 @@ class Stage {
       c.restore();
     }
     const [p, e] = d.units;
-    if (e.act === 'attack') {
-      this.actor(p);
+    // v17：巨型 Boss（bodyK > 1.25：L05/L10/L15/L16）始终先画 Boss 再画玩家，白夜不会被 3× Boss 盖住；
+    // 普通 Boss 维持「攻击者在上」的节奏。不改判定/站位。
+    this.bigBoss = this.bodyK(e) > 1.25;
+    this.drawOrder = this.bigBoss ? 'boss-first' : e.act === 'attack' ? 'attacker-on-top' : 'boss-first-idle';
+    this.drawTurnCue(c);
+    if (this.bigBoss || e.act !== 'attack') {
       this.actor(e);
+      this.actor(p);
     } else {
-      this.actor(e);
       this.actor(p);
+      this.actor(e);
     }
     this.drawShots(d);
     for (const h of d.hazards) if (h.age >= h.wait) this.scenery.hazard(this, h);
+    this.drawMoveAfter(c);
     this.drawImpact(c);
     this.drawUltWorld(d);
     this.drawTaito(c);
@@ -6020,6 +6914,8 @@ class Stage {
     c.globalAlpha = 1;
     this.ambience(true);
     c.restore();
+    // v17：屏幕空间奥义题字（在 world 之上、HUD DOM 之下；不挡 HUD/按钮）
+    this.drawUltBanner();
     this.hud.render(d);
   }
 }
