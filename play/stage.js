@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 const $ = (selector) => document.querySelector(selector);
 const rnd = (a, b) => a + (b - a) * Math.random();
@@ -440,7 +440,10 @@ function visualPose(f) {
   const mv = moveOf(f, a);
   const k = mv.kind;
   if (k === 'shoot' || k === 'shootbig' || k === 'shootult') return 4; // 弓/弩：全程平举瞄准
-  if (f.age < a.wind) return base;
+  // v13：只有「重劈/重砸/终焉大斩/下劈」才举刀过头（frame 3）起手；其余招式改为持械戒备（frame 6），
+  // 避免每一招都先举刀、看起来像在「下砸」。
+  const overheadWind = k === 'overhead' || k === 'smash' || k === 'smashult' || k === 'solarult' || k === 'ultslash' || k === 'dive';
+  if (f.age < a.wind) return overheadWind ? 3 : 6;
   if (f.age > a.wind + a.live + 0.055) return base;
   if (
     k === 'slash' ||
@@ -451,10 +454,15 @@ function visualPose(f) {
     k === 'spinult' ||
     k === 'thrust' ||
     k === 'twinthrust' ||
-    k === 'thrustult'
+    k === 'thrustult' ||
+    k === 'fan' ||
+    k === 'fanthrow' ||
+    k === 'fanult'
   )
     return 4;
   if (k === 'wave') return f.attack === 'infernowave' ? 5 : 4;
+  // 横扫/旋扫：前探身位 + 压低武器低平扫过（不再蹲成下劈）
+  if (k === 'sweep' || k === 'twinsweep' || k === 'hooksweep') return 4;
   return base;
 }
 
@@ -1761,16 +1769,38 @@ function weaponPose(stage, f, frame, a) {
         x += 4 * unit * kick - 2 * q;
         ang = -0.06 + 0.1 * kick - 0.05 * q;
       }
+    } else if (f.age < a.wind) {
+      // v13：非「重劈/重砸」招式的蓄势：不举过头，只把武器收在身侧/低位（配合 frame 6 戒备姿）。
+      const pw = clamp(f.age / Math.max(0.01, a.wind), 0, 1);
+      if (kind === 'thrust' || kind === 'twinthrust' || kind === 'thrustult') {
+        x -= 9 * pw * unit;
+        ang = lerp(-1.35, -0.82, pw);
+      } else if (kind === 'uppercut') {
+        y += 9 * pw * unit;
+        ang = lerp(0.25, 0.55, pw);
+      } else if (kind === 'spin' || kind === 'spinult') {
+        x -= 6 * pw * unit;
+        ang = lerp(-1.5, -0.85, pw);
+      } else if (kind === 'sweep' || kind === 'twinsweep' || kind === 'hooksweep') {
+        x -= 7 * pw * unit;
+        y += 5 * pw * unit;
+        ang = lerp(-0.2, -0.45, pw);
+      } else {
+        x -= 7 * pw * unit;
+        y -= 2 * pw * unit;
+        ang = lerp(-0.4, -0.95, pw);
+      }
     } else if (active && (kind === 'slash' || kind === 'twin')) {
-      // 横斩 / 斜斩：手前伸，武器从斜上扫到前下
-      x += 7 * unit * e;
-      y += -2 + 3 * e;
-      ang = lerp(-1.24, 0.44, e);
+      // 横斩 / 斜斩 / 重横斩：不举过头，从斜上平扫到前下（低平弧光+前冲；重横斩推得更远）
+      const heavyCut = !!mv.heavy || !!mv.wide;
+      x += (kind === 'twin' ? 9 : heavyCut ? 15 : 11) * unit * e;
+      y += -3 + 2 * e;
+      ang = lerp(kind === 'twin' ? -0.58 : heavyCut ? -0.76 : -0.66, 0.12, e);
     } else if (active && (kind === 'sweep' || kind === 'twinsweep' || kind === 'hooksweep')) {
-      // 横扫：压低重心，武器低而宽地扫过
-      x += 4 * unit * e;
-      y -= 22 * unit;
-      ang = lerp(-1.04, 0.34, e);
+      // 横扫：压低武器、贴着身前平扫（低平弧光 + 身体前压）
+      x += 14 * unit * e;
+      y += 4 * e;
+      ang = lerp(-0.3, 0.44, e);
     } else if (active && kind === 'uppercut') {
       // 上挑：由低到高
       x += 6 * unit * e;
@@ -1793,21 +1823,21 @@ function weaponPose(stage, f, frame, a) {
       y += (mv.execute ? 0 : 0);
       ang = lerp(-0.07, 0.02, e);
     } else if (active && (kind === 'hook' || kind === 'twinhook')) {
-      x += 5 * unit * e;
+      x += 8 * unit * e;
       y += -2;
-      ang = lerp(-0.98, 0.44, e);
+      ang = lerp(-0.56, 0.3, e);
     } else if (active && (kind === 'fan' || kind === 'fanthrow' || kind === 'fanult')) {
-      x += 6 * unit * e;
+      x += 8 * unit * e;
       if (frame === 5) y -= 14 * unit;
-      ang = lerp(-1.04, 0.5, e);
+      ang = lerp(-0.58, 0.34, e);
       if ((kind === 'fanthrow' || kind === 'fanult') && t > 0.05) hide = true;
     } else if (active && kind === 'wave') {
       if (f.attack === 'infernowave') {
         y = lerp(g[1] - 6 * unit, g[1], e);
-        ang = lerp(-1.36, 0.24, e);
+        ang = lerp(-1.05, 0.28, e);
       } else {
-        x += 8 * unit * e;
-        ang = lerp(-1.18, 0.42, e);
+        x += 10 * unit * e;
+        ang = lerp(-0.62, 0.24, e);
       }
     } else if (active && (kind === 'spin' || kind === 'spinult')) {
       // 回旋：整圈甩动（live 段转满 360°），带残影
@@ -2909,6 +2939,30 @@ class Stage {
     c.save();
     c.translate(Math.round(f.x), Math.round(FLOOR - f.y) - hop);
     c.scale(f.face * this.sx, this.sy);
+    // v13：按动作类型给身体一个前冲/压低/后坐的位移（只影响画面；判定仍按 f.x），让连招的每一招体感不同。
+    if (a && f.act === 'attack') {
+      const mv = moveOf(f, a);
+      const tt = clamp((f.age - a.wind) / Math.max(0.04, a.live), 0, 1);
+      const e = easeOut(tt);
+      const k = mv.kind;
+      if (k === 'slash' || k === 'twin' || k === 'hook' || k === 'twinhook' || k === 'fan' || k === 'fanthrow' || k === 'fanult' || k === 'wave') {
+        c.translate(10 * e, 0);
+      } else if (k === 'sweep' || k === 'twinsweep' || k === 'hooksweep') {
+        c.translate(13 * e, 5 * e);
+      } else if (k === 'thrust' || k === 'twinthrust' || k === 'thrustult') {
+        c.translate(18 * e, 0);
+      } else if (k === 'overhead' || k === 'smash' || k === 'smashult' || k === 'solarult' || k === 'ultslash') {
+        c.translate(7 * e, 2 * e);
+      } else if (k === 'uppercut') {
+        c.translate(8 * e, -5 * Math.sin(tt * Math.PI));
+      } else if (k === 'spin' || k === 'spinult') {
+        c.translate(10 * e, 0);
+      } else if (k === 'shoot' || k === 'shootbig' || k === 'shootult') {
+        c.translate(-3 * (1 - e), 0);
+      } else if (k === 'dive') {
+        c.translate(6 * e, 0);
+      }
+    }
     const w = WEAPONS[f.weapon] || WEAPONS.katana;
     const wc = w.color,
       wc2 = w.color2 || '#ffffff';
@@ -3050,23 +3104,25 @@ class Stage {
     const isTwin = kind === 'twin';
     // 重横斩（hcut）/大斜斩：更宽、更厚、带地面尘与气环；普通横斩保持干净利落。
     const heavySlash = !isTwin && (!!mv.heavy || (fam === 'heavy' && !mv.counter));
-    const r = isTwin ? 140 : mv.counter ? 174 : mv.wide ? 178 : heavySlash ? 166 : 154;
+    const r = isTwin ? 150 : mv.counter ? 182 : mv.wide ? 190 : heavySlash ? 180 : 168;
+    // v13：横斩/斜斩画成「低平宽弧」（不再是从上到下的斜劈弧），与重劈的竖向长弧区分。
     const base = {
       cx: 0,
-      cy: -62,
+      cy: -56,
       r,
-      hh: isTwin ? 64 : mv.counter ? 76 : mv.wide ? 72 : heavySlash ? 64 : 58,
-      a0: -1.08,
-      a1: 0.82,
-      thick: isTwin ? 36 : mv.counter ? 58 : mv.wide ? 60 : heavySlash ? 54 : 46,
-      tilt: -0.3,
+      hh: isTwin ? 42 : mv.counter ? 74 : mv.wide ? 56 : heavySlash ? 50 : 44,
+      a0: -0.72,
+      a1: 0.72,
+      thick: isTwin ? 36 : mv.counter ? 58 : mv.wide ? 66 : heavySlash ? 60 : 50,
+      tilt: -0.1,
     };
     if (isTwin) {
       arcFx(base);
-      const a2 = { ...base, a0: 0.98, a1: -0.82, hh: 52, r: r - 18, thick: 30, tilt: 0.22 };
+      const a2 = { ...base, a0: 0.76, a1: -0.72, hh: 34, r: r - 16, thick: 28, tilt: 0.14 };
       arcFx(a2, clamp(p * 1.12 - 0.06, 0, 1));
     } else {
       arcFx(base);
+      for (let i = 0; i < 2; i++) fxLine(c, 16 + i * 10, -74 + i * 13, 106 + i * 12, -70 + i * 13, c2, 2, 0.4 * (1 - p));
       if (mv.counter) {
         arcFx(
           { ...base, r: r + 16, hh: base.hh + 8, thick: 14, a0: -1.26, a1: 0.96, tilt: -0.38, pal: [rgba('#ffffff', 0.35), rgba('#ffffff', 0.78), '#ffffff'] },

@@ -438,6 +438,9 @@ class Duel {
       const p = this.units[0];
       p.weapon = w.id;
       p.weaponFamily = w.family;
+      // v13：换武器后从新武器第一招开始，避免继承上一把武器的连段进度（Q/E 切武器后按 J 不再从半路接）。
+      p.chain = 0;
+      p.chainClock = 0;
     }
     return w;
   }

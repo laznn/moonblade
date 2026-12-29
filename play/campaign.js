@@ -640,7 +640,7 @@ const WEAPONS = {
     color: '#ff7654', color2: '#ffd58a', level: 0, move: '三连重斩',
     combo: ['hcut', 'hchop', 'hslam'], ult: 'quake', ultName: '赤焰·裂地',
     stats: { dmg: 1.12, reach: 1.08, push: 1.12, posture: 1.2 }, enemy: { reach: 1.05, dmg: 1 },
-    desc: '沉重的大太刀：三连重斩（重劈 → 重斩 → 崩地），出刀慢、单发伤害与架势伤害高，末段崩地（破防）。奥义「赤焰·裂地」。',
+    desc: '沉重的大太刀：三连重斩（重横斩 → 重劈 → 崩地），出刀慢、单发伤害与架势伤害高，末段崩地（破防）。奥义「赤焰·裂地」。',
   },
   karasu: {
     id: 'karasu', name: '鸦羽', sub: '双短刃', owner: '影鸦', glyph: 2, family: 'twin', trait: 'twin',
@@ -668,7 +668,7 @@ const WEAPONS = {
     color: '#ff9248', color2: '#ffd9a6', level: 4, move: '四连重击 + 双焰浪',
     combo: ['hcut', 'hchop', 'hslam', 'infernowave'], ult: 'quake', ultName: '焚天·震',
     stats: { dmg: 1.32, reach: 1.12, push: 1.28, posture: 1.5 }, enemy: { reach: 1.1, dmg: 1.03 },
-    desc: '沉重的鬼金棒：四连重击（重劈 → 重斩 → 崩地 → 双焰浪），末段震出两道火焰冲击波；破防、破势最快，但很慢。奥义「焚天·震」。',
+    desc: '沉重的鬼金棒：四连重击（重横斩 → 重劈 → 崩地 → 双焰浪），末段震出两道火焰冲击波；破防、破势最快，但很慢。奥义「焚天·震」。',
   },
   eclipse: {
     id: 'eclipse', name: '蚀日剑', sub: '神剑', owner: '蚀日天君', glyph: 6, family: 'blade', trait: 'beam',
@@ -735,10 +735,10 @@ const WEAPONS = {
   },
   kyuyu: {
     id: 'kyuyu', name: '九幽', sub: '战锤', owner: '阎罗', glyph: 15, family: 'heavy', trait: 'heavy',
-    color: '#6ff2c8', color2: '#e9fff8', level: 14, move: '三连崩地',
-    combo: ['hchop', 'hslam', 'hslam'], ult: 'quake', ultName: '九幽·震狱',
+    color: '#6ff2c8', color2: '#e9fff8', level: 14, move: '重横斩·崩地·大崩地',
+    combo: ['hcut', 'hslam', 'hslam'], ult: 'quake', ultName: '九幽·震狱',
     stats: { dmg: 1.42, reach: 1.16, push: 1.35, posture: 1.6 }, enemy: { reach: 1.08, dmg: 1.02 },
-    desc: '战锤：三连崩地（重斩 → 崩地 → 崩地），全场最重的武器，一砸崩地破防；慢，但每一下都值。奥义「九幽·震狱」。',
+    desc: '战锤：重横斩 → 崩地 → 大崩地（末段双弧双震环），全场最重的武器，一砸崩地破防；慢，但每一下都值。奥义「九幽·震狱」。',
   },
   amaterasu: {
     id: 'amaterasu', name: '日轮', sub: '日轮神剑', owner: '天照', glyph: 16, family: 'blade', trait: 'sun',
