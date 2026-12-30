@@ -557,7 +557,7 @@ this._bgmAdopt(window.BGM_BANK);
 return;
 }
 } catch {}
-// 回退：动态加载（带 ?v=18 强缓存；失败/超时换 r=N 重试 2 次）。
+// 回退：动态加载（带 ?v=19 强缓存；失败/超时换 r=N 重试 2 次）。
 if (typeof document === 'undefined' || !document.createElement) return;
 this._bgmLoadScript(0);
 }
@@ -576,7 +576,7 @@ return false;
 }
 _bgmLoadScript(attempt) {
 if (this._bgmUrls) return;
-const query = '?v=18' + (attempt ? '&r=' + attempt : '');
+const query = '?v=19' + (attempt ? '&r=' + attempt : '');
 const s = document.createElement('script');
 s.src = ['assets', 'bgm', 'bgm-bank.js'].join('/') + query;
 s.async = true;

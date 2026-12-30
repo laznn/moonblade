@@ -20,6 +20,12 @@ let helpOpen = false;
 let codexOpen = false;
 let codexTab = 'weapons';
 let codexReturnFocus = null;
+// v19：故事系统「月落」状态
+let storyOpen = false;
+let storyKey = 'prologue';
+let storyFrom = 'home';
+let storyReturnFocus = null;
+let storyUnlock = null; // finish 记录：{ level, chapterId, first, endingFirst, endingUnlocked, prevCleared, cleared }
 let duel;
 let unlockedWeapon = null; // 本局刚夺得的武器（结算提示用）
 // 战斗节奏：<1 表示整体放慢（更重、更好读招）；顿帧（hit-stop）在命中瞬间冻结动作。
@@ -301,7 +307,7 @@ function pulsePotions() {
   potionPulseTimer = setTimeout(() => el.classList.remove('drink'), 420);
 }
 function potionTap() {
-  if (!loaded || atHome || paused || mapOpen || codexOpen || !duel || duel.phase !== 'fight') return;
+  if (!loaded || atHome || paused || mapOpen || codexOpen || storyOpen || !duel || duel.phase !== 'fight') return;
   sound.unlock();
   duel.tap('potion');
 }
@@ -329,11 +335,13 @@ function onEvent(name, target, source, data) {
       announce();
       release();
       syncPotions(true);
+      storyUnlock = null;
       break;
     case 'start':
       phaseUI();
       announce();
       syncPotions(true);
+      storyUnlock = null;
       break;
     case 'potion':
       syncPotions(true);
@@ -345,10 +353,23 @@ function onEvent(name, target, source, data) {
       break;
     case 'finish': {
       let msg = target < 0 ? '平局' : target ? '落败' : '胜利';
+      const prevCleared = journey.cleared;
+      storyUnlock = null;
       if (target === 0 && duel.level >= 0) {
         const w = route[duel.level].weapon;
         const fresh = !!(w && WEAPONS[w] && !journey.weapons.includes(w));
         saveJourney(journey, duel.level, true);
+        // v19：记录故事解锁（首次通关本章 / 终章首次）——saveJourney 前取 prevCleared，后用新 cleared 判断
+        const chapterId = duel.level + 1;
+        storyUnlock = {
+          level: duel.level,
+          chapterId,
+          first: prevCleared < chapterId,
+          endingFirst: duel.level === route.length - 1 && prevCleared < route.length,
+          endingUnlocked: journey.cleared >= route.length,
+          prevCleared,
+          cleared: journey.cleared,
+        };
         if (fresh) {
           unlockedWeapon = w;
           duel.setWeapon(w);
@@ -372,7 +393,7 @@ function onEvent(name, target, source, data) {
   }
 }
 function begin() {
-  if (!loaded || codexOpen || paused || mapOpen || atHome) return;
+  if (!loaded || codexOpen || paused || mapOpen || atHome || storyOpen) return;
   sound.unlock();
   if (duel.phase === 'ready') duel.start();
 }
@@ -404,6 +425,7 @@ function showMenu(end) {
   const won = duel.winner === 0;
   $('#home').hidden = false;
   $('#pause-codex').hidden = !!end;
+  refreshStartStory();
   $('#headline').textContent = end ? (won ? '胜利' : '落败') : '暂停';
   if (duel.practice) {
     $('#subtitle').textContent = '训练模式 · 基础教学';
@@ -420,7 +442,7 @@ function showMenu(end) {
   $('#score').textContent = end ? (won ? '击败 对手' : '本局落败 · 重试') : '单局决胜';
   $('#tips').innerHTML = end
     ? statsMarkup() + '<br>' + (won ? '月下刀光尽，胜负已分。' : '刀锋落下前按格挡，可弹反并震晕对手。') + pauseBgmLine()
-    : '单局制：打赢即过关 / 下一关，落败重打本关；时间耗尽按剩余血量比例判定<br>J 连段（每把武器不同；命中可提前接、换武器重置）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br><span>弹反回复己方架势；敌方架势满 → 破势 → 按 J 处决</span> · H 图鉴<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开' + pauseWeaponLine() + pauseBgmLine();
+    : '单局制：打赢即过关 / 下一关，落败重打本关；时间耗尽按剩余血量比例判定<br>J 连段（每把武器不同；命中可提前接、换武器重置）· <span>弹反后按 J 反击斩</span> · S 蓄力破防<br>L 闪避 / 前 L 识破「突」 / 后 L 后撤 · W 二段跳 · 空格奥义<br><span>弹反回复己方架势；敌方架势满 → 破势 → 按 J 处决</span> · H 图鉴<br><b>T 故事</b>「月落」：每通关一关解锁一章（序幕常开，终章「月落」= 通关第十六关）；每关胜利「收下〈兵器〉· 替〈Boss 名〉签收了那一夜」<br>被对手弹反？出刀前按 K / L 虚招骗弹反；被弹反后按 K 弹反「反」追击，或按 L 闪开' + pauseWeaponLine() + pauseBgmLine();
   $('#go').textContent = end ? '再战一场' : duel.phase === 'ready' ? '开始对战' : '继续对战';
   $('#restart').hidden = end || duel.phase === 'ready';
   if (duel.encounter) {
@@ -460,10 +482,13 @@ function showMenu(end) {
         '<br>' +
         wline +
         (complete
-          ? '十六关尽破，日月归位。'
+          ? storyUnlock && storyUnlock.endingFirst
+            ? '十六关尽破，日轮已断 · 终章「月落」已解锁'
+            : '十六关尽破，日月归位。'
           : won
             ? '下一关 · ' + route[duel.level + 1].place + '　' + route[duel.level + 1].name
             : level.tip) +
+        resultStoryMarkup(duel.level, won) +
         '<br><span style="opacity: .84">太刀奥义「月影一闪」= 一闪：瞬身到敌人背后 → 极细横断 → 延迟十字 / 月环；敌人起手会转向追踪、已挥出的招落空；18 把武器奥义各有专属题字与二段，每把武器每一招都有专属弧光与终结余韵；<b>R 药水</b> +50（L1 2 瓶，L4 / L8 / L12 / L16 各 +1 → 3 / 4 / 5 / 6，每关 / 重试回满）；L5 / L10 / L15 场景 1.25×、L16 1.5× + 高清 Boss 立绘</span>' +
         pauseBgmLine();
       $('#go').textContent = complete ? '再闯十六关' : won ? '下一关' : '重试本关';
@@ -521,6 +546,7 @@ function refreshStart() {
   $('#start-helpbox').hidden = !helpOpen;
   const helpBtn = $('#start-help');
   if (helpBtn) helpBtn.textContent = helpOpen ? '关闭说明' : '操作说明';
+  refreshStartStory();
   updateBgmStatus();
 }
 function selectLevel(i, start = false, practice = false) {
@@ -528,6 +554,7 @@ function selectLevel(i, start = false, practice = false) {
   if (training.active) training.stop();
   hitStop = 0;
   unlockedWeapon = null;
+  storyUnlock = null;
   if (sound.theme && practice) sound.theme('training');
   duel.practice = !!practice;
   mapOpen = false;
@@ -555,7 +582,7 @@ function mapWeaponInfo(w, ownedCount) {
   );
 }
 function openMap() {
-  if (!loaded || codexOpen || mapOpen || atHome) return;
+  if (!loaded || codexOpen || mapOpen || atHome || storyOpen) return;
   playUi('uiMapOpen');
   mapOpen = true;
   release();
@@ -655,7 +682,7 @@ function closeMap() {
   if (!$('#overlay').hidden) $('#go').focus({ preventScroll: true });
 }
 function togglePause() {
-  if (codexOpen) return;
+  if (codexOpen || storyOpen) return;
   if (mapOpen) {
     closeMap();
     return;
@@ -733,7 +760,7 @@ function highlight() {
     button.classList.toggle('pressed', held.has(button.dataset.key));
 }
 function press(source, move) {
-  if (!loaded || codexOpen || paused || mapOpen || atHome || duel.phase === 'over' || sources.has(source)) return;
+  if (!loaded || codexOpen || paused || mapOpen || atHome || storyOpen || duel.phase === 'over' || sources.has(source)) return;
   // v18：药水仅在战斗中生效（ready 时不触发 begin；R 键走 potionTap，不经过 actionFor）
   if (move === 'potion') {
     if (duel.phase !== 'fight') return;
@@ -830,6 +857,8 @@ function codexBossHTML() {
       const posture = Number.isFinite(level.posture) ? level.posture : null;
       const stagger = Number.isFinite(level.stagger) ? level.stagger : null;
       const extra = [beat != null ? '拍长 ' + beat + 's' : '', rest != null ? '休整 ' + rest + 's' : ''].filter(Boolean).join(' · ');
+      const storyCh = typeof STORY !== 'undefined' && Array.isArray(STORY.chapters) ? STORY.chapters[i] : null;
+      const mantra = storyCh && storyCh.mantra ? '<span class="codex-mantra" title="执念：' + escHTML(storyCh.mantra) + '">执念 · ' + escHTML(storyCh.mantra) + '</span>' : '';
       const fsTags = hasFS
         ? '<span class="codex-tag yes">有</span> <span class="codex-tag fast">快 ' +
           fast +
@@ -847,7 +876,9 @@ function codexBossHTML() {
         '</b><span>' +
         escHTML(level.place || '') +
         (level.boss ? ' · BOSS' : '') +
-        '</span></td><td class="codex-boss-weapon"><b>' +
+        '</span>' +
+        mantra +
+        '</td><td class="codex-boss-weapon"><b>' +
         escHTML(w.name || '—') +
         '</b><span>' +
         escHTML(w.sub || '') +
@@ -876,7 +907,7 @@ function codexBossHTML() {
     })
     .join('');
   return (
-    '<div class="codex-intro"><div><h2>Boss 节奏表</h2><p>16 关 Boss 的节奏型、连段长度、快慢刀、架势与僵直；全部来自关卡数据。A 的数量 = 该套连招的招数。</p></div><span class="codex-progress">' +
+    '<div class="codex-intro"><div><h2>Boss 节奏表 · 执念</h2><p>16 关 Boss 的节奏型、连段长度、快慢刀、架势与僵直；全部来自关卡数据。A 的数量 = 该套连招的招数。每行「执念」短句对应该 Boss 被固定的一夜（详见故事「月落」）。</p></div><span class="codex-progress">' +
     route.length +
     ' 关 · ' +
     route.length +
@@ -896,7 +927,7 @@ function codexMechanicsHTML() {
     return '<li><b>' + escHTML(w.name) + ' · ' + escHTML(p.name) + '</b>：' + escHTML(p.desc || '—') + '</li>';
   }).join('');
   return (
-    '<div class="codex-intro"><div><h2>战斗机制 · 架势 / 快慢刀 / 连招 / 奥义 / 药水</h2><p>看懂这几条，就能读招、弹反、破势、处决；18 把武器的被动、连招与奥义见「武器」页，逐关节奏见「Boss 节奏」页。</p></div><span class="codex-progress">v18 战斗规则</span></div>' +
+    '<div class="codex-intro"><div><h2>战斗机制 · 架势 / 快慢刀 / 连招 / 奥义 / 药水</h2><p>看懂这几条，就能读招、弹反、破势、处决；18 把武器的被动、连招与奥义见「武器」页，逐关节奏见「Boss 节奏」页。</p></div><span class="codex-progress">v19 战斗规则</span></div>' +
     '<div class="codex-mech-grid">' +
     '<section class="codex-mech"><h3>架势条与破势（敌方）</h3><ul>' +
     '<li>Boss 架势上限随关卡增长：<b>L1 = 140 → L16 = 420</b>，显示在 Boss 血条下的金色长条；开局为 0，停顿 1.6 秒后会自然衰减（约 14/秒）。</li>' +
@@ -933,6 +964,7 @@ function codexMechanicsHTML() {
     '<div><b><kbd>空格</kbd></b><span>剑气满后放奥义（18 把武器各有专属题字与二段，越到后面越华丽；太刀「月影一闪」= 闪现背后 + 极细横断 + 延迟十字 / 月环）</span></div>' +
     '<div><b><kbd>R</kbd></b><span>战斗中喝药水：回复 50 生命（按实际缺口）；L1 起 2 瓶，L4 / L8 / L12 / L16 各 +1 → 3 / 4 / 5 / 6 瓶；每关 / 重试回满；不占动作 / 能量；满血不消耗、空瓶用尽；0.2 秒冷却；也可点击 / 触摸 HUD 药瓶；<b>暂停 / 结算时 R = 重试本关</b></span></div>' +
     '<div><b><kbd>Q</kbd> / <kbd>E</kbd></b><span>切换已获得的武器；<b>切换会重置连段与被动计数</b></span></div>' +
+    '<div><b><kbd>T</kbd></b><span>故事「月落」：每通关一关解锁对应一章（终章「月落」= 通关第十六关后解锁）；开始页 / 暂停 / 结算 / 战斗中（先暂停）可开；<kbd>←</kbd> / <kbd>→</kbd> 切章，<kbd>Esc</kbd> 关闭</span></div>' +
     '<div><b><kbd>H</kbd></b><span>打开 / 关闭本图鉴</span></div>' +
     '<div><b><kbd>G</kbd></b><span>选关（可换武器）</span></div>' +
     '<div><b><kbd>Esc</kbd> / <kbd>P</kbd></b><span>暂停</span></div>' +
@@ -948,6 +980,7 @@ function codexMechanicsHTML() {
     '<li><b>18 把武器奥义各有专属题字与二段</b>：每次奥义在画面安全区显示专属题字（太刀「一闪」、L16「天照·日蚀」双行等，不遮 HUD）；L10–L16 首段爆发后 0.2–0.45 秒追加二段 / 余韵（鬼灯多道贯穿、裂岩第二波岩刺 + 落石、霜羽第二波冰箭 + 大冰箭、夜枭血旋、铜雀第二波箭幕、陨星第二波陨石、九幽连震、日轮日珥二段 + 金白大爆）；L6–L9 余韵环 / 残影，L1–L5 精炼收招；越到后面越华丽。</li>' +
     '<li><b>巨型 Boss 可读性</b>：大 Boss（约 1.25× 以上）攻击时先画 Boss 再画白夜，<b>白夜始终可见</b>；L16 场景 1.5× 拉远后整场可见、头顶不再顶到 HUD；HUD 在最上层可读可点（不改体型比例 / 判定）。</li>' +
     '<li><b>每把武器招式都有专属签名特效</b>：太刀月白细弧 + 樱瓣、鬼灯多段枪线 + 鬼火、九幽青焰 + 地裂、日轮日珥弧、铜雀齿轮环、夜枭血羽旋等；与专属弧光 / 终结余韵叠加，出招即可认出武器。</li>' +
+    '<li><b>一闪 · 叙事</b>：太刀「月影一闪」是唯一不属于契约的招——不夺兵器、不借结局，只是瞬身到对方背后，替自己了结一笔账；终章里白夜斩断日轮用的不是任何一把夺来的神兵，而是最初那把太刀「月影」。</li>' +
     '</ul></section>' +
     '<section class="codex-mech wide"><h3>药水与补给（v18）</h3><ul>' +
     '<li><b>怎么喝</b>：战斗中按 <kbd>R</kbd>，或直接点击 / 触摸英雄血条下方的 <b>药瓶槽（R）</b>；立即回复 <b>50 生命</b>（按实际缺口：30→80、70→100、1→51），<b>不占动作、不锁移动、不耗能量</b>，受击 / 出招中也能喝（hp>0；倒地 / 死亡不行）。</li>' +
@@ -961,6 +994,13 @@ function codexMechanicsHTML() {
     '<li><b>整场可见、体型不变</b>：视野拉远后角色世界像素尺寸、判定与打击位置全部不变，屏幕按 1/sceneK 缩小；Boss 体型比例仍精确 <b>1.35 / 1.0 / 1.9 / 2.4 / 2.2 / 3.0</b>；L16 不再顶到 HUD，白夜与 3× Boss 同框不越界。</li>' +
     '<li><b>高清立绘</b>：L1 / L5 / L8 / L10 / L15 / L16 的 Boss 立绘按 <b>1536×1024 原始母版</b>重裁到最终显示尺寸（9 帧含白闪帧），<b>1 世界像素 = 1 美术像素</b>，与主角同一像素密度；其余关沿用原画，不把低清帧硬拉大。</li>' +
     '<li><b>可读性</b>：大 Boss（约 1.25× 以上）攻击时先画 Boss 再画白夜，白夜始终可见；HUD 为最上层 DOM 可读可点；场景背景随视野 100% 铺满（非大 Boss 关仍 120% 平移）。</li>' +
+    '</ul></section>' +
+    '<section class="codex-mech wide"><h3>故事「月落」与解锁（v19）</h3><ul>' +
+    '<li><b>结构</b>：<b>序幕</b>（底层契约）→ <b>四幕</b>（月下 01–04 / 蚀日 05–08 / 黄泉 09–12 / 天劫 13–16）→ 16 章 → <b>终章「月落」</b>（好结局 · 仅此一个）。</li>' +
+    '<li><b>解锁</b>：序幕常开；<b>第 N 章 = 击败第 N 关后解锁</b>；<b>终章「月落」= 通关第十六关后解锁</b>。每关一页，不跨关预读；锁定章节暗显「未解锁」，点开只显示锁定页与提示，不标已读。</li>' +
+    '<li><b>入口</b>：开始页「故事 · 月落」（显示已解锁 X / 16 与新角标）、暂停 / 结算「故事 / 阅读故事 / 阅读终章 · 月落」、<kbd>T</kbd> 键（开始页 / 暂停 / 结算 / 战斗中先暂停再开）。与图鉴、选关互斥；打开时吞掉战斗键，<kbd>Esc</kbd> 关闭、<kbd>←</kbd>/<kbd>→</kbd> 切章。</li>' +
+    '<li><b>已读 / 未读</b>：打开已解锁章或终章即记入 <code>storyRead</code> 并持久化（旧档无该字段按未读；<code>cleared</code> 推导解锁）。「新」角标只统计已解锁且未读的章节 + 终章；序幕不计。</li>' +
+    '<li><b>叙事接入</b>：每关胜利加「<b>收下〈兵器〉· 替〈Boss 名〉签收了那一夜</b>」；首次通关提示「新故事已解锁 · 第 X 章〈title〉」（L16 首次 → 终章「月落」已解锁）；重玩不重复「新」；结局解锁后开始页标语变为「<b>月落 · 刀锈 · 人终于可以活</b>」；Boss 节奏表每行附「执念」短句。</li>' +
     '</ul></section>' +
     '<section class="codex-mech wide"><h3>武器被动规则（18 把）</h3>' +
     '<p>每把武器有且只有一个专属被动，命中即按各自规则触发；多段普攻、飞行道具（箭 / 飞扇 / 剑气 / 火焰波）同样生效。依赖连段位置的被动（如太刀·月华、鸦羽·乱舞、霜羽·连珠、铜雀·机括）以当前连招下标计数；<b>换武器、重开本关、破势</b>会重置计数。被动在暂停菜单、武器栏与图鉴中均可查看。</p>' +
@@ -1024,21 +1064,564 @@ function setCodexTab(tab, user = false) {
   }
 }
 
+// ————— v19：故事系统「月落」（STORY + helpers 来自 story.js；只读数据、只写 journey.storyRead） —————
+const hasStory = () => typeof STORY !== 'undefined' && typeof storyEntry === 'function' && typeof storyUnlocked === 'function';
+const storyReadArr = () => (Array.isArray(journey.storyRead) ? journey.storyRead.map(String) : []);
+function storyProgressNow() {
+  if (hasStory() && typeof storyProgress === 'function') {
+    try {
+      return storyProgress(journey.cleared, storyReadArr());
+    } catch {}
+  }
+  const n = Math.max(0, Math.min(16, Math.floor(Number(journey.cleared) || 0)));
+  const order = ['prologue', ...Array.from({ length: 16 }, (_, i) => String(i + 1)), 'ending'];
+  const read = storyReadArr();
+  const unread = order.filter((k) => k !== 'prologue' && (k === 'ending' ? n >= 16 : n >= Number(k)) && !read.includes(k));
+  return { total: 16, unlockedChapters: n, endingUnlocked: n >= 16, read, unread, newCount: unread.length };
+}
+function storyAllowed(key) {
+  const k = String(key);
+  if (k === 'prologue') return true;
+  if (k === 'ending') return journey.cleared >= 16;
+  if (/^act-[1-4]$/.test(k)) return true;
+  if (/^(1[0-6]|[1-9])$/.test(k)) {
+    if (hasStory() && typeof storyUnlocked === 'function') {
+      try {
+        return !!storyUnlocked(k, journey.cleared);
+      } catch {}
+    }
+    return journey.cleared >= Number(k);
+  }
+  return false;
+}
+function storyOrderNow() {
+  if (hasStory() && typeof storyOrder === 'function') {
+    try {
+      return storyOrder().map(String);
+    } catch {}
+  }
+  return ['prologue', ...Array.from({ length: 16 }, (_, i) => String(i + 1)), 'ending'];
+}
+function defaultStoryKey() {
+  if (!hasStory()) return 'prologue';
+  try {
+    const p = storyProgressNow();
+    const order = storyOrderNow();
+    const unread = (p.unread || []).map(String).filter((k) => k !== 'prologue');
+    if (unread.length) {
+      const first = order.find((k) => unread.includes(k));
+      if (first) return first;
+    }
+    if (p.endingUnlocked) return 'ending';
+    const n = Math.max(1, Math.min(16, p.unlockedChapters || journey.cleared || 0));
+    return p.unlockedChapters > 0 ? String(n) : 'prologue';
+  } catch {
+    return 'prologue';
+  }
+}
+function markStoryRead(key) {
+  const k = String(key);
+  if (!(k === 'ending' || /^(1[0-6]|[1-9])$/.test(k))) return;
+  if (!storyAllowed(k)) return;
+  if (!Array.isArray(journey.storyRead)) journey.storyRead = [];
+  if (!journey.storyRead.map(String).includes(k)) {
+    journey.storyRead.push(k);
+    try {
+      saveJourney(journey, -1, false);
+    } catch {}
+    refreshStartStory();
+  }
+}
+function storyBold(s) {
+  return escHTML(s == null ? '' : s)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+function storyQuoteHTML(q) {
+  if (!q) return '';
+  if (typeof q === 'string') return '<blockquote class="story-quote"><p>“' + storyBold(q) + '”</p></blockquote>';
+  return (
+    '<blockquote class="story-quote"><p>“' +
+    storyBold(q.text || '') +
+    '”</p><cite>—— ' +
+    escHTML(q.who || '') +
+    '</cite></blockquote>'
+  );
+}
+function storyBlocksHTML(blocks) {
+  let html = '';
+  for (const b of Array.isArray(blocks) ? blocks : []) {
+    if (b == null) continue;
+    if (typeof b === 'string') {
+      html += '<section class="story-block"><p>' + storyBold(b) + '</p></section>';
+      continue;
+    }
+    if (typeof b !== 'object') continue;
+    const ps = b.p != null ? (Array.isArray(b.p) ? b.p : [b.p]) : b.lines != null ? (Array.isArray(b.lines) ? b.lines : [b.lines]) : [];
+    const us = b.ul != null ? (Array.isArray(b.ul) ? b.ul : [b.ul]) : [];
+    const q = b.quote || null;
+    if (!ps.length && !us.length && !q) continue; // 空块（如 ch7 夺武仅标题）不渲染空标题
+    html += '<section class="story-block">';
+    if (b.h) html += '<h3 class="story-block-h">' + escHTML(b.h) + '</h3>';
+    for (const p of ps) if (p != null && p !== '') html += '<p>' + storyBold(p) + '</p>';
+    if (us.length) html += '<ul>' + us.map((li) => '<li>' + storyBold(li) + '</li>').join('') + '</ul>';
+    if (q) html += storyQuoteHTML(q);
+    html += '</section>';
+  }
+  return html;
+}
+function storyStatusTag(key) {
+  const k = String(key);
+  if (!storyAllowed(k)) return { locked: true, unread: false, read: false };
+  const prog = storyProgressNow();
+  const unread = new Set((prog.unread || []).map(String));
+  const read = new Set((prog.read || []).map(String));
+  return { locked: false, unread: unread.has(k), read: read.has(k) };
+}
+function storyNavHTML() {
+  if (!hasStory()) return '';
+  const item = (key, no, name, title) => {
+    const st = storyStatusTag(key);
+    const on = String(storyKey) === String(key);
+    const tag = st.locked
+      ? '<em class="nav-tag">未解锁</em>'
+      : st.unread
+        ? '<em class="nav-tag">新</em>'
+        : st.read
+          ? '<em class="nav-tag">已读</em>'
+          : '';
+    const cls =
+      'story-nav-item' +
+      (st.locked ? ' locked' : '') +
+      (st.unread ? ' unread' : '') +
+      (st.read ? ' read' : '') +
+      (on ? ' on' : '');
+    const hint = st.locked && hasStory() && typeof storyHint === 'function' ? storyHint(key) : '';
+    const tip = st.locked ? (title || name) + '（未解锁：' + hint + '）' : title || name;
+    return (
+      '<button type="button" class="' +
+      cls +
+      '" data-story-key="' +
+      escHTML(key) +
+      '" title="' +
+      escHTML(tip) +
+      '"' +
+      (on ? ' aria-current="true"' : '') +
+      '><b>' +
+      escHTML(no) +
+      '</b><span class="nav-name">' +
+      escHTML(st.locked ? '？？？' : name) +
+      '</span>' +
+      tag +
+      '</button>'
+    );
+  };
+  let html = '<div class="story-nav-group">' + item('prologue', '序', STORY.prologue.title || '序幕', '序幕 · ' + (STORY.prologue.title || '')) + '</div>';
+  for (const act of STORY.acts || []) {
+    const first = act.levels && act.levels[0] ? String(act.levels[0]) : '1';
+    const last = act.levels && act.levels[act.levels.length - 1] ? String(act.levels[act.levels.length - 1]) : '4';
+    const onAct = String(storyKey) === 'act-' + act.id;
+    html +=
+      '<div class="story-nav-group" data-act-group="' +
+      escHTML(act.id) +
+      '"><button type="button" class="story-nav-act' +
+      (onAct ? ' on' : '') +
+      '" data-story-act="' +
+      escHTML(act.id) +
+      '" title="' +
+      escHTML(act.no + ' · ' + act.name + '：' + (act.theme || '')) +
+      '"><span>' +
+      escHTML(act.no + ' · ' + act.name) +
+      '</span><em>' +
+      escHTML(first.padStart(2, '0') + '–' + last.padStart(2, '0')) +
+      '</em></button>';
+    for (const lv of act.levels || []) {
+      const ch = (STORY.chapters || []).find((c) => Number(c.id) === Number(lv));
+      if (!ch) continue;
+      html += item(String(ch.id), String(ch.id).padStart(2, '0'), ch.place || ch.title || '', ch.title || '');
+    }
+    html += '</div>';
+  }
+  html +=
+    '<div class="story-nav-group"><button type="button" class="story-nav-act' +
+    (String(storyKey) === 'ending' ? ' on' : '') +
+    '" data-story-act="ending" title="终章 · 月落：好结局 · 仅此一个"><span>终章 · 好结局</span><em>月落</em></button>' +
+    item('ending', '终', STORY.ending.title || '月落', '终章 · ' + (STORY.ending.title || '月落')) +
+    '</div>';
+  if (STORY.notice) html += '<p class="story-notice">' + escHTML(STORY.notice) + '</p>';
+  return html;
+}
+function storyActPageHTML(actId) {
+  const act = (STORY.acts || []).find((a) => Number(a.id) === Number(actId));
+  if (!act) return '';
+  let html =
+    '<article class="story-chapter story-act-page"><div class="story-chapter-eyebrow">四幕结构 · ' +
+    escHTML(act.no) +
+    '</div><h2 class="story-chapter-title">' +
+    escHTML(act.no + ' · ' + act.name) +
+    '</h2><div class="story-meta"><span>关卡 <b>' +
+    escHTML(String((act.levels || []).map((n) => String(n).padStart(2, '0')).join(' / '))) +
+    '</b></span><span>主题 <b>' +
+    escHTML(act.theme || '—') +
+    '</b></span></div><p class="story-act-theme">' +
+    storyBold(act.theme || '') +
+    '</p><p class="story-act-advance">' +
+    storyBold(act.advance || '') +
+    '</p><div class="story-act-list">';
+  for (const lv of act.levels || []) {
+    const ch = (STORY.chapters || []).find((c) => Number(c.id) === Number(lv));
+    if (!ch) continue;
+    const st = storyStatusTag(String(ch.id));
+    html +=
+      '<button type="button" class="story-act-link' +
+      (st.unread ? ' unread' : '') +
+      '" data-story-reader-key="' +
+      escHTML(String(ch.id)) +
+      '"' +
+      (st.locked ? ' title="' + escHTML('未解锁：' + storyHint(String(ch.id))) + '"' : '') +
+      '><b>' +
+      escHTML(String(ch.id).padStart(2, '0')) +
+      '</b><span>' +
+      escHTML(st.locked ? '？？？ · 未解锁' : ch.title || ch.place || '') +
+      '</span><em>' +
+      escHTML(st.locked ? '击败第 ' + ch.id + ' 关后解锁' : st.unread ? '新' : st.read ? '已读' : '可阅读') +
+      '</em></button>';
+  }
+  html += '</div><div class="story-divider"></div><p style="text-align:center;opacity:.6;font-size:.82em">每通关一关，对应的一章便会在这里翻开。</p></article>';
+  return html;
+}
+function storyReaderHTML() {
+  if (!hasStory()) return '<div class="story-locked"><div class="lock-glyph">☾</div><h2>故事未载入</h2><p>请刷新页面重试。</p></div>';
+  const key = String(storyKey);
+  if (/^act-[1-4]$/.test(key)) return storyActPageHTML(key.slice(4));
+  const entry = typeof storyEntry === 'function' ? storyEntry(key) : null;
+  if (!entry) return '<div class="story-locked"><div class="lock-glyph">☾</div><h2>这一页不在账上</h2><p>回到序幕重新翻起。</p></div>';
+  // 锁定页：不可阅读、不标已读
+  if (!storyAllowed(key)) {
+    const hint = typeof storyHint === 'function' ? storyHint(key) : '';
+    const no = key === 'ending' ? '终章 · 月落' : '第 ' + key + ' 章';
+    return (
+      '<div class="story-locked"><div class="lock-glyph">☾</div><h2>' +
+      escHTML(no) +
+      '</h2><p>这一页还压在账本底下，尚未解锁。</p><p class="lock-hint">' +
+      escHTML(hint || '继续往前，故事会随你的脚步翻开。') +
+      '</p><p style="margin-top:10px;opacity:.7">锁定章节不可阅读，也不会记为已读。</p></div>'
+    );
+  }
+  const acts = STORY.acts || [];
+  if (key === 'prologue') {
+    const e = STORY.prologue || {};
+    return (
+      '<article class="story-chapter" data-story-kind="prologue"><div class="story-chapter-eyebrow">序幕 · 底层契约</div><h2 class="story-chapter-title">' +
+      escHTML(e.title || '一本从不赊账的账') +
+      '</h2><p class="story-subline">' +
+      escHTML(STORY.subtitle || '') +
+      ' · 含完整剧透，仅设一个好结局。' +
+      '</p>' +
+      storyBlocksHTML(e.blocks) +
+      '<div class="story-divider"></div><p style="text-align:center;opacity:.62;font-size:.84em">读到这里，翻向第一幕——故事会随你击败的每一关，一页页解锁。</p></article>'
+    );
+  }
+  if (key === 'ending') {
+    const e = STORY.ending || {};
+    let quotes = '';
+    for (const q of e.quotes || []) quotes += '<p>' + storyBold(q) + '</p>';
+    return (
+      '<article class="story-chapter" data-story-kind="ending"><div class="story-chapter-eyebrow">终章 · ' +
+      escHTML(e.subtitle || '好结局 · 仅此一个') +
+      '</div><h2 class="story-chapter-title">' +
+      escHTML(e.title || '月落') +
+      '</h2><p class="story-subline">' +
+      escHTML(STORY.endingTagline || '') +
+      '</p>' +
+      storyBlocksHTML(e.blocks) +
+      (quotes ? '<div class="story-ending-quotes">' + quotes + '</div>' : '') +
+      '<div class="story-divider"></div><p style="text-align:center;opacity:.66;font-size:.84em">十六关尽破，日轮已断——这一页之后，再没有人需要替谁欠着命。</p></article>'
+    );
+  }
+  const ch = entry;
+  const act = acts.find((a) => Number(a.id) === Number(ch.act)) || {};
+  return (
+    '<article class="story-chapter" data-story-kind="chapter" data-chapter="' +
+    escHTML(String(ch.id)) +
+    '" data-act="' +
+    escHTML(String(act.id || ch.act || 1)) +
+    '"><div class="story-chapter-eyebrow">' +
+    escHTML((act.no || '第' + ch.act + '幕') + ' · ' + (act.name || '') + ' · 第 ' + ch.id + ' 章') +
+    '</div><h2 class="story-chapter-title">' +
+    escHTML(ch.title || ch.place || '') +
+    '</h2><div class="story-meta"><span>兵器 <b>' +
+    escHTML(ch.weapon || '') +
+    '</b>（' +
+    escHTML(ch.weaponKind || '—') +
+    '）</span><span>Boss <b>' +
+    escHTML(ch.boss || '') +
+    '</b></span><span>地点 <b>' +
+    escHTML(ch.place || '') +
+    '</b></span><span>体型 <b>' +
+    escHTML(Number(ch.size || 0).toFixed(2)) +
+    '×</b></span></div>' +
+    (ch.mantra ? '<p class="story-mantra">' + escHTML(ch.mantra) + '</p>' : '') +
+    storyBlocksHTML(ch.blocks) +
+    storyQuoteHTML(ch.quote) +
+    '<div class="story-divider"></div><p style="text-align:center;opacity:.62;font-size:.84em">' +
+    escHTML(ch.quote ? '这一夜已被签收；刀上的执念，留在了你的腰间。' : '这一页已读；下一章随下一关解锁。') +
+    '</p></article>'
+  );
+}
+function updateStoryProgress() {
+  const el = $('#story-progress');
+  if (!el) return;
+  if (!hasStory()) {
+    el.textContent = '';
+    return;
+  }
+  const p = storyProgressNow();
+  el.textContent = '已解锁 ' + (p.unlockedChapters || 0) + ' / 16' + (p.endingUnlocked ? ' · 终章已解锁' : '') + ' · 未读 ' + (p.newCount || 0);
+}
+function storyLabel(key) {
+  const k = String(key);
+  if (k === 'prologue') return '序幕';
+  if (k === 'ending') return '终章 · 月落';
+  return '第 ' + k + ' 章';
+}
+function storyNeighbor(dir) {
+  if (!hasStory()) return null;
+  const order = storyOrderNow();
+  const i = order.indexOf(String(storyKey));
+  if (i >= 0) {
+    const k = order[i + dir];
+    return k || null;
+  }
+  const m = /^act-(\d+)$/.exec(String(storyKey));
+  if (m) {
+    const act = (STORY.acts || []).find((a) => Number(a.id) === Number(m[1]));
+    if (act && Array.isArray(act.levels) && act.levels.length) {
+      if (dir > 0) return String(act.levels[0]);
+      const prev = Number(act.levels[0]) - 1;
+      return prev >= 1 ? String(prev) : 'prologue';
+    }
+  }
+  return null;
+}
+function updateStoryFooter() {
+  const pk = storyNeighbor(-1);
+  const nk = storyNeighbor(1);
+  const pb = $('#story-prev');
+  const nb = $('#story-next');
+  if (pb) {
+    pb.disabled = !pk;
+    pb.textContent = pk ? '← ' + storyLabel(pk) : '← 上一章';
+  }
+  if (nb) {
+    nb.disabled = !nk;
+    nb.textContent = nk ? storyLabel(nk) + ' →' : '下一章 →';
+  }
+}
+function storyRender() {
+  if (!hasStory()) return;
+  if (STORY.title) {
+    const t = $('#story-title');
+    if (t) t.textContent = STORY.title;
+    const s = $('#story-sub');
+    if (s) s.textContent = STORY.subtitle || '';
+  }
+  const nav = $('#story-nav');
+  if (nav) {
+    nav.innerHTML = storyNavHTML();
+    const cur = nav.querySelector('.story-nav-item.on');
+    if (cur && cur.scrollIntoView) {
+      try {
+        cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      } catch {}
+    }
+  }
+  const reader = $('#story-reader');
+  if (reader) {
+    reader.innerHTML = storyReaderHTML();
+    reader.scrollTop = 0;
+  }
+  updateStoryProgress();
+  updateStoryFooter();
+}
+function storySelect(key) {
+  if (!storyOpen || !hasStory()) return;
+  const k = String(key);
+  if (!(k === 'prologue' || k === 'ending' || /^(1[0-6]|[1-9])$/.test(k) || /^act-[1-4]$/.test(k))) return;
+  storyKey = k;
+  if (!k.startsWith('act-') && storyAllowed(k)) markStoryRead(k);
+  storyRender();
+  const reader = $('#story-reader');
+  if (reader) reader.scrollTop = 0;
+}
+function storyStep(dir) {
+  const k = storyNeighbor(dir);
+  if (k) storySelect(k);
+}
+function openStory(key, from = '') {
+  if (!loaded || !hasStory() || storyOpen || codexOpen || mapOpen) return;
+  if (atHome && helpOpen) {
+    helpOpen = false;
+    refreshStart();
+  }
+  storyReturnFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
+  storyFrom = from || (atHome ? 'home' : paused ? 'pause' : duel && duel.phase === 'over' ? 'end' : 'fight');
+  storyOpen = true;
+  game.dataset.story = 'open';
+  let k = key == null ? defaultStoryKey() : String(key);
+  if (!(k === 'prologue' || k === 'ending' || /^(1[0-6]|[1-9])$/.test(k) || /^act-[1-4]$/.test(k))) k = defaultStoryKey();
+  storyKey = k;
+  if (!k.startsWith('act-') && storyAllowed(k)) markStoryRead(k);
+  $('#story').hidden = false;
+  storyRender();
+  syncBackgroundInert();
+  playUi('uiHelpOpen');
+  const focusEl = $('#story-nav .on') || $('#story-close');
+  if (focusEl && focusEl.focus) focusEl.focus({ preventScroll: true });
+}
+function closeStory() {
+  if (!storyOpen) return;
+  storyOpen = false;
+  $('#story').hidden = true;
+  game.dataset.story = 'closed';
+  syncBackgroundInert();
+  playUi('uiHelpClose');
+  const wasHome = atHome;
+  if (wasHome) refreshStart();
+  else refreshStartStory();
+  const overlayOpen = !$('#overlay').hidden;
+  const osb = $('#overlay-story');
+  const fallback = wasHome ? $('#start-story') : overlayOpen ? (osb && !osb.hidden ? osb : $('#go')) : $('#start-story');
+  const rf = storyReturnFocus;
+  const usable = rf && rf !== document.body && rf !== document.documentElement && rf.isConnected && !rf.closest('[inert]') && rf.focus;
+  const target = usable ? rf : fallback;
+  if (target && target.focus) target.focus({ preventScroll: true });
+  storyReturnFocus = null;
+}
+function toggleStory() {
+  if (storyOpen) {
+    closeStory();
+    return;
+  }
+  if (!loaded || !hasStory() || codexOpen || mapOpen) return;
+  if (atHome) {
+    openStory(defaultStoryKey(), 'home');
+    return;
+  }
+  if (paused) {
+    openStory(defaultStoryKey(), 'pause');
+    return;
+  }
+  if (duel && duel.phase === 'over') {
+    openStory(defaultStoryKey(), 'end');
+    return;
+  }
+  if (duel && ['ready', 'fight', 'intro', 'awaken'].includes(duel.phase)) {
+    togglePause();
+    openStory(defaultStoryKey(), 'pause');
+  }
+}
+function overlayStoryKey() {
+  if (duel && duel.phase === 'over' && duel.winner === 0 && duel.encounter) {
+    return duel.level === route.length - 1 ? 'ending' : String(duel.level + 1);
+  }
+  return defaultStoryKey();
+}
+// 开始页：标语 / 故事按钮 meta / 新角标 / 暂停·结算「故事」按钮文案
+function refreshStartStory() {
+  const btn = $('#start-story');
+  if (!btn) return;
+  const eb = $('#start-eyebrow');
+  const osb = $('#overlay-story');
+  if (!hasStory()) {
+    btn.hidden = true;
+    if (osb) osb.hidden = true;
+    if (eb) {
+      eb.textContent = '月下 · 刀光 · 生死一瞬';
+      eb.classList.remove('ending');
+    }
+    return;
+  }
+  btn.hidden = false;
+  const p = storyProgressNow();
+  const ending = !!p.endingUnlocked;
+  if (eb) {
+    eb.textContent = ending ? STORY.endingTagline || '月落 · 刀锈 · 人终于可以活' : STORY.tagline || '月下 · 刀光 · 生死一瞬';
+    eb.classList.toggle('ending', ending);
+  }
+  const meta = $('#start-story-meta');
+  if (meta) meta.textContent = '已解锁 ' + (p.unlockedChapters || 0) + ' / 16' + (ending ? ' · 终章已解锁' : '');
+  const nw = $('#start-story-new');
+  const n = p.newCount || 0;
+  if (nw) {
+    nw.hidden = n <= 0;
+    nw.textContent = n > 1 ? '新 ' + n : '新';
+  }
+  btn.classList.toggle('has-new', n > 0);
+  btn.setAttribute(
+    'aria-label',
+    '故事 · 月落：已解锁 ' +
+      (p.unlockedChapters || 0) +
+      ' / 16' +
+      (ending ? '，终章已解锁' : '') +
+      (n > 0 ? '，有 ' + n + ' 篇未读' : ''),
+  );
+  if (osb) {
+    const show = !!duel && !!duel.encounter && !duel.practice;
+    osb.hidden = !show;
+    if (show) {
+      const end = duel.phase === 'over';
+      const won = duel.winner === 0;
+      const last = duel.level === route.length - 1;
+      const isEnding = !!(end && won && last);
+      osb.classList.toggle('story-ending', isEnding);
+      osb.textContent = end ? (won ? (last ? '阅读终章 · 月落' : '阅读故事') : '故事') : '故事';
+      osb.title = isEnding ? '阅读终章 · 月落（T）' : (end && won ? '阅读故事 · 第 ' + (duel.level + 1) + ' 章（T）' : '故事 · 月落（T）');
+    }
+  }
+}
+// 结算「夺武」叙事行 + 首次解锁提示（仅胜利且有 encounter；训练/失败不显示）
+function resultStoryMarkup(levelIdx, won) {
+  if (!won || levelIdx == null || levelIdx < 0 || !hasStory()) return '';
+  const level = route[levelIdx];
+  if (!level) return '';
+  const bw = WEAPONS[level.weapon] || {};
+  let html =
+    '<br><span class="result-story-line">收下「<b class="rs-weapon">' +
+    escHTML(bw.name || '兵器') +
+    '</b>」· 替「<b class="rs-weapon">' +
+    escHTML(level.name || '对手') +
+    '</b>」签收了那一夜</span>';
+  const ch = (typeof storyEntry === 'function' ? storyEntry(String(levelIdx + 1)) : null) || {};
+  const title = ch.title || level.place + ' · ' + level.name + ' · ' + (bw.name || '');
+  const chapterId = levelIdx + 1;
+  const su = storyUnlock && storyUnlock.level === levelIdx ? storyUnlock : null;
+  const first = su ? !!su.first : false;
+  const endingFirst = su ? !!su.endingFirst : false;
+  if (first) html += '<br><span class="result-story-new">新故事已解锁 · 第 ' + chapterId + ' 章〈' + escHTML(title) + '〉</span>';
+  else html += '<br><span class="result-story-old">故事已解锁 · 第 ' + chapterId + ' 章〈' + escHTML(title) + '〉</span>';
+  if (endingFirst) html += '<br><span class="result-story-new">终章「月落」已解锁</span>';
+  else if (chapterId === route.length) html += '<br><span class="result-story-old">终章「月落」已可重读</span>';
+  return html;
+}
+
 // 图鉴打开时，背景层全部 inert；关闭时按当前 atHome / mapOpen / overlay 恢复。
 function syncBackgroundInert() {
   const overlayOpen = !$('#overlay').hidden;
   for (const sel of ['#start', '#overlay', '#map', '#arena', '#deck', '#touchpad']) {
     const el = $(sel);
     if (!el) continue;
-    if (codexOpen) el.inert = true;
+    if (codexOpen || storyOpen) el.inert = true;
     else if (sel === '#start') el.inert = !atHome;
     else if (sel === '#map') el.inert = !mapOpen;
     else if (sel === '#overlay') el.inert = mapOpen || !overlayOpen;
     else el.inert = atHome || mapOpen || overlayOpen;
   }
+  const storyEl = $('#story');
+  if (storyEl) storyEl.inert = codexOpen;
 }
 function openCodex(from = '') {
-  if (!loaded || codexOpen) return;
+  if (!loaded || codexOpen || storyOpen) return;
   if (atHome && helpOpen) {
     helpOpen = false;
     refreshStart();
@@ -1079,6 +1662,7 @@ function closeCodex() {
   codexReturnFocus = null;
 }
 function toggleCodex() {
+  if (storyOpen) return;
   if (codexOpen) {
     closeCodex();
     return;
@@ -1109,6 +1693,51 @@ $('#start-codex').addEventListener('click', () => {
 });
 $('#pause-codex').addEventListener('click', () => openCodex('pause'));
 $('#map-codex').addEventListener('click', () => openCodex('map'));
+// ——— v19：故事入口 / 关闭 / 切章 / 导航 / 遮罩 / 结算按钮 ———
+$('#start-story').addEventListener('click', () => {
+  helpOpen = false;
+  refreshStart();
+  openStory(defaultStoryKey(), 'home');
+});
+$('#overlay-story').addEventListener('click', () => {
+  if (!hasStory()) return;
+  openStory(overlayStoryKey(), paused ? 'pause' : 'end');
+});
+$('#story-close').addEventListener('click', closeStory);
+$('#story-close-foot').addEventListener('click', closeStory);
+$('#story-prev').addEventListener('click', () => storyStep(-1));
+$('#story-next').addEventListener('click', () => storyStep(1));
+$('#story').addEventListener('click', (e) => {
+  if (e.target === $('#story')) closeStory();
+});
+$('#story-nav').addEventListener('click', (e) => {
+  if (!storyOpen) return;
+  const a = e.target && e.target.closest ? e.target.closest('[data-story-act]') : null;
+  if (a) {
+    const id = a.dataset.storyAct;
+    storySelect(id === 'ending' ? 'ending' : 'act-' + id);
+    return;
+  }
+  const b = e.target && e.target.closest ? e.target.closest('[data-story-key]') : null;
+  if (b) storySelect(b.dataset.storyKey);
+});
+$('#story-reader').addEventListener('click', (e) => {
+  if (!storyOpen) return;
+  const b = e.target && e.target.closest ? e.target.closest('[data-story-reader-key]') : null;
+  if (b) storySelect(b.dataset.storyReaderKey);
+});
+$('#story-reader').addEventListener('keydown', (e) => {
+  if (e.target !== $('#story-reader')) return;
+  if (e.code === 'ArrowRight') {
+    e.preventDefault();
+    e.stopPropagation();
+    storyStep(1);
+  } else if (e.code === 'ArrowLeft') {
+    e.preventDefault();
+    e.stopPropagation();
+    storyStep(-1);
+  }
+});
 $('#codex-close').addEventListener('click', closeCodex);
 $('#codex-close-foot').addEventListener('click', closeCodex);
 $('#codex').addEventListener('click', (e) => {
@@ -1239,6 +1868,53 @@ window.addEventListener('keydown', (e) => {
   const code = e.code;
   const tagName = e.target && e.target.tagName;
   const typing = tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || !!(e.target && e.target.isContentEditable);
+  // v19：故事打开时吞掉战斗/热键（T / Esc 关闭、←/→ 切章、Home/End 首尾；Tab 保留焦点；按钮 Enter/Space 保留）
+  if (storyOpen) {
+    if (e.repeat) {
+      e.preventDefault();
+      return;
+    }
+    if (code === 'Escape' || code === 'KeyT') {
+      e.preventDefault();
+      closeStory();
+      return;
+    }
+    if (code === 'Tab') return;
+    if ((code === 'Enter' || code === 'Space') && e.target && e.target.tagName === 'BUTTON') return;
+    if (code === 'ArrowLeft') {
+      e.preventDefault();
+      storyStep(-1);
+      return;
+    }
+    if (code === 'ArrowRight') {
+      e.preventDefault();
+      storyStep(1);
+      return;
+    }
+    if (code === 'Home') {
+      e.preventDefault();
+      storySelect('prologue');
+      return;
+    }
+    if (code === 'End') {
+      e.preventDefault();
+      storySelect('ending');
+      return;
+    }
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Space'].includes(code)) {
+      e.preventDefault();
+      const r = $('#story-reader');
+      if (r) {
+        if (code === 'ArrowDown' || code === 'Space') r.scrollTop += 96;
+        else if (code === 'ArrowUp') r.scrollTop -= 96;
+        else if (code === 'PageDown') r.scrollTop += r.clientHeight * 0.85;
+        else if (code === 'PageUp') r.scrollTop -= r.clientHeight * 0.85;
+      }
+      return;
+    }
+    e.preventDefault();
+    return;
+  }
   // H：开始页 / 暂停 / 选关 / 战斗中（先暂停）/ 图鉴打开时切换；输入框内不抢键。
   if (!typing && !e.repeat && code === 'KeyH') {
     e.preventDefault();
@@ -1266,6 +1942,12 @@ window.addEventListener('keydown', (e) => {
       }
       return;
     }
+    return;
+  }
+  // v19：T = 故事「月落」（开始页 / 暂停 / 结算 / 战斗中先暂停再开；图鉴或选关打开时不抢键）
+  if (!typing && !e.repeat && code === 'KeyT') {
+    e.preventDefault();
+    if (!mapOpen) toggleStory();
     return;
   }
   if (atHome) {
@@ -1341,7 +2023,7 @@ window.addEventListener('keyup', (e) => {
 });
 function onBlur() {
   release();
-  if (loaded && !codexOpen && !paused && !mapOpen && !atHome && ['fight', 'intro', 'awaken'].includes(duel.phase))
+  if (loaded && !codexOpen && !paused && !mapOpen && !storyOpen && !atHome && ['fight', 'intro', 'awaken'].includes(duel.phase))
     togglePause();
 }
 window.addEventListener('blur', onBlur);
@@ -1364,7 +2046,7 @@ function frame(now) {
   const dt = Math.min(0.075, (now - previous) / 1000);
   previous = now;
   if (loaded && duel) syncPotions();
-  if (!codexOpen && !paused && !mapOpen && !atHome && duel.phase !== 'over') {
+  if (!codexOpen && !paused && !mapOpen && !storyOpen && !atHome && duel.phase !== 'over') {
     if (hitStop > 0) {
       // 顿帧：动作冻结，镜头冲击 / 闪白 / 火花继续缓慢推进 → 「停—爆—收」的打击感
       hitStop = Math.max(0, hitStop - dt);

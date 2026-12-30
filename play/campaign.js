@@ -1270,8 +1270,22 @@ function enrageBoss(d) {
   resetPlan(d, 0.3);
   d.send('awaken', e, null, { final: true });
 }
+// v19：故事系统「月落」阅读记录（仅本地存档）：'prologue' | '1'..'16' | 'ending'；旧档缺省 []；非法值丢弃。
+// 只保存“已读”标记；章节解锁由 cleared 推导（旧档 cleared=16 无 storyRead → 全部章节+终章可读）。
+const STORY_READ_ORDER = ['prologue', ...Array.from({ length: 16 }, (_, i) => String(i + 1)), 'ending'];
+function normalizeStoryRead(raw) {
+  const out = [];
+  if (!Array.isArray(raw)) return out;
+  for (const v of raw) {
+    let key = null;
+    if (typeof v === 'number') key = Number.isInteger(v) ? String(v) : null;
+    else if (typeof v === 'string') key = v.trim();
+    if (key && STORY_READ_ORDER.includes(key) && !out.includes(key)) out.push(key);
+  }
+  return STORY_READ_ORDER.filter((k) => out.includes(k));
+}
 function readJourney(storage) {
-  const state = { cleared: 0, selected: 0, weapons: [...STARTER_WEAPONS], weapon: 'katana' };
+  const state = { cleared: 0, selected: 0, weapons: [...STARTER_WEAPONS], weapon: 'katana', storyRead: [] };
   try {
     const saved = JSON.parse(storage.getItem('blade-route-v1'));
     if (Number.isInteger(saved?.cleared)) state.cleared = clamp(saved.cleared, 0, route.length);
@@ -1287,25 +1301,36 @@ function readJourney(storage) {
     }
     state.weapons = WEAPON_ORDER.filter((w) => unlocked.has(w));
     if (saved?.weapon && state.weapons.includes(saved.weapon)) state.weapon = saved.weapon;
+    // v19：故事已读记录（旧档无该字段 → []；非数组/非法值 → 丢弃；去重并按阅读序规范化）。
+    state.storyRead = normalizeStoryRead(saved?.storyRead);
   } catch {}
   return state;
 }
 function saveJourney(state, level, won) {
-  if (level < 0) return;
-  if (won) {
-    state.cleared = Math.max(state.cleared, level + 1);
-    // 击败该关敌人 → 夺其武器（自动装备，可在选关/战斗中切换）
-    const w = route[level]?.weapon;
-    if (w && WEAPONS[w] && !state.weapons.includes(w)) {
-      state.weapons = WEAPON_ORDER.filter((id) => STARTER_WEAPONS.includes(id) || state.weapons.includes(id) || id === w);
-      state.weapon = w;
+  // v19：level<0（例如只标记故事已读）不再提前 return——仍写 localStorage，但不改 cleared/selected/weapons（保持旧语义）。
+  if (level >= 0) {
+    if (won) {
+      state.cleared = Math.max(state.cleared, level + 1);
+      // 击败该关敌人 → 夺其武器（自动装备，可在选关/战斗中切换）
+      const w = route[level]?.weapon;
+      if (w && WEAPONS[w] && !state.weapons.includes(w)) {
+        state.weapons = WEAPON_ORDER.filter((id) => STARTER_WEAPONS.includes(id) || state.weapons.includes(id) || id === w);
+        state.weapon = w;
+      }
     }
+    state.selected = Math.min(level + Number(won), route.length - 1);
   }
-  state.selected = Math.min(level + Number(won), route.length - 1);
+  state.storyRead = normalizeStoryRead(state.storyRead);
   try {
     localStorage.setItem(
       'blade-route-v1',
-      JSON.stringify({ cleared: state.cleared, selected: state.selected, weapons: state.weapons, weapon: state.weapon }),
+      JSON.stringify({
+        cleared: state.cleared,
+        selected: state.selected,
+        weapons: state.weapons,
+        weapon: state.weapon,
+        storyRead: state.storyRead,
+      }),
     );
   } catch {}
 }
