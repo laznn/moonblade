@@ -1,0 +1,101 @@
+/* Black lacquer / gold leaf — local edition */
+#start{--l: min(.071vw,.118dvh);isolation:isolate;display:block;background:#08090d;color:#efe5d2;font-family:"Microsoft YaHei",sans-serif;font-size:var(--l);padding:0}
+#start::before,#start::after{display:none}
+#panorama{position:absolute;inset:0 0 0 auto;width:86%;height:100%;image-rendering:pixelated;object-fit:fill;filter:saturate(.86) brightness(.95)}
+#start .lobby{position:absolute;inset:0;pointer-events:none;padding:0 0 0 6%;background:linear-gradient(90deg,#080b0f 0%,#090b10 14%,#080a0eef 21%,#080a0e9c 32%,transparent 54%),linear-gradient(0deg,#040609 0%,#06070ac9 10%,transparent 26%,transparent 75%,#05060aa1);z-index:1}
+#start .lobby>*{pointer-events:auto;width:27%}
+#start .brand{position:absolute;top:7%;text-align:left}
+.edition{font-size:16em;letter-spacing:.5em;display:flex;gap:13em;align-items:center;color:#d8bb87;font-family:SimSun,serif;white-space:nowrap}
+#start .edition{gap:1em}
+.edition i{width:2.4em;height:1px;background:linear-gradient(90deg,transparent,#97703a)}
+.edition i:last-child{transform:rotate(180deg)}
+.brand h1{font:400 140em/1.15 var(--brush);margin:.08em 0 .04em -.08em;letter-spacing:-.04em;color:#fff2dc;text-shadow:0 .04em .2em #000;position:relative}
+.brand small{display:inline-block;vertical-align:middle;margin-left:.7em;font:normal .14em/1.08 var(--brush);letter-spacing:.06em;writing-mode:vertical-rl;padding:.24em .13em;border:1px solid #d46441;outline:1px solid #b73521;outline-offset:2px;background:#922214;color:#f8d2ab}
+#start-eyebrow{display:block;font:18em/1.5 SimSun,serif;color:#baafa0;letter-spacing:.27em;white-space:nowrap}
+#start .paths{position:absolute;top:40%;display:grid;gap:9em;max-width:335em}
+#start .mode-card{padding:0 0 0 25em;background:none;border:none;clip-path:none;display:flex;gap:19em;align-items:center;position:relative;transition:transform .19s;min-height:0;height:69em;box-shadow:none;color:#e3ddce}
+#start .mode-card::after{content:"";position:absolute;left:0;top:46%;width:6em;height:6em;background:#73665a;transform:rotate(45deg)}
+#start .mode-card.on,#start .mode-card:hover{transform:translateX(8em);background:linear-gradient(90deg,#86291494,transparent 91%);color:#ffdda2}
+#start .mode-card.on::after{background:#ffe0a0;outline:1px solid #d77c41;outline-offset:4em}
+#start .mode-card.on::before{content:"";position:absolute;left:13em;top:0;height:1px;width:90%;background:linear-gradient(90deg,#eb9a60,transparent)}
+#start .mode-card b{font:400 38em/1 var(--brush);color:inherit;letter-spacing:.13em;white-space:nowrap}
+#start .mode-card span{font:400 15em/1.3 'Microsoft Yahei';color:#c3b7a7;white-space:nowrap}
+#start .tools-row,#start .audio-row{position:absolute;bottom:14%;display:flex;gap:22em;align-items:center;font-size:inherit}
+#start .audio-row{bottom:8%;opacity:.86}
+#start .tools-row button,#start .audio-row button,#start #start-codex{color:#d4cbbd;background:none;border:0;box-shadow:none;font:17em/1.6 'Microsoft YaHei';letter-spacing:.08em;white-space:nowrap}
+#start .tools-row button:hover,#start .audio-row button:hover,#start #start-codex:hover{color:#ffc776}
+#start #start-story-new{font:12px sans-serif;color:#ffa763;margin-left:.55em}
+#preview-top{position:absolute;top:6%;right:5%;z-index:2;text-align:right;pointer-events:none;text-shadow:0 2px 6px #0c0203,0 4px 26px #150504}
+#act-name,#boss-sub{font:18em/1.3 SimSun,serif;color:#ffe5b3;letter-spacing:.13em}
+#boss-name{font:400 69em/1.22 var(--brush);margin:.09em 0;color:#fff6e2;letter-spacing:.08em}
+#boss-sub{color:#e8d8bf;letter-spacing:.35em}
+#selector{position:absolute;bottom:6.3%;right:5%;z-index:3;width:60%;max-width:850em}
+.sel-row,.diff-row{display:flex;align-items:center;gap:15em;justify-content:space-between}
+#start .choice{display:flex;align-items:center;width:29%;height:68em;background:linear-gradient(90deg,#0c0d11ed,#141415dd);border-block:1px solid #b79f7180}
+#start .choice:nth-child(2){width:40%}
+.choice button{color:#dbb782;font:29em/1.4 Georgia;width:1.55em}
+#start .choice button:hover{color:white}
+.choice label{flex:1;min-width:0;text-align:center}
+.choice em{display:block;font:13em/1.5 'Microsoft YaHei';color:#ccaa78;letter-spacing:.38em}
+.choice select{appearance:none;outline-offset:1px;display:block;width:100%;border:0;background:none;color:#faefdb;font:22em/1.5 var(--brush);text-align:center;cursor:pointer}
+.choice option{background:#15141a;font:16px "Microsoft YaHei",sans-serif}
+#start:not([data-mode=trial]) .choice button{opacity:0}
+#start:not([data-mode=trial]) .choice select{opacity:.83;cursor:default}
+#start-go{background:linear-gradient(115deg,#802019,#ba3c22 54%,#732015);color:#ffe4b7;flex:1;font:34em/1.95 var(--brush);letter-spacing:.18em;border-block:1px solid #edaf74;clip-path:polygon(3% 6%,100% 0,97% 80%,100% 91%,93% 95%,0 100%,3% 72%,0 76%);transition:filter .2s}
+#start-go:hover{filter:brightness(1.38)}
+#start .diff-row{margin-top:16em}
+#start .start-diffs{display:flex;gap:10em;flex-wrap:nowrap}
+#start .start-diffs button{font:16em/1.8 'Microsoft Yahei';padding:0 .47em;color:#ccc3b6;background:none;border:0;border-bottom:2px solid transparent;box-shadow:none}
+#start .start-diffs .on,#start .start-diffs button:hover{color:#ffce89;border-color:#da7b35}
+#trial-info{font:15em/1.5 'Microsoft Yahei';color:#d0c0a9;letter-spacing:.09em}
+#start-helpbox{font-size:17em}
+#game #arena{background:#090a0e}
+#hud{top:2.3%;filter:drop-shadow(0 2em 4em #05040a)}
+#hud::before{content:'';position:absolute;inset:-30% -6% -65%;background:linear-gradient(#070811ed,#10080d80 55%,transparent);z-index:-1}
+#hud .portrait,#hud .badge{display:none}
+#hud .fighter{width:43%}
+#hud .fighter.hero{--shade:#6caca2;--bright:#ebe9ac;--mid:#afdbbf;--dark:#397572}
+#hud .fighter.rival{--shade:#a33731;--bright:#ffcb97;--mid:#db6245;--dark:#621f29}
+#hud .info b{letter-spacing:.13em;font-size:33em}
+#hud .life{height:20em;padding:2em 0;background:#180e10}
+#hud .life:before{background:#b09567;inset:0}
+#hud .life .track{inset:1.5em 0}
+#hud .track:after{opacity:.32}
+#hud .status{width:100%;margin:0}
+#hud .power{height:8em}
+#hud #clock .frame{opacity:.38}
+#hud #clock{filter:sepia(.5)}
+#hud .info .weapon{color:#dfc09b;background:none;border:0}
+#game #deck{background:linear-gradient(0deg,#08090cf7,#09090edb,transparent);box-shadow:none;border:0}
+#game .binding button,#game #tools button{background:#15141bcc;border:1px solid #9c815b88;color:#eed3ab;box-shadow:none;border-radius:2px}
+#game .binding button:hover,#game #tools button:hover{background:#75251c}
+#overlay,#map{background:#040509ab;backdrop-filter:blur(6px)}
+#game .sheet,#game .help-inner{background:linear-gradient(145deg,#1b181beF,#090c11fa);box-shadow:0 18px 68px #03040499;border:1px solid #b58e566e;outline:1px solid #a3845442;outline-offset:-7px}
+#game .sheet h1{font-family:var(--brush);color:#fbe8c2;letter-spacing:.13em}
+#game .sheet .options button{background:#181618;color:#e8d4b7;border:1px solid #9a744e;box-shadow:none}
+#game .sheet .options #go,#game .sheet .options button:hover{background:#882718;color:ivory}
+#game #tips{line-height:1.8}
+#mind,#turn{position:absolute;pointer-events:none;z-index:4;font-size:var(--u);text-shadow:0 2px 4px black;color:#fff1d7}
+#mind{top:18%;left:3.4%;width:118em;--mc:#c6bfec}
+#mind span{font:17em/1.6 Pixel}
+#mind.panic{--mc:#e96565;color:#ffb382}
+#mind i{display:block;width:100%;height:4em;box-shadow:0 0 0 1px #140f17;background:linear-gradient(90deg,var(--mc) var(--mind),#18131dcc var(--mind))}
+#turn{top:17%;right:3.5%;font:calc(var(--u)*23)/1.45 var(--brush);letter-spacing:.13em}
+@media(max-aspect-ratio:1/1){#game #start{font-size:.071vw}#start .lobby>*{width:30%}#trial-info{display:none}}
+
+#start .paths .mode-card{flex-direction:row;justify-content:flex-start;gap:15em}
+#start .paths .mode-card span{font-size:14em}
+#start .mode-card b{min-width:2.26em}
+#start .paths{width:29%}
+#start .lobby{background:linear-gradient(90deg,#07090e 0%,#080b0f 14%,#080a0ee6 21%,#06080c7c 29%,transparent 43%),linear-gradient(0deg,#040508 0%,#06070ac9 10%,transparent 26%,transparent 75%,#05060aa1)}
+#game #mind,#game #turn{z-index:1}
+#game #overlay,#game #map{z-index:9}
+#game #turn{font-size:calc(var(--u)*20)}
+#game #hud #route{border:1px solid #92775480;background:#0d0b11aa;color:#ffe7b5;font:15em/1.4 'Microsoft Yahei';letter-spacing:.08em}
+#game #hud .info{gap:14em}
+#game #deck .binding{color:#d5c8b5}
+#game #deck .binding.ultimate button{color:#ffd28a}
+#start .mode-card.on span{color:#efe0c9}
+#start .choice select{letter-spacing:.055em}
+#start #preview-top{background:radial-gradient(ellipse at 62% 40%,#0503079e,transparent 66%);padding:1.6% 2%;top:3%;right:3%}
+#start .start-diffs button:hover,#start .start-diffs button.on{color:#ffc579}
