@@ -2,11 +2,15 @@
 
 const $ = (selector) => document.querySelector(selector);
 const rnd = (a, b) => a + (b - a) * Math.random();
-// v15：视野 960×540（原 768×432），地面 FLOOR=426（原 341）；世界宽仍 1152，镜头平移 0..192。
-const FLOOR = 426,
+// v18：巨型 Boss 关场景放大（L5/L10/L15=1.25×、L16=1.5×）：世界视野 VIEW_W/VIEW_H、地面 FLOOR 随 sceneK 变化；
+// 屏幕尺寸仍为 VW=960×H=540（HUD/屏幕层/清屏不变）。sceneK=1 时与 v17 完全一致（FLOOR=426、VIEW=960×540）。
+const BASE_FLOOR = 426,
   W = 1152,
   H = 540;
-const VW = 960; // 视野宽（16:9 画面）；世界宽 W=1152，镜头横向跟随
+let FLOOR = BASE_FLOOR; // v18：= 426 × sceneK（L5/L10/L15=532.5、L16=639）；其余 426
+const VW = 960; // 屏幕宽（16:9 画面）；世界宽 W=1152
+let VIEW_W = 960,
+  VIEW_H = 540; // v18：世界视野尺寸 = VW/H × sceneK；sceneK=1 时同 v17
 // v15：Boss 体型（1.0–3.0× 主角，按「渲染后的站姿身高 = size × 主角身高」验收）。
 // 各角色底图原始身高不同（赤鬼 138 / 霜牙 146 / 蚀日 164 / 白夜 124 世界像素），
 // 因此 bodyK(f) = size × 主角站姿身高 / 该角色底图站姿身高 → 渲染高度比精确等于 route[i].size。
@@ -2386,9 +2390,11 @@ const PORTRAIT = {
   fox: [84, 5, 51],
   emperor: [108, 10, 62],
 };
-function cropSheet(img, id, elite = false, ownPalette = false) {
-  return atlas[id].map(([l, t, r, b, x, y]) => {
-    const scale = [0.397, 0.438, 0.449, 0.478, 0.533][id] * (elite ? 1.055 : 1);
+// v18：scaleOverride 用于高清 Boss 重绘（从 1536×1024 母版按 baseScale×bodyK 重新裁切 → 1 美术像素≈1 世界像素）。
+function cropSheet(img, id, elite = false, ownPalette = false, scaleOverride = 0) {
+  const baseScale = [0.397, 0.438, 0.449, 0.478, 0.533][id] * (elite ? 1.055 : 1);
+  const sheet = atlas[id].map(([l, t, r, b, x, y]) => {
+    const scale = scaleOverride || baseScale;
     const frame = document.createElement('canvas');
     frame.width = Math.round((r - l) * scale);
     frame.height = Math.round((b - t) * scale);
@@ -2413,6 +2419,11 @@ function cropSheet(img, id, elite = false, ownPalette = false) {
     s.fillRect(0, 0, frame.width, frame.height);
     return { frame, white, x: Math.round((x - l) * scale), y: Math.round((y - t) * scale) };
   });
+  // v18：附带来源母版与基础缩放，供高清重裁（cropSheet 直接调用时不带这些字段也不影响）。
+  sheet.source = img;
+  sheet.baseScale = baseScale;
+  sheet.ownPalette = !!ownPalette;
+  return sheet;
 }
 function loadSprites(name, id, elite = false) {
   const img = new Image();
@@ -3134,6 +3145,18 @@ class Stage {
     this.worldW = W;
     this.camX = W / 2 - VW / 2;
     this.camY = 0;
+    // v18：场景/视野状态（enter 时按大型 Boss 更新；默认与 v17 一致）
+    this.sceneK = 1;
+    this.viewW = VW;
+    this.viewH = H;
+    this.fixedCam = false;
+    this.floorWorld = FLOOR;
+    this.viewScale = 1;
+    this.landscapeMode = 'pan';
+    this.enemyHi = null;
+    this.enemyHiInfo = null;
+    this.hiArt = {};
+    this.potionFx = [];
     // v15：环境粒子 y 范围跟随新地面（FLOOR=426 / 画面高 540）；x 仍为世界宽 W。
     this.leaves = Array.from({ length: 40 }, (_, i) => ({
       x: rnd(0, W + 20),
@@ -3202,21 +3225,79 @@ class Stage {
     const ref = this.bodyRef || { hero: 124, bosses: [] };
     const base = f.id ? this.enemyArtH || ref.hero : ref.hero;
     const bodyH = base * k;
-    return { id: f.id, size: f.size || 1, k: +k.toFixed(4), baseWorldH: base, worldH: +bodyH.toFixed(1), screenH: +(bodyH * this.sy).toFixed(1), pxRatio: +(bodyH / (ref.hero || 1)).toFixed(3) };
+    // v18：viewScale = VW/VIEW_W（1 / 0.8 / 0.6667）；screenH = worldH × viewScale × sy（画布像素高）；worldH/pxRatio 不变。
+    const viewScale = VW / Math.max(1, VIEW_W);
+    return { id: f.id, size: f.size || 1, k: +k.toFixed(4), baseWorldH: base, worldH: +bodyH.toFixed(1), viewScale: +viewScale.toFixed(4), screenH: +(bodyH * viewScale * this.sy).toFixed(1), pxRatio: +(bodyH / (ref.hero || 1)).toFixed(3) };
   }
   enter(d) {
     this.id = d.level;
     this.practice = !!d.practice;
     this.level = d.encounter || route[0];
-    this.scenery.paintWide($('#landscape'), d.level);
+    // ===== v18 B：巨型 Boss 场景放大（L5/L10/L15 1.25×、L16 1.5×；其余 1× 与 v17 完全一致）=====
+    const enc = d.encounter && !d.practice ? d.encounter : null;
+    const encSize = enc ? enc.size || 1 : 1;
+    const sceneK = encSize >= 2.8 ? 1.5 : encSize >= 1.75 ? 1.25 : 1;
+    this.sceneK = sceneK;
+    VIEW_W = VW * sceneK;
+    VIEW_H = H * sceneK;
+    FLOOR = BASE_FLOOR * sceneK;
+    this.viewW = VIEW_W;
+    this.viewH = VIEW_H;
+    this.floorWorld = FLOOR;
+    this.fixedCam = sceneK > 1;
+    this.viewScale = VW / VIEW_W;
+    this.landscapeMode = this.fixedCam ? 'view' : 'pan';
+    // 环境粒子按新地面重新播种（离开大 Boss 关时恢复 426 范围）
+    this.leaves = Array.from({ length: 40 }, (_, i) => ({ x: rnd(0, W + 20), y: rnd(0, FLOOR + 9), s: rnd(0.36, 1.28), a: i * 5, drift: rnd(8, 35) }));
+    this.dust = Array.from({ length: 64 }, () => ({ x: rnd(0, W), y: rnd(0, FLOOR + 24), a: rnd(0, 19) }));
+    const landEl = $('#landscape');
+    if (landEl) {
+      landEl.style.width = this.fixedCam ? '100%' : '120%';
+      landEl.style.transform = this.fixedCam ? 'none' : '';
+    }
+    this.scenery.paintWide(landEl, d.level);
     const lv = d.level >= 0 ? d.level : 0;
     this.art = [this.hero, this.levelArt[lv] || this.levelArt[0]];
     // v15：当前敌方立绘的站姿身高（供 bodyK 归一化；注意 f.id 只区分玩家/敌方，Boss 关卡由 lv 决定）。
     this.enemyArtH = (this.bodyRef && this.bodyRef.bosses && this.bodyRef.bosses[lv]) || 0;
-    // v15：巨型 Boss 给镜头右侧留余量（3× → +32），保证 L16 在 960 视野内不被右缘裁掉；不改 WORLD_MAX/命中。
+    // ===== v18 C：Boss 高清重绘（bodyK>1.02 的 6 个放大 Boss：L01/L05/L08/L10/L15/L16）=====
+    this.enemyHi = null;
+    this.enemyHiInfo = null;
+    const hiK = enc ? ((enc.size || 1) * (this.bodyRef.hero || 124)) / (this.enemyArtH || 1) : 1;
+    if (enc && hiK > 1.02) {
+      this.hiArt = this.hiArt || {};
+      let hi = this.hiArt[lv];
+      if (!hi) {
+        const src = this.levelArt[lv];
+        if (src && src.source && src.baseScale) {
+          const scale = src.baseScale * hiK;
+          hi = cropSheet(src.source, frames[route[lv].unit] || 0, false, !!src.ownPalette, scale);
+          hi.source = src.source;
+          hi.baseScale = scale;
+          this.hiArt[lv] = hi;
+        }
+      }
+      if (hi && hi.length) {
+        this.enemyHi = hi;
+        this.enemyHiInfo = {
+          lv,
+          k: +hiK.toFixed(4),
+          scale: +(hi.baseScale || 0).toFixed(4),
+          artPxH: frameBodyH(hi),
+          basePxH: this.enemyArtH,
+          worldH: +(this.enemyArtH * hiK).toFixed(1),
+          frames: hi.length,
+        };
+      }
+    }
+    // v15：巨型 Boss 给镜头右侧留余量（3× → +32）；v18：大 Boss 关固定镜头（camX=-24/-144），view 模式整场可见。
     const bigK = Math.max(this.bodyK(d.units[0]), this.bodyK(d.units[1]));
-    const camBias = Math.max(0, bigK - 1) * CAM_BIG_BIAS;
-    this.camX = clamp((d.units[0].x + d.units[1].x) / 2 - VW / 2 + camBias, 0, W - VW);
+    if (this.fixedCam) {
+      this.camX = W / 2 - VIEW_W / 2;
+    } else {
+      const camBias = Math.max(0, bigK - 1) * CAM_BIG_BIAS;
+      this.camX = clamp((d.units[0].x + d.units[1].x) / 2 - VIEW_W / 2 + camBias, 0, W - VIEW_W);
+    }
     this.prevX = null;
     this._jc = {};
     const hero = this.level;
@@ -3270,6 +3351,7 @@ class Stage {
     this._afterSeen = {};
     this.bigBoss = false;
     this.drawOrder = '';
+    this.potionFx = [];
     // v14：跳斩落地缓存；prevX（瞬移前位置）不在这里清——它每帧在 update() 末尾刷新，
     // 清掉会让「出招前先 clear()」的 blink 事件拿不到旧位置（残影会落到错误处）。
     this._jc = {};
@@ -3287,10 +3369,12 @@ class Stage {
     // 若被 HUD 下沿挡住，则多条提示改为向下错开堆叠（避免「处决/伤害/追击」糊成一团）。
     const k = this.bodyK(f);
     const rawY = FLOOR - f.y - (f.id ? this.art[1][0].y + 24 : 143) * this.sy * k - rise;
+    // v18：HUD 下沿安全区（屏幕 93/540 ≈ 17.2%）随 view 视野换算为世界 y；sceneK=1 时为 93（同 v17）。
+    const safeY = 93 * (VIEW_H / H);
     this.labels.push({
       el,
       x: f.x,
-      y: rawY < 93 ? 93 + Math.round(rise * 0.92) : rawY,
+      y: rawY < safeY ? safeY + Math.round(rise * 0.92) : rawY,
       age: 0,
       life,
       large,
@@ -3864,6 +3948,33 @@ class Stage {
       case 'dummyReset':
         this.burst(f.x, FLOOR - 60 * fk, 16, ['#c9b8d8', '#8f7fa6'], 0.8);
         break;
+      case 'potion': {
+        // v18 A：药水回复特效（纯视觉；实际回复量取 data.heal；不改判定/HUD 槽位）。
+        // data = { heal, amount:50, hp, left, max, full?, empty? }
+        const heal = data && typeof data.heal === 'number' ? data.heal : 0;
+        const low = lowMotion;
+        if (data && data.full) {
+          this.label(f, '生命已满', '#ffe9a8', 0.82, true);
+          this.ring(f.x, FLOOR - f.y - 58 * this.sy, '#ffe9a8', 62, 0.3, 2.4);
+          break;
+        }
+        if (data && data.empty) {
+          this.label(f, '药水用尽', '#ffb27a', 0.82, true);
+          this.ring(f.x, FLOOR - f.y - 58 * this.sy, '#ff9b6a', 56, 0.3, 2.2);
+          break;
+        }
+        // 正常回复：上升治愈环 + 光点 + 「+N」浮字（N=实际回复量）
+        const gy = FLOOR - (f.y || 0);
+        this.potionFx.push({ x: f.x, y: gy, t: 0, life: 0.92, heal });
+        this.burst(f.x, gy - 62 * this.sy, low ? 8 : 20, ['#9dffb0', '#7fffe0', '#fff2b8', '#ffffff'], low ? 0.6 : 0.85);
+        this.ring(f.x, gy - 40 * this.sy, '#9dffb0', 76, 0.36, 3.2);
+        this.ring(f.x, gy - 40 * this.sy, '#fff2b8', 46, 0.28, 2.2);
+        this.impactStar(f.x, gy - 58 * this.sy, '#bfffe0', 42);
+        if (!low) this.speedLines(f.x, gy - 58 * this.sy, 14, '#d8ffe8', 0.26);
+        this.label(f, '+' + heal, '#9dffb0', 0.95, true);
+        if (heal > 0) this.label(f, '药水', '#d8ffe8', 0.6);
+        break;
+      }
       case 'finish':
         this.shake = 6;
         break;
@@ -3915,14 +4026,20 @@ class Stage {
     if (this.turnCue && (this.turnCue.t += dt) > this.turnCue.life) this.turnCue = null;
     for (const m of this.moveAfter) m.t += dt;
     this.moveAfter = this.moveAfter.filter((m) => m.t < m.life);
-    // 镜头横向跟随两人中点（限制在 0…W-VW=192）；v15：巨型 Boss 加右侧留边，3× Boss 贴右缘/武器不出框。
+    // 镜头：v18 大 Boss 关固定镜头（camX=-24/-144）；其余沿用 v17 横向跟随（严格 0…W-VW=192，sceneK=1 时与 v17 完全一致）。
     if (d && d.units) {
-      const mid = (d.units[0].x + d.units[1].x) / 2;
-      const bigK = Math.max(this.bodyK(d.units[0]), this.bodyK(d.units[1]));
-      const target = clamp(mid - VW / 2 + Math.max(0, bigK - 1) * CAM_BIG_BIAS, 0, W - VW);
-      if (Math.abs(target - this.camX) > 170) this.camX = target;
-      else this.camX += (target - this.camX) * (1 - Math.exp(-6.5 * Math.max(0.001, dt)));
+      if (this.fixedCam) {
+        this.camX = W / 2 - VIEW_W / 2;
+      } else {
+        const mid = (d.units[0].x + d.units[1].x) / 2;
+        const bigK = Math.max(this.bodyK(d.units[0]), this.bodyK(d.units[1]));
+        const target = clamp(mid - VIEW_W / 2 + Math.max(0, bigK - 1) * CAM_BIG_BIAS, 0, W - VIEW_W);
+        if (Math.abs(target - this.camX) > 170) this.camX = target;
+        else this.camX += (target - this.camX) * (1 - Math.exp(-6.5 * Math.max(0.001, dt)));
+      }
     }
+    for (const q of this.potionFx) q.t += dt;
+    this.potionFx = this.potionFx.filter((q) => q.t < q.life);
     const time = this.clock;
     this.shake = Math.max(0, this.shake - dt * 32);
     this.flash = Math.max(0, this.flash - dt * 2.2);
@@ -3975,8 +4092,9 @@ class Stage {
         continue;
       }
       l.el.style.opacity = Math.min(1, (l.life - l.age) * 7);
-      l.el.style.left = clamp((((l.large ? l.f.x : l.x) - this.camX) / VW) * 100, 6, 94) + '%';
-      l.el.style.top = ((l.y - (17 * l.age) / l.life) / H) * 100 + '%';
+      // v18：label 为 DOM 屏幕坐标 —— 世界 x/y 按当前世界视野 VIEW_W/VIEW_H 映射（sceneK=1 时同 v17）。
+      l.el.style.left = clamp((((l.large ? l.f.x : l.x) - this.camX) / VIEW_W) * 100, 6, 94) + '%';
+      l.el.style.top = ((l.y - (17 * l.age) / l.life) / VIEW_H) * 100 + '%';
     }
     this.labels = this.labels.filter((l) => l.life > l.age);
     this.trails = this.trails.filter((g) => g.t > 0);
@@ -3997,9 +4115,10 @@ class Stage {
     if (!front) {
       c.fillStyle = '#ffe6a1';
       for (const p of this.dust) {
-        // v15：金尘 y 范围 360 → 450（覆盖 540 高画面）；x 仍按世界宽 W。
+        // v18：金尘 y 范围跟随地面（FLOOR+24；sceneK=1 时 450 同 v17）；x 仍按世界宽 W。
+        const yb = FLOOR + 24;
         const x = ((p.x + t * (p.a + 1)) % W) | 0,
-          y = ((p.y + 450 - ((t * 10) % 450)) % 450) | 0;
+          y = ((p.y + yb - ((t * 10) % yb)) % yb) | 0;
         c.globalAlpha = Math.max(0, Math.cos(t * 2 + p.a)) * 0.74;
         c.fillRect(x, y, p.a > 14 ? 2 : 1, 1);
       }
@@ -4062,6 +4181,8 @@ class Stage {
     }
     const frame = visualPose(f);
     const art = this.art[f.id][frame];
+    // v18：高清 Boss 帧（仅 actor 本体+白闪使用；残影/肖像/回身虚影仍低清）
+    const hi = f.id && this.enemyHi ? this.enemyHi[frame] : null;
     const breath = frame === 0 ? Math.round(Math.sin(t * 3.9 + f.id * 3) * 1.6) : 0;
     const hop = f.act === 'run' && !f.y ? Math.round(4 * Math.abs(Math.sin(f.walk * 28))) : 0;
     // v15：整个角色（身体 + 手持武器 + 挥砍/命中 FX + 残影）围绕脚底统一按 bodyK 放大；
@@ -4242,11 +4363,25 @@ class Stage {
         c.restore();
       }
     }
-    c.drawImage(art.frame, -art.x, -art.y + breath, art.frame.width, art.frame.height - breath);
-    if (f.glow > 0) {
-      c.globalAlpha = f.glow * 6;
-      c.drawImage(art.white, -art.x, -art.y);
-      c.globalAlpha = 1;
+    if (hi) {
+      // v18 C：高清 Boss —— 当前上下文已按 bodyK 缩放；临时反向缩放 1/bodyK，使 1 美术像素 = 1 世界像素（与主角同密度）。
+      // 呼吸位移/底部对齐与低清帧一致：屏幕 y 偏移 = bodyK × breath，白闪同帧。
+      c.save();
+      c.scale(1 / bk, 1 / bk);
+      c.drawImage(hi.frame, -hi.x, -hi.y + breath * bk, hi.frame.width, hi.frame.height - breath * bk);
+      if (f.glow > 0) {
+        c.globalAlpha = f.glow * 6;
+        c.drawImage(hi.white, -hi.x, -hi.y);
+        c.globalAlpha = 1;
+      }
+      c.restore();
+    } else {
+      c.drawImage(art.frame, -art.x, -art.y + breath, art.frame.width, art.frame.height - breath);
+      if (f.glow > 0) {
+        c.globalAlpha = f.glow * 6;
+        c.drawImage(art.white, -art.x, -art.y);
+        c.globalAlpha = 1;
+      }
     }
     // —— v12：手持武器道具（玩家当前武器 / 各 Boss 本关武器；训练木桩不画）——
     const wp = weaponPose(this, f, frame, a);
@@ -4998,6 +5133,9 @@ class Stage {
   specialBackdrop(d) {
     const c = this.ctx;
     if (lowMotion) return;
+    // v18：屏幕空间暗场/天象 —— 世界目标坐标按当前视野映射到屏幕（sceneK=1 时 vs=hs=1 同 v17）。
+    const vs = VW / Math.max(1, VIEW_W), hs = H / Math.max(1, VIEW_H);
+    const qs = 0.55 + 0.45 * vs;
     for (const f of d.units) {
       const a = attacks[f.attack];
       if (!a?.ult) continue;
@@ -5007,8 +5145,8 @@ class Stage {
       if (ust && ust.kind === 'taito') {
         const q = this.taito;
         const foe = d.units[1 - (f.id || 0)];
-        const tx = (q ? q.tx : foe ? foe.x : f.x + 90) - this.camX;
-        const ty = q ? q.y : FLOOR - 66 * this.sy;
+        const tx = ((q ? q.tx : foe ? foe.x : f.x + 90) - this.camX) * vs;
+        const ty = (q ? q.y : FLOOR - 66 * this.sy) * hs;
         let ta = 0;
         if (q) ta = clamp(q.t / 0.1, 0, 1) * clamp(1 - Math.max(0, q.t - 0.58) / 0.56, 0, 1);
         else ta = clamp(f.age / Math.max(0.01, a.wind), 0, 1) * clamp(1 - (f.age - a.wind) * 1.4, 0, 1);
@@ -5103,14 +5241,14 @@ class Stage {
       }
       // ===== 屏幕空间专属天象：日蚀（L16 天照最华丽）/ 黑洞（蚀日·终焉）/ 虚空（蚀日·天罚）=====
       const foe = d.units[1 - (f.id || 0)];
-      const tx = clamp((foe ? foe.x : f.x) - this.camX, 120, VW - 120);
-      const ty = clamp(FLOOR - 70 * this.sy, 120, H - 120);
+      const tx = clamp(((foe ? foe.x : f.x) - this.camX) * vs, 120, VW - 120);
+      const ty = clamp((FLOOR - 70 * this.sy) * hs, 120, H - 120);
       if (ust && ust.screen === 'eclipse') {
         // 天照·日蚀：巨大日轮 + 日冕射线 + 黑蚀金环 + 日珥（蓄势放大，命中后逐渐退去；二段再涨）
         const e2 = f.age < a.wind ? charge : clamp(1 - after, 0, 1);
         // 日轮放在 HUD 下沿以下（y≈176），避免整颗日蚀被 HUD 挡住；命中后日轮继续放大。
         const sunX = clamp(tx * 0.32 + VW * 0.5, 280, VW - 280), sunY = 176;
-        const sr = (84 + 50 * e2) * (w.id === 'amaterasu' ? 1.18 : 1);
+        const sr = (84 + 50 * e2) * (w.id === 'amaterasu' ? 1.18 : 1) * qs;
         const se = env * (1 + 0.25 * (postV(f.age, a)));
         c.globalCompositeOperation = 'lighter';
         const g = c.createRadialGradient(sunX, sunY, sr * 0.2, sunX, sunY, sr * 3.6);
@@ -5146,7 +5284,7 @@ class Stage {
       } else if (ust && ust.screen === 'blackhole') {
         // 蚀日·终焉：黑洞坍缩（目标处黑盘 + 金环 + 吸积 + 全屏压暗）
         const e = clamp((f.age - a.wind) / Math.max(0.06, a.live + 0.32), 0, 1);
-        const br = (42 + 88 * easeOut(e)) * Math.pow(this.bodyK(foe || f), 0.5);
+        const br = (42 + 88 * easeOut(e)) * Math.pow(this.bodyK(foe || f), 0.5) * qs;
         const bx = clamp(tx, 160, VW - 160), by = clamp(ty, 140, H - 160);
         const g = c.createRadialGradient(bx, by, br * 0.8, bx, by, br * 4.2);
         g.addColorStop(0, 'rgba(255,224,138,' + (0.4 * env).toFixed(3) + ')');
@@ -5170,23 +5308,23 @@ class Stage {
         // 蚀日·天罚：虚空裂口 + 紫金蚀环（目标上方）
         const e = clamp((f.age - a.wind) / Math.max(0.06, a.live + 0.34), 0, 1);
         const bx = clamp(tx, 160, VW - 160), by = clamp(ty - 40, 130, H - 170);
-        fxGlow(c, bx, by, 110 + 70 * e, '#7a3bd6aa', 0.55 * env);
+        fxGlow(c, bx, by, (110 + 70 * e) * qs, '#7a3bd6aa', 0.55 * env);
         c.globalCompositeOperation = 'source-over';
         c.fillStyle = 'rgba(10,5,20,' + (0.82 * env).toFixed(3) + ')';
         c.beginPath();
-        c.ellipse(bx, by, 44 + 46 * easeOut(e), 64 + 60 * easeOut(e), 0.2, 0, TAU);
+        c.ellipse(bx, by, (44 + 46 * easeOut(e)) * qs, (64 + 60 * easeOut(e)) * qs, 0.2, 0, TAU);
         c.fill();
         c.globalCompositeOperation = 'lighter';
-        fxRingLocal(c, bx, by, 78 + 66 * e, 104 + 78 * e, '#ffe08a', 4, 0.85 * env);
-        fxRingLocal(c, bx, by, 96 + 88 * e, 128 + 100 * e, '#b58bff', 2.6, 0.7 * env);
+        fxRingLocal(c, bx, by, (78 + 66 * e) * qs, (104 + 78 * e) * qs, '#ffe08a', 4, 0.85 * env);
+        fxRingLocal(c, bx, by, (96 + 88 * e) * qs, (128 + 100 * e) * qs, '#b58bff', 2.6, 0.7 * env);
         for (let i = 0; i < 10; i++) {
           const aa = i * 0.63 + 0.2;
-          fxLine(c, bx + Math.cos(aa) * 60, by + Math.sin(aa) * 80, bx + Math.cos(aa) * (220 + 60 * e), by + Math.sin(aa) * (260 + 70 * e), i % 2 ? '#ffe08a' : '#c9a3ff', 2.2, 0.55 * env);
+          fxLine(c, bx + Math.cos(aa) * 60 * qs, by + Math.sin(aa) * 80 * qs, bx + Math.cos(aa) * (220 + 60 * e) * qs, by + Math.sin(aa) * (260 + 70 * e) * qs, i % 2 ? '#ffe08a' : '#c9a3ff', 2.2, 0.55 * env);
         }
       } else if (tier >= 3) {
         // 后期奥义通用：目标处径向暗角 + 全屏放射速度线，让画面更「满」。
         c.globalCompositeOperation = 'lighter';
-        const g = c.createRadialGradient(tx, ty, 20, tx, ty, 360);
+        const g = c.createRadialGradient(tx, ty, 20, tx, ty, 360 * qs);
         g.addColorStop(0, rgba(wc, 0.2 * env));
         g.addColorStop(0.55, rgba(wc, 0.08 * env));
         g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -5435,6 +5573,47 @@ class Stage {
       }
     }
   }
+  // ===== v18 A：药水回复特效 —— 青绿/金治愈上升环 + 十字光点 + 中心治愈光柱（世界空间；lowMotion 减量）=====
+  drawPotionFx(c) {
+    if (!this.potionFx || !this.potionFx.length) return;
+    const low = lowMotion;
+    for (const q of this.potionFx) {
+      const t = q.t, v = clamp(t / q.life, 0, 1), fade = clamp(1 - v, 0, 1);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      // 上升环（2–3 道，从脚底升到胸口）
+      const nr = low ? 2 : 3;
+      for (let i = 0; i < nr; i++) {
+        const p = clamp(t / 0.62 - i * 0.13, 0, 1);
+        if (p <= 0) continue;
+        const e = easeOut(p);
+        const yy = q.y - 6 - (76 + i * 14) * e;
+        const rx = (48 - 10 * e) * (1 - i * 0.12);
+        fxRingLocal(c, q.x, yy, rx, rx * 0.34, i === 1 ? '#fff2b8' : '#9dffb0', 2.8 - i * 0.5, 0.9 * fade * (1 - i * 0.16));
+      }
+      // 上升十字光点
+      const m = low ? 5 : 12;
+      for (let i = 0; i < m; i++) {
+        const aa = i * 1.9 + 0.4;
+        const yy = q.y - 22 - ((t * (58 + (i % 3) * 24) + i * 37) % 124);
+        const xx = q.x + Math.sin(aa + t * 2.4) * (26 + (i % 4) * 9);
+        const sz = 2.2 + (i % 3) * 1.4;
+        c.globalAlpha = fade * (0.55 + 0.35 * Math.sin(i + t * 6));
+        c.fillStyle = i % 3 === 0 ? '#fff2b8' : i % 3 === 1 ? '#9dffb0' : '#e8fff4';
+        c.fillRect(xx - sz, yy - 1, sz * 2.4, 2);
+        c.fillRect(xx - 1, yy - sz, 2, sz * 2.4);
+      }
+      // 中心治愈光柱（淡）
+      c.globalAlpha = 0.32 * fade;
+      const g = c.createLinearGradient(0, q.y - 124, 0, q.y);
+      g.addColorStop(0, 'rgba(157,255,176,0)');
+      g.addColorStop(0.55, 'rgba(157,255,176,0.55)');
+      g.addColorStop(1, 'rgba(255,242,184,0.85)');
+      c.fillStyle = g;
+      c.fillRect(q.x - 16, q.y - 124, 32, 122);
+      c.restore();
+    }
+  }
   // ===== v17：敌方起手被绕背/瞬移 → 转身弧光（轻微；不改判定；已挥出的招不触发）=====
   drawTurnCue(c) {
     const q = this.turnCue;
@@ -5534,7 +5713,14 @@ class Stage {
     c.save();
     c.globalAlpha = low ? 0.85 : 0.96;
     c.shadowColor = 'rgba(0,0,0,0.9)';
-    c.shadowBlur = 5;
+    c.shadowBlur = 6;
+    // v18：副题加暗描边（L16 副题落在 Boss 金焰/亮甲上时仍可读）
+    if (!low) {
+      c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(6,4,10,0.94)';
+      c.lineWidth = Math.max(2.5, subSize * 0.26);
+      c.strokeText(b.sub || '', cx, cy + mainSize * 0.62 + subSize * 0.5);
+    }
     c.fillStyle = b.color2 || '#fff3cf';
     c.fillText(b.sub || '', cx, cy + mainSize * 0.62 + subSize * 0.5);
     c.restore();
@@ -6796,7 +6982,16 @@ class Stage {
     c.clearRect(0, 0, VW, H);
     // 宽景背景随镜头横移
     const land = $('#landscape');
-    if (land) land.style.transform = 'translateX(' + ((-this.camX / W) * 100).toFixed(3) + '%)';
+    if (land) {
+      if (this.fixedCam) {
+        // v18 view 模式：背景整幅 16:9 铺满（100% 宽），不随镜头平移
+        land.style.width = '100%';
+        land.style.transform = 'none';
+      } else {
+        land.style.width = '120%';
+        land.style.transform = 'translateX(' + ((-this.camX / W) * 100).toFixed(3) + '%)';
+      }
+    }
     const shake = !lowMotion && this.shake > 0;
     const zoom = lowMotion ? 0 : this.zoom;
     $('#world').style.transform =
@@ -6817,6 +7012,8 @@ class Stage {
     c.beginPath();
     c.rect(0, 0, VW, H);
     c.clip();
+    // v18：世界层按 sceneK 缩放（sceneK=1 时不调用 scale，与 v17 完全一致）；view 模式固定镜头 camX=-24/-144。
+    if (this.fixedCam) c.scale(VW / VIEW_W, H / VIEW_H);
     c.translate(-this.camX, 0);
     this.ambience(false);
     for (const h of d.hazards) if (h.age < h.wait) this.scenery.hazard(this, h);
@@ -6857,6 +7054,7 @@ class Stage {
     this.drawShots(d);
     for (const h of d.hazards) if (h.age >= h.wait) this.scenery.hazard(this, h);
     this.drawMoveAfter(c);
+    this.drawPotionFx(c);
     this.drawImpact(c);
     this.drawUltWorld(d);
     this.drawTaito(c);

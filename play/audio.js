@@ -557,7 +557,7 @@ this._bgmAdopt(window.BGM_BANK);
 return;
 }
 } catch {}
-// 回退：动态加载（带 ?v=17 强缓存；失败/超时换 r=N 重试 2 次）。
+// 回退：动态加载（带 ?v=18 强缓存；失败/超时换 r=N 重试 2 次）。
 if (typeof document === 'undefined' || !document.createElement) return;
 this._bgmLoadScript(0);
 }
@@ -576,7 +576,7 @@ return false;
 }
 _bgmLoadScript(attempt) {
 if (this._bgmUrls) return;
-const query = '?v=17' + (attempt ? '&r=' + attempt : '');
+const query = '?v=18' + (attempt ? '&r=' + attempt : '');
 const s = document.createElement('script');
 s.src = ['assets', 'bgm', 'bgm-bank.js'].join('/') + query;
 s.async = true;
@@ -1014,6 +1014,8 @@ if (d && d.pull && tr !== 'pull') layers.push({ key: 'fx_pull', gain: gain + 0.0
 _sfxLegacyName(name, unit, data) {
 if (name === 'select' || name === 'confirm') return name;
 if (SFX_UI_LEGACY[name]) return SFX_UI_LEGACY[name];
+if (name === 'potion') return 'pickup';
+
 if (name === 'step' || name === 'death' || name === 'over') return '';
 return name;
 }
@@ -1134,6 +1136,8 @@ case 'finish': addL('finish'); big = true; break;
 case 'round': addL('round'); break;
 case 'start': addL('start'); big = true; break;
 case 'reset': addL('reset'); break;
+case 'potion': addL('pickup'); addL('revive', 0.38); break; // v18：喝药水（+50）
+
 case 'pickup': addL('pickup'); break;
 case 'swap': addL('swap'); break;
 case 'over': break;

@@ -470,6 +470,10 @@ const newFighter = (id) => ({
   chill: 0,
   // v15：体型（相对主角倍数；主角 1.0；Boss 按关卡 1.0–3.0；无 encounter/训练=1）。
   size: 1,
+  // v18：药水（仅主角持有；敌方恒 0）。容量每关由 spawn 按 potionSlots(level) 设定并回满；不跨关、不进存档。
+  potions: 0,
+  potionMax: 2,
+  potionCD: 0, // 喝药冷却（0.2s，防连点）
 });
 const freshPlan = () => ({
   delay: 0.62,
@@ -496,6 +500,8 @@ class Duel {
     this.diff = DIFFICULTIES[this.diffKey];
     this.practice = false;
     this.weaponId = 'katana';
+    // v18：药水每次回复 50 生命（纯增强：不打断动作/不锁移动/不耗能量；每关 spawn 回满、不跨关、不进存档）。
+    this.potionHeal = typeof POTION_HEAL === 'number' ? POTION_HEAL : 50;
     this.reset(level);
   }
   setDifficulty(key) {
@@ -577,6 +583,12 @@ class Duel {
     // v15：体型——主角恒 1.0；Boss 取关卡 route[i].size；无 encounter / 训练木桩 = 1.0（practice 不套用关卡 size）。
     this.units[0].size = 1;
     e.size = this.practice ? 1 : this.encounter?.size || 1;
+    // v18：药水——主角每关（含重试/下一关）回满：训练/无 encounter=2；L1–L3=2、L4–L7=3、L8–L11=4、L12–L15=5、L16=6。
+    // 不跨关累计、不进存档；敌方无药水。重试/下一关都会重新 spawn，因此自然重置为满。
+    this.units[0].potionMax = this.units[0].potions = typeof potionSlots === 'function' ? potionSlots(this.level) : 2;
+    this.units[0].potionCD = 0;
+    e.potionMax = e.potions = 0;
+    e.potionCD = 0;
     // v14：架势条上限（白夜 100；敌方按关卡 140→420，无 encounter/训练 160）与架势/被动状态重置。
     this.units[0].postureMax = 100;
     e.postureMax = this.encounter?.posture || 160;
@@ -614,7 +626,35 @@ class Duel {
     this.elapsed = 0;
     this.send('start');
   }
+  // v18：喝药——立即结算（不进输入缓冲、不打断当前动作/不锁移动/不耗能量；受击/出招中也可喝）。
+  // 仅战斗中且未倒下（hp>0）可喝；0.2s 冷却防连点（冷却内静默忽略、不发事件）；满血/空瓶不消耗。
+  // 返回本次事件数据（未生效返回 null）；事件：'potion'，target=喝药者、source=null。
+  // 字段：成功 {heal, amount:50, hp, left, max}；满血 {full:true, heal:0, amount:50, hp, left, max}；
+  //       空瓶 {empty:true, heal:0, amount:50, hp, left:0, max}。满血判定优先于空瓶。
+  usePotion(f) {
+    const who = f || (this.units && this.units[0]);
+    if (!who || who.id || this.phase !== 'fight' || who.hp <= 0) return null;
+    if ((who.potionCD || 0) > 0) return null; // 冷却中：不生效、不发事件
+    const amount = this.potionHeal || 50;
+    const max = who.potionMax;
+    who.potionCD = 0.2;
+    let data;
+    if (who.hp >= who.maxHp) {
+      data = { full: true, heal: 0, amount, hp: who.hp, left: who.potions, max };
+    } else if (who.potions <= 0) {
+      data = { empty: true, heal: 0, amount, hp: who.hp, left: 0, max };
+    } else {
+      const before = who.hp;
+      who.hp = Math.min(who.maxHp, before + amount);
+      who.potions--;
+      data = { heal: who.hp - before, amount, hp: who.hp, left: who.potions, max };
+    }
+    this.send('potion', who, null, data);
+    return data;
+  }
   tap(move) {
+    // v18：药水不进输入缓冲——按下即结算（R 键 / 点击 HUD 直接调用 tap('potion') 或 usePotion()）。
+    if (move === 'potion') return this.usePotion(this.units && this.units[0]);
     if (this.phase === 'fight')
       this.buffer[move] = move === 'ult' ? 0.48 : move === 'slash' ? 0.19 : move === 'jump' ? 0.14 : 0.13;
   }
@@ -1272,6 +1312,7 @@ class Duel {
         'postureDelay',
         'staggered',
         'chill',
+        'potionCD',
       ])
         f[name] = Math.max(0, f[name] - dt);
       if (f.act === 'charge') f.charge = Math.min(1, f.charge + dt / 0.72);

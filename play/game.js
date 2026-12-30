@@ -199,6 +199,7 @@ function checkBuildVersion() {
 setInterval(() => {
   updateBgmStatus();
   updateWeaponStatus();
+  syncPotions();
 }, 600);
 function refreshWeapons() {
   const pw = WEAPONS[duel && duel.practice ? 'katana' : journey.weapon] || WEAPONS.katana;
@@ -261,6 +262,49 @@ const announce = (msg = '') => {
   $('#announcement').hidden = !msg;
   $('#announcement').textContent = msg;
 };
+// ————— v18：药水 HUD（R / 点击/触摸；槽位来自 duel.units[0].potions / potionMax） —————
+let potionCache = '';
+let potionPulseTimer = 0;
+function syncPotions(force = false) {
+  const el = $('#potions');
+  const p = duel && duel.units && duel.units[0];
+  if (!el || !p) return;
+  const max = Math.max(1, Math.round(p.potionMax != null ? p.potionMax : 2));
+  const left = Math.max(0, Math.min(max, Math.round(p.potions != null ? p.potions : 0)));
+  const fullHp = p.hp >= p.maxHp;
+  const key = left + '/' + max + '/' + (fullHp ? 'f' : 'h');
+  if (!force && key === potionCache) return;
+  potionCache = key;
+  const vials = $('#vials');
+  if (vials) {
+    let html = '';
+    for (let i = 0; i < max; i++) html += '<span class="vial' + (i < left ? '' : ' empty') + '"></span>';
+    vials.innerHTML = html;
+  }
+  el.classList.toggle('dry', left <= 0);
+  el.classList.toggle('full-hp', fullHp);
+  el.setAttribute('aria-label', '药水 ' + left + '/' + max);
+  el.title =
+    '药水（R）：回复 50 生命值 · 剩余 ' +
+    left +
+    ' / ' +
+    max +
+    (left <= 0 ? '（已用尽）' : fullHp ? '（生命已满，暂不消耗）' : '');
+}
+function pulsePotions() {
+  const el = $('#potions');
+  if (!el) return;
+  el.classList.remove('drink');
+  void el.offsetWidth;
+  el.classList.add('drink');
+  clearTimeout(potionPulseTimer);
+  potionPulseTimer = setTimeout(() => el.classList.remove('drink'), 420);
+}
+function potionTap() {
+  if (!loaded || atHome || paused || mapOpen || codexOpen || !duel || duel.phase !== 'fight') return;
+  sound.unlock();
+  duel.tap('potion');
+}
 function phaseUI() {
   game.dataset.phase = duel.phase;
   $('#begin').hidden = duel.phase !== 'ready';
@@ -271,6 +315,7 @@ function phaseUI() {
   if (placeEl) placeEl.textContent = placeNow;
   $('#route').ariaLabel = '选择关卡，当前为' + placeNow;
   refreshWeapons();
+  syncPotions();
 }
 function onEvent(name, target, source, data) {
   if (training.active) training.event(name, target, source, data);
@@ -283,10 +328,16 @@ function onEvent(name, target, source, data) {
       hitStop = 0;
       announce();
       release();
+      syncPotions(true);
       break;
     case 'start':
       phaseUI();
       announce();
+      syncPotions(true);
+      break;
+    case 'potion':
+      syncPotions(true);
+      if (data && !data.full && !data.empty) pulsePotions();
       break;
     case 'awaken':
       phaseUI();
@@ -359,7 +410,7 @@ function showMenu(end) {
     $('#headline').textContent = '暂停';
     $('#score').textContent = '训练场 · 木桩陪练';
     $('#tips').innerHTML =
-      '按 Esc 或点「继续训练」回到训练<br>训练中不会死亡，木桩会自动回满<br>弹反回复己方架势；敌方架势满后按 J 可处决<br>基础教学全部完成后，可返回主页或直接去闯关' + pauseBgmLine();
+      '按 Esc 或点「继续训练」回到训练<br>训练中不会死亡，木桩会自动回满<br>弹反回复己方架势；敌方架势满后按 J 可处决<br><b>R 药水</b>：训练 2 瓶（+50 生命；不占动作 / 能量，满血不消耗，用尽提示）<br>基础教学全部完成后，可返回主页或直接去闯关' + pauseBgmLine();
     $('#go').textContent = '继续训练';
     $('#restart').hidden = true;
     $('#go').focus({ preventScroll: true });
@@ -413,14 +464,14 @@ function showMenu(end) {
           : won
             ? '下一关 · ' + route[duel.level + 1].place + '　' + route[duel.level + 1].name
             : level.tip) +
-        '<br><span style="opacity: .84">太刀奥义「月影一闪」= 一闪：瞬身到敌人背后 → 极细横断 → 延迟十字 / 月环；敌人起手会转向追踪、已挥出的招落空；18 把武器奥义各有专属题字与二段，每把武器每一招都有专属弧光与终结余韵</span>' +
+        '<br><span style="opacity: .84">太刀奥义「月影一闪」= 一闪：瞬身到敌人背后 → 极细横断 → 延迟十字 / 月环；敌人起手会转向追踪、已挥出的招落空；18 把武器奥义各有专属题字与二段，每把武器每一招都有专属弧光与终结余韵；<b>R 药水</b> +50（L1 2 瓶，L4 / L8 / L12 / L16 各 +1 → 3 / 4 / 5 / 6，每关 / 重试回满）；L5 / L10 / L15 场景 1.25×、L16 1.5× + 高清 Boss 立绘</span>' +
         pauseBgmLine();
       $('#go').textContent = complete ? '再闯十六关' : won ? '下一关' : '重试本关';
     } else {
       $('#tips').innerHTML =
         '<span>' +
         level.tip +
-        '</span><br>单局制：打赢即过关 / 下一关，落败重打本关；超时按剩余血量比例判定<br><span>弹反回复己方架势；敌方架势满 → 破势（长僵直+受伤+50%）→ 按 J 处决</span><br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；快慢刀看「破 / 突」与蓄力光<br>太刀奥义「月影一闪」= 一闪：瞬身到敌人背后 → 极细横断 → 延迟十字 / 月环；被绕背 / 瞬移时敌人<b>未出手</b>的招会转向追踪并打到背后、<b>已挥出</b>的招落空<br>18 把武器奥义各有专属题字与二段，越到后面越华丽；每把武器每一招都有专属弧光 / 挥砍 / 终结余韵与签名特效；巨型 Boss 攻击时白夜仍可见<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已获得的武器（换武器重置连段与被动计数）· H 图鉴' +
+        '</span><br>单局制：打赢即过关 / 下一关，落败重打本关；超时按剩余血量比例判定<br><span>弹反回复己方架势；敌方架势满 → 破势（长僵直+受伤+50%）→ 按 J 处决</span><br>弹反后按 J 反击斩；S 蓄力破防；<span>前 L 识破「突」</span>；快慢刀看「破 / 突」与蓄力光<br>太刀奥义「月影一闪」= 一闪：瞬身到敌人背后 → 极细横断 → 延迟十字 / 月环；被绕背 / 瞬移时敌人<b>未出手</b>的招会转向追踪并打到背后、<b>已挥出</b>的招落空<br>18 把武器奥义各有专属题字与二段，越到后面越华丽；每把武器每一招都有专属弧光 / 挥砍 / 终结余韵与签名特效；巨型 Boss 攻击时白夜仍可见（L5 / L10 / L15 场景 1.25×、L16 1.5× 整场可见 + 高清立绘）<br><b>R 药水</b>：+50 生命；L1 2 瓶，L4 / L8 / L12 / L16 各 +1 → 3 / 4 / 5 / 6 瓶，每关 / 重试回满；满血不消耗、空瓶用尽；不占动作 / 能量<br>被对手弹反：出刀前按 K / L「虚招」骗掉弹反；被弹反后按 K 弹反「反」追击或 L 闪避<br>Q / E 切换已获得的武器（换武器重置连段与被动计数）· H 图鉴' +
         pauseWeaponLine() +
         pauseBgmLine();
     }
@@ -683,7 +734,10 @@ function highlight() {
 }
 function press(source, move) {
   if (!loaded || codexOpen || paused || mapOpen || atHome || duel.phase === 'over' || sources.has(source)) return;
-  begin();
+  // v18：药水仅在战斗中生效（ready 时不触发 begin；R 键走 potionTap，不经过 actionFor）
+  if (move === 'potion') {
+    if (duel.phase !== 'fight') return;
+  } else begin();
   sources.set(source, move);
   highlight();
   duel.tap(move);
@@ -842,7 +896,7 @@ function codexMechanicsHTML() {
     return '<li><b>' + escHTML(w.name) + ' · ' + escHTML(p.name) + '</b>：' + escHTML(p.desc || '—') + '</li>';
   }).join('');
   return (
-    '<div class="codex-intro"><div><h2>战斗机制 · 架势 / 快慢刀 / 连招 / 奥义</h2><p>看懂这几条，就能读招、弹反、破势、处决；18 把武器的被动、连招与奥义见「武器」页，逐关节奏见「Boss 节奏」页。</p></div><span class="codex-progress">v17 战斗规则</span></div>' +
+    '<div class="codex-intro"><div><h2>战斗机制 · 架势 / 快慢刀 / 连招 / 奥义 / 药水</h2><p>看懂这几条，就能读招、弹反、破势、处决；18 把武器的被动、连招与奥义见「武器」页，逐关节奏见「Boss 节奏」页。</p></div><span class="codex-progress">v18 战斗规则</span></div>' +
     '<div class="codex-mech-grid">' +
     '<section class="codex-mech"><h3>架势条与破势（敌方）</h3><ul>' +
     '<li>Boss 架势上限随关卡增长：<b>L1 = 140 → L16 = 420</b>，显示在 Boss 血条下的金色长条；开局为 0，停顿 1.6 秒后会自然衰减（约 14/秒）。</li>' +
@@ -877,6 +931,7 @@ function codexMechanicsHTML() {
     '<div><b><kbd>L</kbd></b><span>闪避（无敌帧）；前 L 识破「突」，后 L 后撤</span></div>' +
     '<div><b><kbd>S</kbd></b><span>蓄力斩；蓄满 = 破防（霸体 + 破防）</span></div>' +
     '<div><b><kbd>空格</kbd></b><span>剑气满后放奥义（18 把武器各有专属题字与二段，越到后面越华丽；太刀「月影一闪」= 闪现背后 + 极细横断 + 延迟十字 / 月环）</span></div>' +
+    '<div><b><kbd>R</kbd></b><span>战斗中喝药水：回复 50 生命（按实际缺口）；L1 起 2 瓶，L4 / L8 / L12 / L16 各 +1 → 3 / 4 / 5 / 6 瓶；每关 / 重试回满；不占动作 / 能量；满血不消耗、空瓶用尽；0.2 秒冷却；也可点击 / 触摸 HUD 药瓶；<b>暂停 / 结算时 R = 重试本关</b></span></div>' +
     '<div><b><kbd>Q</kbd> / <kbd>E</kbd></b><span>切换已获得的武器；<b>切换会重置连段与被动计数</b></span></div>' +
     '<div><b><kbd>H</kbd></b><span>打开 / 关闭本图鉴</span></div>' +
     '<div><b><kbd>G</kbd></b><span>选关（可换武器）</span></div>' +
@@ -891,8 +946,21 @@ function codexMechanicsHTML() {
     '<li><b>被绕背 / 瞬移后的敌人面向</b>：敌人<b>还没挥出</b>（起手阶段）的招会转向追踪并打到背后的你（有轻微转向提示）；<b>已经挥出</b>（攻击 / 收招阶段）的招保持原朝向落空——这就是闪身斩、一闪与绕背的收益；连段下一招会重新面向你。</li>' +
     '<li><b>每把武器每一招都有专属设计</b>：18 把武器 × 各连招步都有专属弧光几何、挥砍轨迹与终结余韵（太刀居合横一闪、鬼灯多段平行枪线、裂岩岩柱群与落石、九幽青焰地裂、日轮日珥弧、铜雀齿轮环、夜枭血羽旋等），与签名粒子叠加，不只是换色；L10–L16 每招 2–3 层弧光 / 余韵，越后越丰富。</li>' +
     '<li><b>18 把武器奥义各有专属题字与二段</b>：每次奥义在画面安全区显示专属题字（太刀「一闪」、L16「天照·日蚀」双行等，不遮 HUD）；L10–L16 首段爆发后 0.2–0.45 秒追加二段 / 余韵（鬼灯多道贯穿、裂岩第二波岩刺 + 落石、霜羽第二波冰箭 + 大冰箭、夜枭血旋、铜雀第二波箭幕、陨星第二波陨石、九幽连震、日轮日珥二段 + 金白大爆）；L6–L9 余韵环 / 残影，L1–L5 精炼收招；越到后面越华丽。</li>' +
-    '<li><b>巨型 Boss 可读性</b>：大 Boss（约 1.25× 以上）攻击时先画 Boss 再画白夜，白夜始终可见；L16 头顶火焰 / 武器尖可能进入 HUD 下沿，HUD 在最上层可读可点（不改 FLOOR / 判定）。</li>' +
+    '<li><b>巨型 Boss 可读性</b>：大 Boss（约 1.25× 以上）攻击时先画 Boss 再画白夜，<b>白夜始终可见</b>；L16 场景 1.5× 拉远后整场可见、头顶不再顶到 HUD；HUD 在最上层可读可点（不改体型比例 / 判定）。</li>' +
     '<li><b>每把武器招式都有专属签名特效</b>：太刀月白细弧 + 樱瓣、鬼灯多段枪线 + 鬼火、九幽青焰 + 地裂、日轮日珥弧、铜雀齿轮环、夜枭血羽旋等；与专属弧光 / 终结余韵叠加，出招即可认出武器。</li>' +
+    '</ul></section>' +
+    '<section class="codex-mech wide"><h3>药水与补给（v18）</h3><ul>' +
+    '<li><b>怎么喝</b>：战斗中按 <kbd>R</kbd>，或直接点击 / 触摸英雄血条下方的 <b>药瓶槽（R）</b>；立即回复 <b>50 生命</b>（按实际缺口：30→80、70→100、1→51），<b>不占动作、不锁移动、不耗能量</b>，受击 / 出招中也能喝（hp>0；倒地 / 死亡不行）。</li>' +
+    '<li><b>容量</b>：<b>L1–L3 = 2 瓶</b>；<b>L4 / L8 / L12 / L16 各 +1</b> → L4–L7 = 3、L8–L11 = 4、L12–L15 = 5、<b>L16 = 6</b>；训练 2 瓶。<b>每关 / 重试 / 下一关回满</b>，不跨关累计、不进存档。</li>' +
+    '<li><b>规则</b>：满血按 R 不消耗（飘字「生命已满」）；空瓶不消耗（飘字「药水用尽」）；0.2 秒冷却内连按静默忽略；纯增强，不改敌方 / AI / 招式 / 伤害 / 节奏。</li>' +
+    '<li><b>HUD</b>：英雄血条下方显示 <kbd>R</kbd> + 药瓶槽（2–6 格，满瓶青绿高亮、空瓶变暗），可点击 / 触摸；<code>aria-label</code> 随剩余瓶数更新；暂停 / 结算界面 <kbd>R</kbd> 仍是「重试本关」。</li>' +
+    '<li><b>音画</b>：成功回复有青绿 / 金色上升治愈环、光点与 <b>+实际回复量</b> 浮字；满血 / 空瓶有对应提示；lowMotion 下简化；不改判定。</li>' +
+    '</ul></section>' +
+    '<section class="codex-mech wide"><h3>巨型 Boss 场景与高清立绘（v18）</h3><ul>' +
+    '<li><b>场景放大</b>：约 2× Boss（L5 1.9 / L10 2.4 / L15 2.2）场景 <b>×1.25</b> → 视野 <b>1200×675</b>、地面 532.5、镜头固定居中（camX −24）；3× L16 场景 <b>×1.5</b> → 视野 <b>1440×810</b>、地面 639、camX −144；其余关（L1 / L2 / L8 等）保持 960×540 与 v17 镜头跟随，训练同样。</li>' +
+    '<li><b>整场可见、体型不变</b>：视野拉远后角色世界像素尺寸、判定与打击位置全部不变，屏幕按 1/sceneK 缩小；Boss 体型比例仍精确 <b>1.35 / 1.0 / 1.9 / 2.4 / 2.2 / 3.0</b>；L16 不再顶到 HUD，白夜与 3× Boss 同框不越界。</li>' +
+    '<li><b>高清立绘</b>：L1 / L5 / L8 / L10 / L15 / L16 的 Boss 立绘按 <b>1536×1024 原始母版</b>重裁到最终显示尺寸（9 帧含白闪帧），<b>1 世界像素 = 1 美术像素</b>，与主角同一像素密度；其余关沿用原画，不把低清帧硬拉大。</li>' +
+    '<li><b>可读性</b>：大 Boss（约 1.25× 以上）攻击时先画 Boss 再画白夜，白夜始终可见；HUD 为最上层 DOM 可读可点；场景背景随视野 100% 铺满（非大 Boss 关仍 120% 平移）。</li>' +
     '</ul></section>' +
     '<section class="codex-mech wide"><h3>武器被动规则（18 把）</h3>' +
     '<p>每把武器有且只有一个专属被动，命中即按各自规则触发；多段普攻、飞行道具（箭 / 飞扇 / 剑气 / 火焰波）同样生效。依赖连段位置的被动（如太刀·月华、鸦羽·乱舞、霜羽·连珠、铜雀·机括）以当前连招下标计数；<b>换武器、重开本关、破势</b>会重置计数。被动在暂停菜单、武器栏与图鉴中均可查看。</p>' +
@@ -1077,6 +1145,25 @@ $('#back').addEventListener('click', closeMap);
 $('#restart').addEventListener('click', rematch);
 $('#pause').addEventListener('click', togglePause);
 $('#arena').addEventListener('click', begin);
+// v18：药水 HUD 可点击/触摸（战斗中生效；键盘 Enter/Space 聚焦时同样触发）
+{
+  const potionEl = $('#potions');
+  if (potionEl) {
+    potionEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    potionEl.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      potionTap();
+    });
+    potionEl.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        e.stopPropagation();
+        potionTap();
+      }
+    });
+  }
+}
 $('#home').addEventListener('click', goHome);
 $('#homeMap').addEventListener('click', goHome);
 $('#sound').addEventListener('click', toggleSound);
@@ -1235,6 +1322,12 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  // v18：R = 药水（仅战斗中；不走 actionFor，避免 ready 时误触发 begin；暂停/结算时的 R 在上方已处理为 rematch）
+  if (code === 'KeyR') {
+    e.preventDefault();
+    potionTap();
+    return;
+  }
   if (actionFor[code]) {
     e.preventDefault();
     press(code, actionFor[code]);
@@ -1270,6 +1363,7 @@ let previous = 0,
 function frame(now) {
   const dt = Math.min(0.075, (now - previous) / 1000);
   previous = now;
+  if (loaded && duel) syncPotions();
   if (!codexOpen && !paused && !mapOpen && !atHome && duel.phase !== 'over') {
     if (hitStop > 0) {
       // 顿帧：动作冻结，镜头冲击 / 闪白 / 火花继续缓慢推进 → 「停—爆—收」的打击感

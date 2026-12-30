@@ -354,6 +354,111 @@ button:disabled {
 .power.ready div::before {
   animation: charge 0.55s steps(3) infinite alternate;
 }
+/* ————— v18：药水 HUD（英雄 .below 右侧：R 键标 + 药瓶槽；2–6 瓶不挤 HUD；可点击/触摸） ————— */
+.potions {
+  display: flex;
+  align-items: center;
+  gap: 3.4em;
+  height: 25em;
+  margin-left: 2em;
+  padding: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 4em;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.potion-key {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 1.62em;
+  height: 1.56em;
+  padding: 0 0.28em 0.14em;
+  /* 注意：font 简写里的 12em 相对父级（≈1px）≈12px；下面尺寸的 em 相对自身字号，故约 20×19px（与底部按键一致） */
+  font: 700 12.4em/1 Pixel, monospace;
+  color: #fff0d2;
+  background: #281b2a;
+  border: 2px solid #95705d;
+  box-shadow:
+    inset 0 -3px #563341,
+    0 3px #0e0610;
+  border-radius: 4px;
+  text-shadow: none;
+}
+.vials {
+  display: flex;
+  align-items: center;
+  gap: 2.2em;
+}
+.vial {
+  position: relative;
+  flex: none;
+  width: 10.5em;
+  height: 19em;
+  background: linear-gradient(180deg, #ffe6a6 0 18%, #7ef7e0 18% 40%, #2fe0c2 40% 70%, #128e88 100%);
+  border: 2em solid #0b2a2d;
+  border-radius: 2em 2em 4.4em 4.4em / 2em 2em 5.6em 5.6em;
+  box-shadow:
+    0 0 4em #5fffe0aa,
+    inset 0 -2.4em #0a5e5e,
+    inset 0 1.2em #ffffff88;
+  clip-path: polygon(30% 0, 70% 0, 70% 10%, 100% 18%, 100% 100%, 0 100%, 0 18%, 30% 10%);
+  transition:
+    filter 0.16s,
+    opacity 0.16s,
+    transform 0.16s;
+}
+.vial:hover {
+  filter: brightness(1.16);
+}
+.vial.empty {
+  background: linear-gradient(180deg, #3a2f42 0 18%, #2a2233 18% 100%);
+  border-color: #241a2c;
+  box-shadow: inset 0 -2.4em #150e1c;
+  filter: saturate(0.2) brightness(0.62);
+  opacity: 0.7;
+}
+.potions:hover .potion-key,
+.potions:focus-visible .potion-key {
+  border-color: #ffcf8a;
+  color: #fff6dc;
+  background: #32202f;
+}
+.potions:focus-visible {
+  box-shadow: 0 0 0 2em #ffcf8a;
+}
+.potions:active .vial:not(.empty) {
+  transform: translateY(-1.6em);
+}
+.potions.dry {
+  cursor: not-allowed;
+}
+.potions.dry .potion-key {
+  opacity: 0.55;
+}
+.potions.drink .vial:not(.empty) {
+  animation: potionDrink 0.34s steps(3);
+}
+@keyframes potionDrink {
+  0% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1.7);
+  }
+  55% {
+    transform: translateY(-2.8em) scale(1.08);
+    filter: brightness(1.25);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .potions.drink .vial:not(.empty) {
+    animation: none;
+  }
+}
 /* v15：单局制，旧计分点样式已随 DOM 移除。 */
 #clock {
   position: absolute;

@@ -5,6 +5,17 @@ const WORLD_W = 1152;
 const WORLD_MIN = 46;
 const WORLD_MAX = WORLD_W - 46;
 
+// v18：药水（主角增强）——每次回复 POTION_HEAL=50 生命；每关容量 potionSlots(level)（level 为 0-based 关索引）：
+// 训练 / 无 encounter（level<0）=2；L1–L3=2、L4–L7=3、L8–L11=4、L12–L15=5、L16=6。
+// 每关 spawn（含重试/下一关）回满；不跨关累计、不进存档；敌方无药水；不改任何招式/伤害/冷却/AI。
+const POTION_HEAL = 50;
+function potionSlots(level) {
+  if (level < 0) return 2; // 训练 / 无 encounter 测试对手
+  return 2 + (level >= 3) + (level >= 7) + (level >= 11) + (level >= 15);
+}
+// 便于 QA/图鉴/README 工具从 window 读取（potionSlots 作为顶层函数声明已自动挂到 window；Node 测试环境无 window → 跳过）。
+if (typeof window !== 'undefined') window.POTION_HEAL = POTION_HEAL;
+
 // Encounter order also defines persistent progression. level -1 = 无 encounter 的测试/训练对手（classicAI；v15 起不再有经典对决模式）。
 // Every level ships its own AI profile: later stages parry, dodge, feint, blink,
 // chain longer strings and mix in guard-breaking and unblockable moves.
@@ -679,6 +690,10 @@ const route = [
     },
   },
 ];
+// v18：每关药水容量写入 route（图鉴/QA/README 可读）：L1–L3=2、L4–L7=3、L8–L11=4、L12–L15=5、L16=6。
+route.forEach((r, i) => {
+  r.potions = potionSlots(i);
+});
 
 // —— 武器 —— 16 个对手各持一把不同的兵器，击败即可夺来使用；白夜初始携带太刀与折扇（Q/E 切换）。
 // family 决定招式组与刀光风格；trait 是被动特性（重击/冰缓/雷击/剑气/拉拽/远程/回风）。

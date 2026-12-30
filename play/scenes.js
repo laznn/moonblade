@@ -81,15 +81,19 @@ class Scenery {
       );
     }
   }
-  // 宽景：把整幅场景铺满 1152×540 的世界（canvas 2× = 2304×1080），地面线对齐 FLOOR=426。
+  // 宽景：pan 模式铺满 1152×540 世界（canvas 2× = 2304×1080，地面线对齐 FLOOR）；
+  // v18：view 模式（巨型 Boss 关 sceneK>1）按 VIEW_W×VIEW_H 整幅 16:9 铺满（canvas 2×），不镜像、不平移。
   paintWide(canvas, id) {
     const g = canvas.getContext('2d');
+    const view = typeof VIEW_W !== 'undefined' && VIEW_W > VW + 0.5;
     const W = stageWorldW(),
       H = 540,
       s = 2; // 后备分辨率倍率
-    if (canvas.width !== W * s || canvas.height !== H * s) {
-      canvas.width = W * s;
-      canvas.height = H * s;
+    const Wc = view ? VIEW_W : W,
+      Hc = view ? VIEW_H : H;
+    if (canvas.width !== Wc * s || canvas.height !== Hc * s) {
+      canvas.width = Wc * s;
+      canvas.height = Hc * s;
     }
     g.imageSmoothingEnabled = true;
     g.fillStyle = '#0e0915';
@@ -99,6 +103,21 @@ class Scenery {
     // 左右各 96 world（=192px @2×）用镜像延展 —— 既保留整幅画面（日月/宫殿/花海），又给宽战场留出滚动空间。
     // v15：sideW = (1152−960)/2 = 96 world；centerW = 2304 − 2×192 = 1920px（正好 960 world）。
     if (st && id >= 8) {
+      if (view) {
+        // v18：整幅 1920×1080 舞台图铺满 VIEW_W×VIEW_H（16:9 整幅不裁切、无镜像，地面对齐 FLOOR≈0.789H）
+        const cwv = canvas.width,
+          chv = canvas.height;
+        g.imageSmoothingEnabled = true;
+        g.drawImage(st, 0, 0, st.naturalWidth, st.naturalHeight, 0, 0, cwv, chv);
+        const wthv = STAGE_WEATHER[id];
+        g.save();
+        g.globalCompositeOperation = 'soft-light';
+        g.globalAlpha = 0.16;
+        g.fillStyle = wthv ? wthv.color : '#ffffff';
+        g.fillRect(0, 0, cwv, chv);
+        g.restore();
+        return;
+      }
       const cw = canvas.width,
         ch = canvas.height;
       const sideW = Math.round(((W - VW) / 2) * s); // 96*2 = 192
@@ -174,9 +193,9 @@ class Scenery {
       const base = map[id];
       return this.paintWideTinted(canvas, base, id);
     }
-    const drawW = W * s;
+    const drawW = Wc * s;
     const drawH = (sh * drawW) / sw;
-    const targetFloor = 426 * s; // FLOOR=426（v15 新地面）
+    const targetFloor = FLOOR * s; // v18：地面随 sceneK（426 / 532.5 / 639）；pan 模式=426 同 v17
     const dy = targetFloor - floor * drawH;
     g.drawImage(img, sx, sy, sw, sh, 0, dy, drawW, drawH);
     // 后八关叠一层主题氛围色（很淡），让 exported 舞台与像素角色更融洽
@@ -207,23 +226,24 @@ class Scenery {
   weather(c, t, id, dust) {
     c.save();
     const ember = { 1: '#c3ff86', 4: '#ff8332', 5: '#ffdf80', 6: '#ff5566', 7: '#ffe9a8' }[id] || '#ffdf80';
-    // v15：天气粒子 x 覆盖整个世界宽 W（1152），y 覆盖 540 画面（450 高度带 = FLOOR+24 起落）。
-    const W = stageWorldW();
+    // v18：天气粒子 x 覆盖世界宽 W（1152），y 覆盖当前世界视野高度带（YB = FLOOR+24；sceneK=1 → 450 同 v17）。
+    const W = stageWorldW(),
+      YB = FLOOR + 24;
     if (id >= 8) {
       const w = STAGE_WEATHER[id] || { color: '#ffe9a8', mode: 'rise', speed: 16, size: 2 };
       for (const q of dust) {
         const n = (q.a % 3) + 1;
         if (w.mode === 'snow') {
           const x = (q.x + Math.sin(q.a + t) * 16 + t * 6) % W;
-          const y = (q.y + t * (10 + n * 9)) % 450;
+          const y = (q.y + t * (10 + n * 9)) % YB;
           c.fillStyle = w.color;
           c.globalAlpha = 0.34 + Math.sin(q.a + 2 * t) * 0.3;
           c.fillRect(x | 0, y | 0, n * 0.7, n * 0.7);
           c.globalAlpha = 0.5;
-          c.fillRect(((x + 380) % W) | 0, ((y + 170) % 450) | 0, 1.2, 1.2);
+          c.fillRect(((x + 380) % W) | 0, ((y + 170) % YB) | 0, 1.2, 1.2);
         } else if (w.mode === 'streak') {
           const x = (q.x + W * 2 + t * (80 + n * 30) * 1.6) % W;
-          const y = (q.y + 450 + t * 70) % 450;
+          const y = (q.y + YB + t * 70) % YB;
           c.strokeStyle = w.color;
           c.globalAlpha = 0.4 + Math.sin(q.a + t * 3) * 0.3;
           c.lineWidth = 1 + n * 0.5;
@@ -235,7 +255,7 @@ class Scenery {
           c.fillRect(x | 0, y | 0, 1.6, 1.6);
         } else if (w.mode === 'fall') {
           const x = (q.x + Math.sin(q.a + t * 1.4) * 20 + t * 10) % W;
-          const y = (q.y + 450 + t * (26 + n * 14)) % 450;
+          const y = (q.y + YB + t * (26 + n * 14)) % YB;
           c.fillStyle = w.color;
           c.globalAlpha = 0.45 + Math.sin(q.a + 2 * t) * 0.35;
           c.save();
@@ -247,7 +267,7 @@ class Scenery {
         } else {
           // rise：从地面缓缓升起的余烬/鬼火/金尘
           const x = (q.x + t * 7 + Math.cos(q.a + t) * 14) % W;
-          const y = (q.y + 446 - ((t * w.speed * n) % 446)) % 450;
+          const y = (q.y + YB - 4 - ((t * w.speed * n) % (YB - 4))) % YB;
           c.fillStyle = w.color;
           c.globalAlpha = 0.42 + Math.sin(q.a + 2.4 * t) * 0.4;
           c.fillRect(x | 0, y | 0, n * w.size * 0.5, n * w.size * 0.5);
@@ -267,7 +287,7 @@ class Scenery {
         c.lineWidth = 0.52;
         for (let k = 0; k < 3; k++) {
           const x = (q.x + 6200 + k * 179 - ((t * 110) % W)) % W,
-            y = (q.y + 394 * k + t * 240 * n) % 434;
+            y = (q.y + 394 * k + t * 240 * n) % (FLOOR + 8);
           c.beginPath();
           c.moveTo(x, y);
           c.lineTo(x - 4, y + n * 5);
@@ -275,22 +295,22 @@ class Scenery {
         }
       } else if (id === 2) {
         c.fillStyle = '#ffffffbd';
-        const y = (q.y + t * n * 13) % 436,
+        const y = (q.y + t * n * 13) % (FLOOR + 10),
           x = q.x + Math.sin(q.a + t) * 9;
         c.fillRect(x | 0, y | 0, n * 0.68, n * 0.68);
-        c.fillRect(((x + 341) % W) | 0, ((y + 147) % 436) | 0, 1.5, 1.5);
+        c.fillRect(((x + 341) % W) | 0, ((y + 147) % (FLOOR + 10)) | 0, 1.5, 1.5);
       } else if (id === 7) {
         // 太虚：缓缓上升的星屑与斜落的光尘
         const x = (q.x + t * 9 + Math.cos(q.a + t) * 15) % W;
-        const y = (q.y + 446 - ((t * 15 * n) % 446)) % 450;
+        const y = (q.y + YB - 4 - ((t * 15 * n) % (YB - 4))) % YB;
         c.fillStyle = ember;
         c.globalAlpha = 0.42 + Math.sin(q.a + 2 * t) * 0.42;
         c.fillRect(x | 0, y | 0, n * 0.9, n * 0.9);
         c.globalAlpha = 0.5;
-        c.fillRect(((x + 290 + t * 24) % W) | 0, (y + 120) % 450, 1, 6 + n * 2);
+        c.fillRect(((x + 290 + t * 24) % W) | 0, (y + 120) % YB, 1, 6 + n * 2);
       } else {
         const x = (q.x + t * 7 + Math.cos(q.a + t) * 13) % W;
-        const y = (q.y + 446 - ((t * (id === 4 || id === 6 ? 31 : 8) * n) % 446)) % 450;
+        const y = (q.y + YB - 4 - ((t * (id === 4 || id === 6 ? 31 : 8) * n) % (YB - 4))) % YB;
         c.fillStyle = ember;
         c.globalAlpha = 0.54 + Math.sin(q.a + 3 * t) * 0.44;
         c.fillRect(x | 0, y | 0, 2, id === 4 || id === 6 ? n * 1.6 : 2);
@@ -298,7 +318,7 @@ class Scenery {
           // 无间：下坠的灰烬
           c.fillStyle = '#d8c3c8';
           c.globalAlpha = 0.28;
-          c.fillRect(((x + 190) % W) | 0, (y + 170 + t * 9 * n) % 450, 1.6, 1.6);
+          c.fillRect(((x + 190) % W) | 0, (y + 170 + t * 9 * n) % YB, 1.6, 1.6);
         }
       }
     }
@@ -311,6 +331,8 @@ class Scenery {
     if (h.age < 0) return;
     c.save();
     c.translate(x, FLOOR);
+    // v18：view 模式（sceneK>1）竖直方向等比放大，预警线/光柱在屏幕上保持与 v17 相同高度（地面仍对齐 FLOOR）。
+    if (VIEW_H > 540.5) c.scale(1, VIEW_H / 540);
     const teal = h.color;
     const light = '#fffbd2';
     if (t < 0) {
