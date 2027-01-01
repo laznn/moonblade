@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="theme-color" content="#140b16" />
+    <title>刃月 · 月下对决</title>
+<script>window.MOONBLADE_BUILD = 'v32';</script>
+    <link rel="icon" href="assets/crest.svg" />
+    <link rel="stylesheet" href="assets/fonts/brush.css?v=32" />
+    <link rel="stylesheet" href="style.css?v=32" />
+    <link rel="stylesheet" href="campaign.css?v=32" />
+    <link rel="stylesheet" href="ink.css?v=32" />
+    <script src="assets/bgm/bgm-bank.js?v=32" defer></script>
+    <script src="audio.js?v=32" defer></script>
+    <script src="campaign.js?v=32" defer></script>
+  <script src="story.js?v=32" defer></script>
+    <script src="duel.js?v=32" defer></script>
+    <script src="scenes.js?v=32" defer></script>
+    <script src="stage.js?v=32" defer></script>
+    <script src="forge.js?v=32" defer></script>
+    <script src="training.js?v=32" defer></script>
+    <script src="game.js?v=32" defer></script>
+  </head>
+  <body>
+    <main id="game" aria-label="刃月，月下对决" data-phase="loading">
+      <section id="arena" aria-label="对战场地">
+        <div id="world">
+          <canvas id="landscape" width="1672" height="941" aria-hidden="true"></canvas>
+          <div class="shading"></div>
+          <canvas width="960" height="540" id="action" aria-label="白夜与赤鬼的月下决斗"></canvas>
+          <div id="flash"></div>
+        </div>
+        <div id="mind" hidden><span></span><i></i></div><div id="turn"></div>
+        <div id="hud">
+          <div class="fighter hero">
+            <div class="portrait"><div></div></div>
+            <div class="status">
+              <div class="info">
+                <b>白夜</b><span class="badge">1P</span
+                ><span class="weapon" id="hero-weapon" title="当前武器（Q / E 切换）"></span
+                ><button id="route" title="选择关卡 (G)" aria-label="选择关卡">
+                  <span id="place"></span> 选关 ▾
+                </button>
+              </div>
+              <div
+                class="life"
+                role="meter"
+                aria-label="白夜生命值"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="100"
+              >
+                <div class="track"><i></i><em></em></div>
+              </div>
+              <div class="below">
+                <div class="stack">
+                  <div
+                    class="power"
+                    role="meter"
+                    aria-label="白夜剑气"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="33"
+                  >
+                    <div></div>
+                  </div>
+                  <div
+                    class="gauge posture"
+                    role="meter"
+                    aria-label="白夜架势"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="0"
+                  >
+                    <i></i>
+                  </div>
+                  <div
+                    class="gauge stamina"
+                    role="meter"
+                    aria-label="白夜精力"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="100"
+                  >
+                    <i></i>
+                  </div>
+                </div>
+                <div
+                  class="potions"
+                  id="potions"
+                  role="button"
+                  tabindex="0"
+                  title="药水（R）：完整喝药动作结束后回复 50 生命值"
+                  aria-label="药水 2/2"
+                >
+                  <span class="potion-key" aria-hidden="true">R</span
+                  ><span class="vials" id="vials" aria-hidden="true"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="clock">
+            <svg class="frame" viewBox="0 0 152 96" fill="none" aria-hidden="true">
+              <path
+                d="M0 34h13L45 2h62l32 32h13v19h-13l-32 32H45L13 53H0Z"
+                fill="#100b17"
+                stroke="#100b17"
+                stroke-width="5"
+              />
+              <path d="M0 34h13L45 2h62l32 32h13M0 53h13l32 32h62l32-32h13" stroke="#b77542" stroke-width="3" />
+              <path d="M15 34 46 3h60l31 31M15 53l30 30h62l30-30" stroke="#ffdf95" stroke-width="2" />
+              <path d="M21 34 48 8h56l27 26M21 53l27 25h56l27-25" stroke="#905639" stroke-width="1.5" />
+              <path d="m16 36 7 8-7 7-7-7Zm120 0 7 8-7 7-7-7Z" fill="#f5bd62" />
+            </svg>
+            <canvas id="time" width="31" height="19" role="timer" aria-label="剩余99秒"></canvas>
+            <div id="round">第1关</div>
+          </div>
+          <div class="fighter rival">
+            <div class="portrait">
+              <div><canvas id="face" width="100" height="100" hidden></canvas></div>
+            </div>
+            <div class="status">
+              <div class="info"><b>赤鬼</b><span class="badge">CPU</span><span class="weapon" id="rival-weapon" hidden></span><span id="boss-stage"></span></div>
+              <div
+                class="life"
+                role="meter"
+                aria-label="赤鬼生命值"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="100"
+              >
+                <div class="track"><i></i><em></em></div>
+              </div>
+              <div class="below">
+                <div class="stack">
+                  <div
+                    class="power"
+                    role="meter"
+                    aria-label="赤鬼剑气"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="33"
+                  >
+                    <div></div>
+                  </div>
+                  <div
+                    class="gauge posture"
+                    role="meter"
+                    aria-label="赤鬼架势"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="0"
+                  >
+                    <i></i>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="messages" aria-live="polite"></div>
+        <div id="combo" hidden></div>
+        <div id="style-meter" hidden aria-live="off">
+          <span class="sm-rank">C</span>
+          <div class="sm-body">
+            <b class="sm-name">斩</b>
+            <i class="sm-bar"></i>
+            <small class="sm-buff"></small>
+          </div>
+        </div>
+        <div id="signal" hidden></div>
+        <button id="begin" class="ink" hidden>
+          <span class="begin-title"><i></i>开战<i></i></span>
+          <span class="begin-hint">按任意键开始</span>
+        </button>
+        <div id="announcement" class="ink" aria-live="assertive" hidden></div>
+        <div id="loading">拔刀中<span>...</span></div>
+        <aside id="coach" hidden aria-label="训练教学">
+          <div class="coach-head">
+            <b id="coach-title"></b>
+            <span id="coach-progress"></span>
+          </div>
+          <p id="coach-desc"></p>
+          <p class="coach-goal"><em>目标</em><span id="coach-goal"></span></p>
+          <div class="coach-actions">
+            <button id="coach-skip">跳过本课</button>
+            <button id="coach-end">结束训练</button>
+          </div>
+          <div id="coach-toast" hidden></div>
+        </aside>
+      </section>
+      <div id="deck">
+        <div id="keys" aria-label="战斗操作">
+          <div class="binding"><button data-key="left">A</button><button data-key="right">D</button>移动</div>
+          <div class="binding"><button data-key="jump">W</button>跳跃</div>
+          <div class="binding"><button data-key="slash">J</button>斩击</div>
+          <div class="binding skill"><button data-key="skill">U</button>战技</div>
+          <div class="binding"><button data-key="block">K</button>格挡</div>
+          <div class="binding"><button data-key="dash">L</button>闪避</div>
+          <div class="binding"><button data-key="charge">S</button>蓄力</div>
+          <div class="binding potion"><button data-key="potion">R</button>药水</div>
+          <div class="binding ultimate"><button data-key="ult">空格</button>奥义</div>
+        </div>
+        <div id="tools">
+          <button id="sound" aria-label="关闭声音" title="关闭声音 (M)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 9h4V7h2V5h2V3h2v18h-2v-2H8v-2H6v-2H2Z" />
+              <path
+                class="on"
+                d="M14 8h2v2h2v4h-2v2h-2v-2h2v-4h-2Zm3-5h2v2h2v3h2v8h-2v3h-2v2h-2v-2h2v-3h2V8h-2V5h-2Z"
+              />
+              <path class="off" d="M14 8h2v2h2v2h-2v2h-2v2h2v-2h2v-2h2v2h2v2h2v-2h-2v-2h-2v-2h2V8h-2v2h-2V8Z" />
+            </svg>
+          </button>
+          <button id="pause" aria-label="暂停" title="暂停 (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h5v16H5zm9 0h5v16h-5z" /></svg>
+          </button>
+          <button id="full" aria-label="全屏" title="全屏 (F)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="on" d="M2 2h8v3H5v5H2zm12 0h8v8h-3V5h-5zM2 14h3v5h5v3H2zm17 0h3v8h-8v-3h5z" />
+              <path class="off" d="M7 2h3v8H2V7h5zm7 0h3v5h5v3h-8zM2 14h8v8H7v-5H2zm12 0h8v3h-5v5h-3z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="touchpad" aria-label="触屏控制">
+        <div class="move">
+          <button data-key="left" aria-label="向左">◀</button
+          ><button data-key="right" aria-label="向右">▶</button>
+          <button data-key="jump" aria-label="跳跃">▲</button>
+        </div>
+        <div class="moves">
+          <button data-key="dash">闪</button><button data-key="block">防</button>
+          <button data-key="charge">蓄</button><button data-key="skill">技</button
+          ><button data-key="slash">斩</button><button data-key="ult">奥义</button>
+        </div>
+      </div>
+      <div id="overlay" hidden>
+        <div class="sheet" role="dialog" aria-labelledby="headline" aria-modal="true">
+          <div class="eyebrow" id="subtitle"></div>
+          <h1 id="headline"></h1>
+          <div id="score"></div>
+          <div id="tips"></div>
+          <div class="options">
+            <button id="go"></button>
+            <button id="overlay-story" title="故事 · 月落（T）">故事</button>
+            <button id="pause-codex" title="武器图鉴与战斗说明 (H)">武器图鉴</button>
+            <button id="restart">重新对战</button>
+            <button id="choose">选择关卡</button>
+            <button id="home">返回主页</button>
+          </div>
+        </div>
+      </div>
+      <div id="map" hidden>
+        <section class="sheet" role="dialog" aria-modal="true" aria-label="选择关卡">
+          <div class="eyebrow" id="progress"></div>
+          <h1>选择关卡</h1>
+          <div id="chapters"></div>
+          <div class="weapon-bar">
+            <div class="weapon-bar-head">
+              <b>武器</b><span id="weapon-info"></span>
+              <button id="map-codex" class="weapon-codex-btn" title="武器图鉴与战斗说明 (H)">图鉴</button>
+            </div>
+            <div id="weapons"></div>
+          </div>
+          <div class="seal-bar">
+            <div class="seal-bar-head">
+              <b>刀铭</b><span id="map-seal-info">任选 2 枚护符构筑流派（实时生效）</span>
+            </div>
+            <div id="map-seals"></div>
+          </div>
+          <div class="options">
+            <button id="back">返回</button>
+            <button id="homeMap">返回主页</button>
+          </div>
+        </section>
+      </div>
+      <div id="codex" hidden>
+        <section class="codex-panel" role="dialog" aria-modal="true" aria-labelledby="codex-title">
+          <header class="codex-head">
+            <div class="codex-heading">
+              <div class="codex-eyebrow">刃月 · 图鉴与说明</div>
+              <h1 id="codex-title">武器图鉴 · 战斗说明</h1>
+            </div>
+            <button id="codex-close" class="codex-close" aria-label="关闭图鉴" title="关闭 (Esc / H)">×</button>
+          </header>
+          <nav class="codex-tabs" role="tablist" aria-label="图鉴分类">
+            <button class="codex-tab on" data-codex-tab="weapons" role="tab" aria-selected="true" aria-controls="codex-weapons">
+              武器 <em id="codex-weapons-count">18</em>
+            </button>
+            <button class="codex-tab" data-codex-tab="bosses" role="tab" aria-selected="false" aria-controls="codex-bosses">
+              Boss 节奏 <em id="codex-bosses-count">16</em>
+            </button>
+            <button class="codex-tab" data-codex-tab="mechanics" role="tab" aria-selected="false" aria-controls="codex-mechanics">
+              战斗机制
+            </button>
+            <span class="codex-tabs-meta" id="codex-meta"></span>
+          </nav>
+          <div class="codex-body" id="codex-body" tabindex="0" aria-label="图鉴内容，可滚动">
+            <div class="codex-page" data-codex-page="weapons" id="codex-weapons" role="tabpanel"></div>
+            <div class="codex-page" data-codex-page="bosses" id="codex-bosses" role="tabpanel" hidden></div>
+            <div class="codex-page" data-codex-page="mechanics" id="codex-mechanics" role="tabpanel" hidden></div>
+          </div>
+          <footer class="codex-foot">
+            <span><kbd>H</kbd> 开关图鉴 · <kbd>Esc</kbd> 关闭 · 滚轮 / 方向键滚动 · 图鉴打开时不会触发战斗输入</span>
+            <button id="codex-close-foot" class="codex-foot-close">关闭图鉴</button>
+          </footer>
+        </section>
+      </div>
+      <div id="story" hidden>
+        <section class="story-panel" role="dialog" aria-modal="true" aria-labelledby="story-title">
+          <header class="story-head">
+            <div class="story-heading">
+              <div class="story-eyebrow">刃月 · 故事系统 · 十六关叙事</div>
+              <h1 id="story-title">月落</h1>
+              <p class="story-sub" id="story-sub">《刃月》十六关完整故事叙事</p>
+            </div>
+            <div class="story-head-right">
+              <span class="story-progress" id="story-progress" aria-live="polite"></span>
+              <button id="story-close" class="story-close" aria-label="关闭故事" title="关闭 (Esc / T)">×</button>
+            </div>
+          </header>
+          <div class="story-layout">
+            <nav id="story-nav" aria-label="故事章节"></nav>
+            <div id="story-reader" tabindex="0" aria-live="polite"></div>
+          </div>
+          <footer class="story-foot">
+            <span class="story-hint"><kbd>T</kbd> / <kbd>Esc</kbd> 关闭 · <kbd>←</kbd> / <kbd>→</kbd> 切章 · 阅读区可滚动 · 故事打开时不会触发战斗输入</span>
+            <span class="story-foot-btns">
+              <button id="story-prev" class="story-btn">← 上一章</button>
+              <button id="story-next" class="story-btn">下一章 →</button>
+              <button id="story-close-foot" class="story-btn story-btn-primary">合上故事</button>
+            </span>
+          </footer>
+        </section>
+      </div>
+      <div id="start">
+        <canvas id="panorama" width="960" height="540" aria-hidden="true"></canvas>
+        <div class="lobby">
+          <div class="brand">
+            <div class="edition"><i></i> 月 下 对 决 <i></i></div>
+            <h1>刃月<small>月落</small></h1>
+            <span id="start-eyebrow"></span>
+          </div>
+          <nav class="paths" aria-label="选择模式">
+            <button class="mode-card" data-mode="trial"><b>试剑</b><span>自由选敌 · 全兵器</span></button>
+            <button class="mode-card" data-mode="campaign"><b>闯关</b><span id="start-progress"></span></button>
+            <button class="mode-card" data-mode="training"><b>修习</b><span>基础招式 · 木桩陪练</span></button>
+          </nav>
+          <div class="tools-row"><button id="start-story">故事<span id="start-story-meta" hidden></span><span id="start-story-new" hidden></span></button><button id="start-codex">图鉴</button><button id="start-help">操作说明</button></div>
+          <div class="audio-row"><button id="start-sound" aria-label="声音开关">声音</button><button id="music-switch">配乐</button><span id="start-bgm" hidden></span></div>
+        </div>
+        <div id="preview-top">
+          <div class="chapter-line" id="act-name"></div><h2 id="boss-name"></h2>
+          <div id="boss-sub"></div>
+        </div>
+        <div id="selector">
+          <div class="sel-row">
+            <div class="choice"><button id="prev-enemy" aria-label="上一关">‹</button><label><em>对 手</em><select aria-label="试玩对手" id="enemy-pick"></select></label><button id="next-enemy" aria-label="下一关">›</button></div>
+            <div class="choice"><button id="prev-arm" aria-label="上一把">‹</button><label><em>兵 器</em><select aria-label="试玩兵器" id="arm-pick"></select></label><button id="next-arm" aria-label="下一把">›</button></div>
+            <button id="start-go" disabled>载入中…</button>
+          </div>
+          <div class="diff-row"><div class="start-diffs" role="radiogroup" aria-label="难度">
+             <button data-diff="easy">入门</button><button data-diff="normal">寻常</button><button data-diff="hard">险境</button><button data-diff="soul">修罗</button><button data-diff="shura">炼狱</button>
+          </div><div id="trial-info">试剑不写入闯关进度</div></div><span id="start-diff-hint" hidden></span>
+          <div class="seal-row"><em id="start-seal-label">刀铭 2/2</em><div id="start-seals" role="group" aria-label="刀铭护符"></div></div>
+        </div>
+        <div id="start-helpbox" class="start-helpbox" hidden>
+          <div class="help-inner">
+            <h2>操作与判定</h2>
+            <div class="help-grid">
+              <div><b>试剑</b><span>自由选关，不影响闯关进度。左右方向键换对手，Q / E 换武器。</span></div>
+              <div><b>心神</b><span>第九关起受伤、敌人觉醒都会损失心神。低于 38 出现幻视。弹反、识破、完美闪避或打破敌人架势会恢复心神。</span></div>
+              <div><b>稳身</b><span>连中数刀后敌人会稳住身形，转入整套连段；起手普通攻击打不断。先停手读招，等架势打满破势、识破或完美闪避后再反击。</span></div>
+              <div><b>A / D</b><span>左右移动</span></div>
+              <div><b>W · 空战</b><span>跳跃；空中再按 <b>W</b> 二段跳，贴近敌人头顶触发<b>踏破借力</b>（削架势并重置空连/空闪）；空中按 <b>J</b> 打出<b>二连空斩</b>（可滞空追击浮空目标），<b>S+J</b> 或第三段 <b>J</b> 下劈坠击</span></div>
+              <div><b>U / K+J · 战技</b><span>消耗 20 精力释放七大兵器家族专属战技（居合·断月 / 回风·返羽 / 金刚·崩山 / 影袭·乱刃 / 冥锁·夺魂 / 贯月·龙突 / 满弓·穿云），可取消普通招式后摇</span></div>
+              <div><b>Q / E · 流转易武</b><span>命中或收招瞬间切换兵器触发<b>流转</b>：瞬间取消后摇、回复精力与剑气，直接衔接另一把兵器的连段</span></div>
+              <div><b>K · 连弹与破绽</b><span>格挡与弹反（长按不再误触冷却，可顺畅连续弹反多段连击）；<b>弹反连段末招或慢刀</b>会震退对手打开金色<b>弹反破绽</b>，立即按 <b>J</b> 反击斩；弹反移动法阵可触发<b>返波反杀</b></span></div>
+              <div><b>虚血回夺 · 斩意</b><span>受击后的血条金色残影为<b>虚血</b>（3.6 秒内命中、弹反或识破即可吸回失去的生命）；多变进攻与精准防反会提升<b>斩意（D → SS 刃月）</b>，高阶位提供回精、破势与剑气加速</span></div>
+              <div><b>刀铭构筑</b><span>开始页与选关界面可任选 2 枚<b>刀铭</b>护符（血月/苇名/流影/燕返/金刚/残心），自由定制魂系防反或高速连招流派</span></div>
+              <div><b>S · 极意蓄力</b><span>蓄力时可微调身位，中段起自带霸体；刀锋闪出<b>金光瞬间松开 S</b> 触发<b>极意蓄力斩</b>（高伤、高破势、破防）</span></div>
+              <div><b>空格 · 奥义</b><span>剑气满后释放奥义（起手带短暂霸体减伤，出刀才消耗剑气；若起手被打断会返还 72 剑气，不再白白清空）</span></div>
+              <div><b>R · 药水</b><span>战斗中按 <b>R</b> 或点击右上药瓶：进入完整喝药动作（约 0.75 秒），<b>动作结束才回复 50 生命（30→80）并扣 1 瓶</b>；期间不能攻防移动，受击会打断（不扣瓶、不回血）；不耗能量；<b>L1 起 2 瓶，L4 / L8 / L12 / L16 各 +1 → 3 / 4 / 5 / 6 瓶</b>；<b>每关 / 重试 / 下一关回满</b>；满血 / 空瓶只提示不进动作；训练 2 瓶；暂停 / 结算时 R 仍是重试本关</span></div>
+              <div><b>一闪 · 太刀奥义</b><span>「月影一闪」：瞬身到敌人背后，0.13 秒后极细银白横断斩落——消失残影 → 背后白夜剪影 → 极细横断 → 延迟斜十字 / 月环 + 慢镜；题字「一闪」；霜月 / 雷切的同名奥义不瞬移，各自题字「霜月·寒」「雷切·奔雷」</span></div>
+              <div><b>绕背 / 瞬移</b><span>敌人<b>还没挥出</b>（起手阶段）的招会转向追踪并打到背后的你（有轻微转向提示）；<b>已经挥出</b>（攻击 / 收招阶段）的招保持原朝向落空——闪身斩、一闪与绕背的收益；连段下一招会重新面向你</span></div>
+              <div><b>看招</b><span>先观察出手节奏。对方停一拍可能在等你翻滚，别急着交第二次闪避。</span></div>
+              <div><b>巨型 Boss</b><span>大 Boss（约 1.25× 以上）攻击时先画 Boss 再画白夜——<b>白夜始终可见</b>；L16 场景 1.5× 拉远后整场可见、头顶不再顶到 HUD；HUD 在最上层可读可点</span></div>
+              <div><b>巨型异兽</b><span>翅膀、光轮和飘带是装饰。看对方的兵刃、起手和头顶的字判断该往哪躲。</span></div>
+              <div><b>持械</b><span>Q / E 切换兵器。试剑界面可预览站姿，图鉴可看每把兵器的招式和被动。</span></div>
+              <div><b>应变</b><span>贴身压制、远离对手或持续防守都可能引来不同的连段。H 打开图鉴查看对手的招式。</span></div>
+              <div><b>武器</b><span>白夜初始携带太刀与折扇；击败每关敌人可夺其兵器（共 18 把，连段/特效/被动/奥义皆不同）；<b>Q / E</b> 或选关界面切换</span></div>
+              <div><b>单局制</b><span>闯关每关只打一局：打赢即结算 / 下一关，落败直接重打本关，<b>一局定胜负</b>；训练模式不结算胜负</span></div>
+              <div><b>H 图鉴</b><span>打开「武器图鉴 · 战斗说明」：18 把武器被动与持械姿态、16 关 Boss 节奏表（含执念短句）、架势/快慢刀/连招/后段升级机制；开始页、暂停、选关均可打开</span></div>
+              <div><b>T · 故事</b><span>打开「月落」故事系统：<b>序幕 + 四幕 + 16 章 + 终章</b>；<b>每通关一关解锁对应一章</b>（第 N 章 = 击败第 N 关后解锁），终章「月落」= 通关第十六关后解锁；已读 / 未读「新」角标；开始页、暂停、结算、战斗中（先暂停）均可打开；<kbd>←</kbd> / <kbd>→</kbd> 切章，<kbd>Esc</kbd> / <kbd>T</kbd> 关闭；故事打开时不会触发战斗输入</span></div>
+              <div><b>叙事 · 夺武与一闪</b><span>你赢一次，就多背一个人的人生——每关胜利「<b>收下〈兵器〉· 替〈Boss 名〉签收了那一夜</b>」；被借走结局的人被固定在最痛的一夜，夺其兵器即替他「签收」结局；太刀「<b>一闪</b>」是唯一不属于契约的招：瞬身背后、极细一线，替自己了结一笔账；<b>单局制</b> = 每个被借走的结局只能重演一遍，输了重打本关，是白夜自己不肯松手</span></div>
+              <div><b>Esc / P</b><span>暂停；<b>H</b> 图鉴；<b>T</b> 故事；<b>M</b> 声音；<b>F</b> 全屏；<b>G</b> 选关（可换武器）；战斗中 <b>R</b> 喝药水，暂停 / 结算时 <b>R</b> = 重试本关</span></div>
+            </div>
+            <h2>架势 · 快慢刀 · 节奏</h2>
+            <div class="help-grid">
+              <div><b>敌方架势</b><span>Boss 架势上限 140（L1）→ 420（L16）；普攻涨得慢，弹反/识破/破防涨得多；打满 = <b>破势</b> → 长僵直 2.3–3.4 秒、受伤 +50%，按 J 可处决</span></div>
+              <div><b>己方架势</b><span>普通格挡会涨，弹反回复约一半，识破回 20；打满会短暂失衡（0.95 秒）并更易受伤——别只龟缩格挡</span></div>
+              <div><b>快慢刀</b><span>L1–L5 无快慢刀；L6 起出现；L16 极快+极慢七连。快刀起手 0.12–0.16 秒；慢刀长蓄力 0.76–0.98 秒、霸体、带「破/突」，可弹反/闪避/识破，别用格挡硬吃</span></div>
+              <div><b>Boss 节奏</b><span>每个 Boss 有独立节奏型（A=出手，_=1 拍停顿）；同一套连招的出手间隔按节奏型拉开，看清拍子再弹反；详见 H 图鉴「Boss 节奏」</span></div>
+              <div><b>拉开距离</b><span>L2 起每打完两套连段，Boss 会按各关方式后撤（后跃 / 后滑 / 重步 / 瞬移），再接本关配置的突进连招；L1 赤鬼保持纯近身。</span></div>
+              <div><b>敌人头上的字</b><span><b>破</b> 破防/霸体：普通格挡会被震开，用弹反/闪避；<b>突</b> 突刺：前 L 识破最佳；<b>投</b> 擒拿：只能闪避/跳开；<b>反</b> 弹反反击：按 K 弹反或 L 闪开</span></div>
+              <div><b>同时出刀</b><span>双方刀锋同时命中时按正常伤害结算，可能互相换血；不会互相震开，也没有额外的追击窗口。</span></div>
+              <div><b>打击感</b><span>命中瞬间顿帧、目标白闪、身体视觉后坐、方向刃痕与命中冲击环；重击/弹反/识破/破势/处决有更强的镜头冲击与慢动作；完美闪避有更长的交互节拍</span></div>
+              <div><b>被动</b><span>18 把武器各有专属被动（吸血、连击增伤、连珠、机括等）；暂停与图鉴可见，换武器会重置连段与被动计数</span></div>
+            </div>
+            <button id="start-help-close" class="start-ghost">关闭</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

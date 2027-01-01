@@ -1,0 +1,2293 @@
+{
+ "version": 1,
+ "sr": 44100,
+ "bits": 16,
+ "channels": 1,
+ "count": 252,
+ "files": {
+  "swing_amaterasu": "swing_amaterasu.wav",
+  "swing_amaterasu_heavy": "swing_amaterasu_heavy.wav",
+  "swing_eclipse": "swing_eclipse.wav",
+  "swing_eclipseTrue": "swing_eclipseTrue.wav",
+  "swing_eclipseTrue_heavy": "swing_eclipseTrue_heavy.wav",
+  "swing_eclipse_heavy": "swing_eclipse_heavy.wav",
+  "swing_fan": "swing_fan.wav",
+  "swing_fan_heavy": "swing_fan_heavy.wav",
+  "swing_gokuen": "swing_gokuen.wav",
+  "swing_gokuen_heavy": "swing_gokuen_heavy.wav",
+  "swing_karasu": "swing_karasu.wav",
+  "swing_karasu_heavy": "swing_karasu_heavy.wav",
+  "swing_katana": "swing_katana.wav",
+  "swing_katana_heavy": "swing_katana_heavy.wav",
+  "swing_kyuyu": "swing_kyuyu.wav",
+  "swing_kyuyu_heavy": "swing_kyuyu_heavy.wav",
+  "swing_meiyaku": "swing_meiyaku.wav",
+  "swing_meiyaku_heavy": "swing_meiyaku_heavy.wav",
+  "swing_onibi": "swing_onibi.wav",
+  "swing_onibi_heavy": "swing_onibi_heavy.wav",
+  "swing_onimaru": "swing_onimaru.wav",
+  "swing_onimaru_heavy": "swing_onimaru_heavy.wav",
+  "swing_raikiri": "swing_raikiri.wav",
+  "swing_raikiri_heavy": "swing_raikiri_heavy.wav",
+  "swing_rekkigan": "swing_rekkigan.wav",
+  "swing_rekkigan_heavy": "swing_rekkigan_heavy.wav",
+  "swing_ryusei": "swing_ryusei.wav",
+  "swing_ryusei_heavy": "swing_ryusei_heavy.wav",
+  "swing_shimohane": "swing_shimohane.wav",
+  "swing_shimohane_heavy": "swing_shimohane_heavy.wav",
+  "swing_shimotsuki": "swing_shimotsuki.wav",
+  "swing_shimotsuki_heavy": "swing_shimotsuki_heavy.wav",
+  "swing_suzaku": "swing_suzaku.wav",
+  "swing_suzaku_heavy": "swing_suzaku_heavy.wav",
+  "swing_yofukuro": "swing_yofukuro.wav",
+  "swing_yofukuro_heavy": "swing_yofukuro_heavy.wav",
+  "eswing_amaterasu": "eswing_amaterasu.wav",
+  "eswing_eclipse": "eswing_eclipse.wav",
+  "eswing_eclipseTrue": "eswing_eclipseTrue.wav",
+  "eswing_fan": "eswing_fan.wav",
+  "eswing_gokuen": "eswing_gokuen.wav",
+  "eswing_karasu": "eswing_karasu.wav",
+  "eswing_katana": "eswing_katana.wav",
+  "eswing_kyuyu": "eswing_kyuyu.wav",
+  "eswing_meiyaku": "eswing_meiyaku.wav",
+  "eswing_onibi": "eswing_onibi.wav",
+  "eswing_onimaru": "eswing_onimaru.wav",
+  "eswing_raikiri": "eswing_raikiri.wav",
+  "eswing_rekkigan": "eswing_rekkigan.wav",
+  "eswing_ryusei": "eswing_ryusei.wav",
+  "eswing_shimohane": "eswing_shimohane.wav",
+  "eswing_shimotsuki": "eswing_shimotsuki.wav",
+  "eswing_suzaku": "eswing_suzaku.wav",
+  "eswing_yofukuro": "eswing_yofukuro.wav",
+  "hit_amaterasu_heavy": "hit_amaterasu_heavy.wav",
+  "hit_amaterasu_light": "hit_amaterasu_light.wav",
+  "hit_eclipseTrue_heavy": "hit_eclipseTrue_heavy.wav",
+  "hit_eclipseTrue_light": "hit_eclipseTrue_light.wav",
+  "hit_eclipse_heavy": "hit_eclipse_heavy.wav",
+  "hit_eclipse_light": "hit_eclipse_light.wav",
+  "hit_fan_heavy": "hit_fan_heavy.wav",
+  "hit_fan_light": "hit_fan_light.wav",
+  "hit_gokuen_heavy": "hit_gokuen_heavy.wav",
+  "hit_gokuen_light": "hit_gokuen_light.wav",
+  "hit_karasu_heavy": "hit_karasu_heavy.wav",
+  "hit_karasu_light": "hit_karasu_light.wav",
+  "hit_katana_heavy": "hit_katana_heavy.wav",
+  "hit_katana_light": "hit_katana_light.wav",
+  "hit_kyuyu_heavy": "hit_kyuyu_heavy.wav",
+  "hit_kyuyu_light": "hit_kyuyu_light.wav",
+  "hit_meiyaku_heavy": "hit_meiyaku_heavy.wav",
+  "hit_meiyaku_light": "hit_meiyaku_light.wav",
+  "hit_onibi_heavy": "hit_onibi_heavy.wav",
+  "hit_onibi_light": "hit_onibi_light.wav",
+  "hit_onimaru_heavy": "hit_onimaru_heavy.wav",
+  "hit_onimaru_light": "hit_onimaru_light.wav",
+  "hit_raikiri_heavy": "hit_raikiri_heavy.wav",
+  "hit_raikiri_light": "hit_raikiri_light.wav",
+  "hit_rekkigan_heavy": "hit_rekkigan_heavy.wav",
+  "hit_rekkigan_light": "hit_rekkigan_light.wav",
+  "hit_ryusei_heavy": "hit_ryusei_heavy.wav",
+  "hit_ryusei_light": "hit_ryusei_light.wav",
+  "hit_shimohane_heavy": "hit_shimohane_heavy.wav",
+  "hit_shimohane_light": "hit_shimohane_light.wav",
+  "hit_shimotsuki_heavy": "hit_shimotsuki_heavy.wav",
+  "hit_shimotsuki_light": "hit_shimotsuki_light.wav",
+  "hit_suzaku_heavy": "hit_suzaku_heavy.wav",
+  "hit_suzaku_light": "hit_suzaku_light.wav",
+  "hit_yofukuro_heavy": "hit_yofukuro_heavy.wav",
+  "hit_yofukuro_light": "hit_yofukuro_light.wav",
+  "beam": "beam.wav",
+  "charge_release": "charge_release.wav",
+  "charge_start": "charge_start.wav",
+  "counter_hit": "counter_hit.wav",
+  "counter_swing": "counter_swing.wav",
+  "dive_swing": "dive_swing.wav",
+  "empty": "empty.wav",
+  "eswing_riposte": "eswing_riposte.wav",
+  "execute_hit": "execute_hit.wav",
+  "execute_swing": "execute_swing.wav",
+  "fanout": "fanout.wav",
+  "frostwave": "frostwave.wav",
+  "grab_windup": "grab_windup.wav",
+  "hit_arrow": "hit_arrow.wav",
+  "hit_fan": "hit_fan.wav",
+  "hit_fan_return": "hit_fan_return.wav",
+  "hit_ult": "hit_ult.wav",
+  "hit_wave": "hit_wave.wav",
+  "infernowave": "infernowave.wav",
+  "tired": "tired.wav",
+  "ult_ready": "ult_ready.wav",
+  "zap": "zap.wav",
+  "fx_dark": "fx_dark.wav",
+  "fx_frost": "fx_frost.wav",
+  "fx_lightning": "fx_lightning.wav",
+  "fx_pull": "fx_pull.wav",
+  "fx_sun": "fx_sun.wav",
+  "hurt_grab": "hurt_grab.wav",
+  "hurt_hazard": "hurt_hazard.wav",
+  "hurt_heavy": "hurt_heavy.wav",
+  "hurt_light": "hurt_light.wav",
+  "hurt_shot": "hurt_shot.wav",
+  "hurt_ult": "hurt_ult.wav",
+  "clash": "clash.wav",
+  "eguard": "eguard.wav",
+  "eparry": "eparry.wav",
+  "guard": "guard.wav",
+  "guardbreak_enemy": "guardbreak_enemy.wav",
+  "guardbreak_player": "guardbreak_player.wav",
+  "parry": "parry.wav",
+  "perceive": "perceive.wav",
+  "slam": "slam.wav",
+  "stagger": "stagger.wav",
+  "bait": "bait.wav",
+  "blink": "blink.wav",
+  "dash_back": "dash_back.wav",
+  "dash_fwd": "dash_fwd.wav",
+  "djump": "djump.wav",
+  "edash": "edash.wav",
+  "estep": "estep.wav",
+  "evade": "evade.wav",
+  "feint": "feint.wav",
+  "jump": "jump.wav",
+  "land": "land.wav",
+  "step_a": "step_a.wav",
+  "step_b": "step_b.wav",
+  "ult_amaterasu": "ult_amaterasu.wav",
+  "ult_eclipse": "ult_eclipse.wav",
+  "ult_eclipseTrue": "ult_eclipseTrue.wav",
+  "ult_fan": "ult_fan.wav",
+  "ult_gokuen": "ult_gokuen.wav",
+  "ult_karasu": "ult_karasu.wav",
+  "ult_katana": "ult_katana.wav",
+  "ult_kyuyu": "ult_kyuyu.wav",
+  "ult_meiyaku": "ult_meiyaku.wav",
+  "ult_onibi": "ult_onibi.wav",
+  "ult_onimaru": "ult_onimaru.wav",
+  "ult_raikiri": "ult_raikiri.wav",
+  "ult_rekkigan": "ult_rekkigan.wav",
+  "ult_ryusei": "ult_ryusei.wav",
+  "ult_shimohane": "ult_shimohane.wav",
+  "ult_shimotsuki": "ult_shimotsuki.wav",
+  "ult_suzaku": "ult_suzaku.wav",
+  "ult_yofukuro": "ult_yofukuro.wav",
+  "ult_enemy_glacier": "ult_enemy_glacier.wav",
+  "ult_enemy_inferno": "ult_enemy_inferno.wav",
+  "ult_enemy_judgment": "ult_enemy_judgment.wav",
+  "ult_enemy_pierce": "ult_enemy_pierce.wav",
+  "ult_enemy_quake": "ult_enemy_quake.wav",
+  "ult_enemy_reap": "ult_enemy_reap.wav",
+  "ult_enemy_solar": "ult_enemy_solar.wav",
+  "ult_enemy_tempest": "ult_enemy_tempest.wav",
+  "ult_enemy_volley": "ult_enemy_volley.wav",
+  "cast_arrow": "cast_arrow.wav",
+  "cast_beam": "cast_beam.wav",
+  "cast_blade": "cast_blade.wav",
+  "cast_blossom": "cast_blossom.wav",
+  "cast_bolt": "cast_bolt.wav",
+  "cast_chain": "cast_chain.wav",
+  "cast_eclipse": "cast_eclipse.wav",
+  "cast_fire": "cast_fire.wav",
+  "cast_frost": "cast_frost.wav",
+  "cast_gear": "cast_gear.wav",
+  "cast_ghost": "cast_ghost.wav",
+  "cast_ice": "cast_ice.wav",
+  "cast_lava": "cast_lava.wav",
+  "cast_lily": "cast_lily.wav",
+  "cast_meteor": "cast_meteor.wav",
+  "cast_night": "cast_night.wav",
+  "cast_quake": "cast_quake.wav",
+  "cast_rain": "cast_rain.wav",
+  "cast_shard": "cast_shard.wav",
+  "cast_star": "cast_star.wav",
+  "cast_sun": "cast_sun.wav",
+  "cast_sword": "cast_sword.wav",
+  "cast_wind": "cast_wind.wav",
+  "erupt_arrow": "erupt_arrow.wav",
+  "erupt_beam": "erupt_beam.wav",
+  "erupt_blade": "erupt_blade.wav",
+  "erupt_blossom": "erupt_blossom.wav",
+  "erupt_bolt": "erupt_bolt.wav",
+  "erupt_chain": "erupt_chain.wav",
+  "erupt_eclipse": "erupt_eclipse.wav",
+  "erupt_fire": "erupt_fire.wav",
+  "erupt_frost": "erupt_frost.wav",
+  "erupt_gear": "erupt_gear.wav",
+  "erupt_ghost": "erupt_ghost.wav",
+  "erupt_ice": "erupt_ice.wav",
+  "erupt_lava": "erupt_lava.wav",
+  "erupt_lily": "erupt_lily.wav",
+  "erupt_meteor": "erupt_meteor.wav",
+  "erupt_night": "erupt_night.wav",
+  "erupt_quake": "erupt_quake.wav",
+  "erupt_rain": "erupt_rain.wav",
+  "erupt_shard": "erupt_shard.wav",
+  "erupt_star": "erupt_star.wav",
+  "erupt_sun": "erupt_sun.wav",
+  "erupt_sword": "erupt_sword.wav",
+  "erupt_wind": "erupt_wind.wav",
+  "warn_fan": "warn_fan.wav",
+  "warn_po": "warn_po.wav",
+  "warn_tou": "warn_tou.wav",
+  "warn_tu": "warn_tu.wav",
+  "awaken": "awaken.wav",
+  "awaken_final": "awaken_final.wav",
+  "death_enemy": "death_enemy.wav",
+  "death_player": "death_player.wav",
+  "dummy_reset": "dummy_reset.wav",
+  "finish": "finish.wav",
+  "pickup": "pickup.wav",
+  "reset": "reset.wav",
+  "revive": "revive.wav",
+  "round": "round.wav",
+  "start": "start.wav",
+  "swap": "swap.wav",
+  "uiDiff": "uiDiff.wav",
+  "uiFull": "uiFull.wav",
+  "uiHelpClose": "uiHelpClose.wav",
+  "uiHelpOpen": "uiHelpOpen.wav",
+  "uiHome": "uiHome.wav",
+  "uiLevel": "uiLevel.wav",
+  "uiMapClose": "uiMapClose.wav",
+  "uiMapOpen": "uiMapOpen.wav",
+  "uiMode": "uiMode.wav",
+  "uiNext": "uiNext.wav",
+  "uiPause": "uiPause.wav",
+  "uiResume": "uiResume.wav",
+  "uiRetry": "uiRetry.wav",
+  "uiSkip": "uiSkip.wav",
+  "uiSoundOff": "uiSoundOff.wav",
+  "uiSoundOn": "uiSoundOn.wav",
+  "uiStart": "uiStart.wav"
+ },
+ "meta": {
+  "swing_amaterasu": {
+   "dur": 0.42,
+   "peak": -5.4,
+   "rms": -21.73,
+   "group": "swing",
+   "desc": "日轮：金鸣破空 + 日辉钟磬（轻/普通挥砍）"
+  },
+  "swing_amaterasu_heavy": {
+   "dur": 0.588,
+   "peak": -4,
+   "rms": -18.71,
+   "group": "swing",
+   "desc": "日轮：金鸣破空 + 日辉钟磬（重招挥砍：更沉更久）"
+  },
+  "swing_eclipse": {
+   "dur": 0.44,
+   "peak": -5.4,
+   "rms": -18.24,
+   "group": "swing",
+   "desc": "蚀日剑：暗能风压 + 低鸣钟磬（轻/普通挥砍）"
+  },
+  "swing_eclipseTrue": {
+   "dur": 0.488,
+   "peak": -5.4,
+   "rms": -19.21,
+   "group": "swing",
+   "desc": "蚀日神剑：暗金风压 + 钟鸣 + 日辉（轻/普通挥砍）"
+  },
+  "swing_eclipseTrue_heavy": {
+   "dur": 0.68,
+   "peak": -4,
+   "rms": -16.66,
+   "group": "swing",
+   "desc": "蚀日神剑：暗金风压 + 钟鸣 + 日辉（重招挥砍：更沉更久）"
+  },
+  "swing_eclipse_heavy": {
+   "dur": 0.608,
+   "peak": -4,
+   "rms": -18.47,
+   "group": "swing",
+   "desc": "蚀日剑：暗能风压 + 低鸣钟磬（重招挥砍：更沉更久）"
+  },
+  "swing_fan": {
+   "dur": 0.38,
+   "peak": -5.4,
+   "rms": -22.43,
+   "group": "swing",
+   "desc": "扇子：布面/纸面扑风 + 羽片轻响 + 扇骨轻弹（轻/普通挥砍）"
+  },
+  "swing_fan_heavy": {
+   "dur": 0.508,
+   "peak": -4,
+   "rms": -19.72,
+   "group": "swing",
+   "desc": "扇子：布面/纸面扑风 + 羽片轻响 + 扇骨轻弹（重招挥砍：更沉更久）"
+  },
+  "swing_gokuen": {
+   "dur": 0.538,
+   "peak": -5.4,
+   "rms": -17.93,
+   "group": "swing",
+   "desc": "狱炎：鬼金棒重风 + 火焰呼啸 + 余烬（轻/普通挥砍）"
+  },
+  "swing_gokuen_heavy": {
+   "dur": 0.7,
+   "peak": -4,
+   "rms": -19.02,
+   "group": "swing",
+   "desc": "狱炎：鬼金棒重风 + 火焰呼啸 + 余烬（重招挥砍：更沉更久）"
+  },
+  "swing_karasu": {
+   "dur": 0.4,
+   "peak": -5.4,
+   "rms": -18.83,
+   "group": "swing",
+   "desc": "鸦羽：双短刃两声叠斩 + 羽片暗风（轻/普通挥砍）"
+  },
+  "swing_karasu_heavy": {
+   "dur": 0.548,
+   "peak": -4,
+   "rms": -18.26,
+   "group": "swing",
+   "desc": "鸦羽：双短刃两声叠斩 + 羽片暗风（重招挥砍：更沉更久）"
+  },
+  "swing_katana": {
+   "dur": 0.38,
+   "peak": -5.4,
+   "rms": -22.81,
+   "group": "swing",
+   "desc": "太刀：干净利落的钢刃破空，带短促刀鸣（轻/普通挥砍）"
+  },
+  "swing_katana_heavy": {
+   "dur": 0.548,
+   "peak": -4,
+   "rms": -19.35,
+   "group": "swing",
+   "desc": "太刀：干净利落的钢刃破空，带短促刀鸣（重招挥砍：更沉更久）"
+  },
+  "swing_kyuyu": {
+   "dur": 0.608,
+   "peak": -5.4,
+   "rms": -18.09,
+   "group": "swing",
+   "desc": "九幽：战锤最重的低频砸风 + 闷雷（轻/普通挥砍）"
+  },
+  "swing_kyuyu_heavy": {
+   "dur": 0.78,
+   "peak": -4,
+   "rms": -15.78,
+   "group": "swing",
+   "desc": "九幽：战锤最重的低频砸风 + 闷雷（重招挥砍：更沉更久）"
+  },
+  "swing_meiyaku": {
+   "dur": 0.46,
+   "peak": -5.4,
+   "rms": -21.6,
+   "group": "swing",
+   "desc": "冥狱：锁链哗啦 + 镰刃横扫（轻/普通挥砍）"
+  },
+  "swing_meiyaku_heavy": {
+   "dur": 0.628,
+   "peak": -4,
+   "rms": -19.28,
+   "group": "swing",
+   "desc": "冥狱：锁链哗啦 + 镰刃横扫（重招挥砍：更沉更久）"
+  },
+  "swing_onibi": {
+   "dur": 0.34,
+   "peak": -5.4,
+   "rms": -22.89,
+   "group": "swing",
+   "desc": "鬼灯：长枪极锐的尖风突刺（轻/普通挥砍）"
+  },
+  "swing_onibi_heavy": {
+   "dur": 0.488,
+   "peak": -4,
+   "rms": -19.12,
+   "group": "swing",
+   "desc": "鬼灯：长枪极锐的尖风突刺（重招挥砍：更沉更久）"
+  },
+  "swing_onimaru": {
+   "dur": 0.488,
+   "peak": -5.4,
+   "rms": -20.56,
+   "group": "swing",
+   "desc": "鬼丸：大太刀沉重风压 + 低沉兽吼震鸣（轻/普通挥砍）"
+  },
+  "swing_onimaru_heavy": {
+   "dur": 0.668,
+   "peak": -4,
+   "rms": -18.13,
+   "group": "swing",
+   "desc": "鬼丸：大太刀沉重风压 + 低沉兽吼震鸣（重招挥砍：更沉更久）"
+  },
+  "swing_raikiri": {
+   "dur": 0.4,
+   "peak": -5.4,
+   "rms": -21.03,
+   "group": "swing",
+   "desc": "雷切：雷刃破空 + 电弧噼啪（轻/普通挥砍）"
+  },
+  "swing_raikiri_heavy": {
+   "dur": 0.568,
+   "peak": -4,
+   "rms": -19.55,
+   "group": "swing",
+   "desc": "雷切：雷刃破空 + 电弧噼啪（重招挥砍：更沉更久）"
+  },
+  "swing_rekkigan": {
+   "dur": 0.488,
+   "peak": -5.4,
+   "rms": -20.56,
+   "group": "swing",
+   "desc": "裂岩：战斧沉重劈风 + 斧刃嗡鸣（轻/普通挥砍）"
+  },
+  "swing_rekkigan_heavy": {
+   "dur": 0.648,
+   "peak": -4,
+   "rms": -17.86,
+   "group": "swing",
+   "desc": "裂岩：战斧沉重劈风 + 斧刃嗡鸣（重招挥砍：更沉更久）"
+  },
+  "swing_ryusei": {
+   "dur": 0.46,
+   "peak": -5.4,
+   "rms": -21.22,
+   "group": "swing",
+   "desc": "陨星：方天戟长弧破空 + 戟刃金属鸣（轻/普通挥砍）"
+  },
+  "swing_ryusei_heavy": {
+   "dur": 0.628,
+   "peak": -4,
+   "rms": -19.91,
+   "group": "swing",
+   "desc": "陨星：方天戟长弧破空 + 戟刃金属鸣（重招挥砍：更沉更久）"
+  },
+  "swing_shimohane": {
+   "dur": 0.38,
+   "peak": -5.4,
+   "rms": -20.47,
+   "group": "swing",
+   "desc": "霜羽：弓弦震响 + 箭矢破空 + 冰晶（轻/普通挥砍）"
+  },
+  "swing_shimohane_heavy": {
+   "dur": 0.508,
+   "peak": -4,
+   "rms": -21.58,
+   "group": "swing",
+   "desc": "霜羽：弓弦震响 + 箭矢破空 + 冰晶（重招挥砍：更沉更久）"
+  },
+  "swing_shimotsuki": {
+   "dur": 0.42,
+   "peak": -5.4,
+   "rms": -21.29,
+   "group": "swing",
+   "desc": "霜月：冰刃冷风 + 冰晶碎响（轻/普通挥砍）"
+  },
+  "swing_shimotsuki_heavy": {
+   "dur": 0.568,
+   "peak": -4,
+   "rms": -20.28,
+   "group": "swing",
+   "desc": "霜月：冰刃冷风 + 冰晶碎响（重招挥砍：更沉更久）"
+  },
+  "swing_suzaku": {
+   "dur": 0.36,
+   "peak": -5.4,
+   "rms": -22.87,
+   "group": "swing",
+   "desc": "铜雀：弩机咔哒 + 弓弦 + 弩箭短促破空（轻/普通挥砍）"
+  },
+  "swing_suzaku_heavy": {
+   "dur": 0.48,
+   "peak": -4,
+   "rms": -21.39,
+   "group": "swing",
+   "desc": "铜雀：弩机咔哒 + 弓弦 + 弩箭短促破空（重招挥砍：更沉更久）"
+  },
+  "swing_yofukuro": {
+   "dur": 0.42,
+   "peak": -5.4,
+   "rms": -21.03,
+   "group": "swing",
+   "desc": "夜枭：双镰两声旋斩 + 细链（轻/普通挥砍）"
+  },
+  "swing_yofukuro_heavy": {
+   "dur": 0.568,
+   "peak": -4,
+   "rms": -19.19,
+   "group": "swing",
+   "desc": "夜枭：双镰两声旋斩 + 细链（重招挥砍：更沉更久）"
+  },
+  "eswing_amaterasu": {
+   "dur": 0.548,
+   "peak": -4.2,
+   "rms": -19.78,
+   "group": "eswing",
+   "desc": "敌·日轮：沉金风压 + 阴郁钟鸣"
+  },
+  "eswing_eclipse": {
+   "dur": 0.568,
+   "peak": -4.2,
+   "rms": -17.83,
+   "group": "eswing",
+   "desc": "敌·蚀日剑：幽暗低鸣 + 虚空风压"
+  },
+  "eswing_eclipseTrue": {
+   "dur": 0.668,
+   "peak": -4.2,
+   "rms": -17.48,
+   "group": "eswing",
+   "desc": "敌·蚀日神剑：终焉低鸣 + 暗金风压"
+  },
+  "eswing_fan": {
+   "dur": 0.488,
+   "peak": -4.2,
+   "rms": -19.64,
+   "group": "eswing",
+   "desc": "敌·扇子：沉浊布风 + 低哑扑击"
+  },
+  "eswing_gokuen": {
+   "dur": 0.7,
+   "peak": -4.2,
+   "rms": -17.85,
+   "group": "eswing",
+   "desc": "敌·狱炎：沉重火焰呼啸 + 兽吼"
+  },
+  "eswing_karasu": {
+   "dur": 0.508,
+   "peak": -4.2,
+   "rms": -17.99,
+   "group": "eswing",
+   "desc": "敌·鸦羽：低沉双斩 + 暗羽嘶风"
+  },
+  "eswing_katana": {
+   "dur": 0.528,
+   "peak": -4.2,
+   "rms": -21.64,
+   "group": "eswing",
+   "desc": "敌·太刀：压低半音的重刃 + 低吼"
+  },
+  "eswing_kyuyu": {
+   "dur": 0.7,
+   "peak": -4.2,
+   "rms": -15.39,
+   "group": "eswing",
+   "desc": "敌·九幽：最重的战锤风压 + 地鸣"
+  },
+  "eswing_meiyaku": {
+   "dur": 0.588,
+   "peak": -4.2,
+   "rms": -17.78,
+   "group": "eswing",
+   "desc": "敌·冥狱：沉重锁链 + 阴风"
+  },
+  "eswing_onibi": {
+   "dur": 0.488,
+   "peak": -4.2,
+   "rms": -21.4,
+   "group": "eswing",
+   "desc": "敌·鬼灯：低沉尖风突刺"
+  },
+  "eswing_onimaru": {
+   "dur": 0.668,
+   "peak": -4.2,
+   "rms": -18.09,
+   "group": "eswing",
+   "desc": "敌·鬼丸：更凶更重的低频风压 + 深吼"
+  },
+  "eswing_raikiri": {
+   "dur": 0.548,
+   "peak": -4.2,
+   "rms": -20.34,
+   "group": "eswing",
+   "desc": "敌·雷切：低沉雷弧 + 闷雷"
+  },
+  "eswing_rekkigan": {
+   "dur": 0.668,
+   "peak": -4.2,
+   "rms": -16.12,
+   "group": "eswing",
+   "desc": "敌·裂岩：沉猛斧风 + 低吼"
+  },
+  "eswing_ryusei": {
+   "dur": 0.608,
+   "peak": -4.2,
+   "rms": -19.33,
+   "group": "eswing",
+   "desc": "敌·陨星：沉重戟风 + 低鸣"
+  },
+  "eswing_shimohane": {
+   "dur": 0.488,
+   "peak": -4.2,
+   "rms": -19.41,
+   "group": "eswing",
+   "desc": "敌·霜羽：沉重弓弦 + 阴冷箭风"
+  },
+  "eswing_shimotsuki": {
+   "dur": 0.528,
+   "peak": -4.2,
+   "rms": -19.92,
+   "group": "eswing",
+   "desc": "敌·霜月：寒冰低风 + 阴冷冰鸣"
+  },
+  "eswing_suzaku": {
+   "dur": 0.488,
+   "peak": -4.2,
+   "rms": -22.01,
+   "group": "eswing",
+   "desc": "敌·铜雀：沉闷弩机 + 低哑箭风"
+  },
+  "eswing_yofukuro": {
+   "dur": 0.548,
+   "peak": -4.2,
+   "rms": -19.14,
+   "group": "eswing",
+   "desc": "敌·夜枭：低沉双镰 + 暗链"
+  },
+  "hit_amaterasu_heavy": {
+   "dur": 0.668,
+   "peak": -1.5,
+   "rms": -18.4,
+   "group": "hit",
+   "desc": "日轮命中：金鸣斩击 + 日辉钟磬（重击：更沉更久）"
+  },
+  "hit_amaterasu_light": {
+   "dur": 0.38,
+   "peak": -2.7,
+   "rms": -19.19,
+   "group": "hit",
+   "desc": "日轮命中：金鸣斩击 + 日辉钟磬（轻击）"
+  },
+  "hit_eclipseTrue_heavy": {
+   "dur": 0.7,
+   "peak": -1.5,
+   "rms": -15.49,
+   "group": "hit",
+   "desc": "蚀日神剑命中：金鸣暗爆 + 钟磬 + 深低频（重击：更沉更久）"
+  },
+  "hit_eclipseTrue_light": {
+   "dur": 0.4,
+   "peak": -2.7,
+   "rms": -18.14,
+   "group": "hit",
+   "desc": "蚀日神剑命中：金鸣暗爆 + 钟磬 + 深低频（轻击）"
+  },
+  "hit_eclipse_heavy": {
+   "dur": 0.648,
+   "peak": -1.5,
+   "rms": -15.96,
+   "group": "hit",
+   "desc": "蚀日命中：暗能爆点 + 幽钟 + 低频（重击：更沉更久）"
+  },
+  "hit_eclipse_light": {
+   "dur": 0.36,
+   "peak": -2.7,
+   "rms": -18.1,
+   "group": "hit",
+   "desc": "蚀日命中：暗能爆点 + 幽钟 + 低频（轻击）"
+  },
+  "hit_fan_heavy": {
+   "dur": 0.48,
+   "peak": -1.5,
+   "rms": -17.78,
+   "group": "hit",
+   "desc": "扇子命中：扇骨敲击 + 纸面拍击 + 羽风（重击：更沉更久）"
+  },
+  "hit_fan_light": {
+   "dur": 0.28,
+   "peak": -2.7,
+   "rms": -19.92,
+   "group": "hit",
+   "desc": "扇子命中：扇骨敲击 + 纸面拍击 + 羽风（轻击）"
+  },
+  "hit_gokuen_heavy": {
+   "dur": 0.7,
+   "peak": -1.5,
+   "rms": -16.66,
+   "group": "hit",
+   "desc": "狱炎命中：重击闷响 + 火焰爆燃 + 余烬（重击：更沉更久）"
+  },
+  "hit_gokuen_light": {
+   "dur": 0.4,
+   "peak": -2.7,
+   "rms": -18.16,
+   "group": "hit",
+   "desc": "狱炎命中：重击闷响 + 火焰爆燃 + 余烬（轻击）"
+  },
+  "hit_karasu_heavy": {
+   "dur": 0.508,
+   "peak": -1.5,
+   "rms": -16.96,
+   "group": "hit",
+   "desc": "鸦羽命中：双短刃连点 + 羽片散落（重击：更沉更久）"
+  },
+  "hit_karasu_light": {
+   "dur": 0.32,
+   "peak": -2.7,
+   "rms": -21.22,
+   "group": "hit",
+   "desc": "鸦羽命中：双短刃连点 + 羽片散落（轻击）"
+  },
+  "hit_katana_heavy": {
+   "dur": 0.568,
+   "peak": -1.5,
+   "rms": -17.16,
+   "group": "hit",
+   "desc": "太刀命中：清脆钢刃切入 + 短促刀鸣 + 弹性闷响（重击：更沉更久）"
+  },
+  "hit_katana_light": {
+   "dur": 0.34,
+   "peak": -2.7,
+   "rms": -19.36,
+   "group": "hit",
+   "desc": "太刀命中：清脆钢刃切入 + 短促刀鸣 + 弹性闷响（轻击）"
+  },
+  "hit_kyuyu_heavy": {
+   "dur": 0.72,
+   "peak": -1.5,
+   "rms": -14.06,
+   "group": "hit",
+   "desc": "九幽命中：战锤砸落 + 深低频 + 石裂（重击：更沉更久）"
+  },
+  "hit_kyuyu_light": {
+   "dur": 0.42,
+   "peak": -2.7,
+   "rms": -17.78,
+   "group": "hit",
+   "desc": "九幽命中：战锤砸落 + 深低频 + 石裂（轻击）"
+  },
+  "hit_meiyaku_heavy": {
+   "dur": 0.668,
+   "peak": -1.5,
+   "rms": -15.98,
+   "group": "hit",
+   "desc": "冥狱命中：钩镰入肉 + 锁链绷响（重击：更沉更久）"
+  },
+  "hit_meiyaku_light": {
+   "dur": 0.38,
+   "peak": -2.7,
+   "rms": -19.49,
+   "group": "hit",
+   "desc": "冥狱命中：钩镰入肉 + 锁链绷响（轻击）"
+  },
+  "hit_onibi_heavy": {
+   "dur": 0.548,
+   "peak": -1.5,
+   "rms": -18.47,
+   "group": "hit",
+   "desc": "鬼灯命中：锐利贯穿 + 短促金属点（重击：更沉更久）"
+  },
+  "hit_onibi_light": {
+   "dur": 0.32,
+   "peak": -2.7,
+   "rms": -22.34,
+   "group": "hit",
+   "desc": "鬼灯命中：锐利贯穿 + 短促金属点（轻击）"
+  },
+  "hit_onimaru_heavy": {
+   "dur": 0.68,
+   "peak": -1.5,
+   "rms": -15.73,
+   "group": "hit",
+   "desc": "鬼丸命中：沉重劈入 + 厚铁震鸣 + 低频冲击（重击：更沉更久）"
+  },
+  "hit_onimaru_light": {
+   "dur": 0.38,
+   "peak": -2.7,
+   "rms": -16.59,
+   "group": "hit",
+   "desc": "鬼丸命中：沉重劈入 + 厚铁震鸣 + 低频冲击（轻击）"
+  },
+  "hit_raikiri_heavy": {
+   "dur": 0.628,
+   "peak": -1.5,
+   "rms": -16.66,
+   "group": "hit",
+   "desc": "雷切命中：电裂噼啪 + 金属高鸣（重击：更沉更久）"
+  },
+  "hit_raikiri_light": {
+   "dur": 0.36,
+   "peak": -2.7,
+   "rms": -17.02,
+   "group": "hit",
+   "desc": "雷切命中：电裂噼啪 + 金属高鸣（轻击）"
+  },
+  "hit_rekkigan_heavy": {
+   "dur": 0.668,
+   "peak": -1.5,
+   "rms": -17.13,
+   "group": "hit",
+   "desc": "裂岩命中：战斧劈裂 + 木石碎裂（重击：更沉更久）"
+  },
+  "hit_rekkigan_light": {
+   "dur": 0.38,
+   "peak": -2.7,
+   "rms": -19.12,
+   "group": "hit",
+   "desc": "裂岩命中：战斧劈裂 + 木石碎裂（轻击）"
+  },
+  "hit_ryusei_heavy": {
+   "dur": 0.648,
+   "peak": -1.5,
+   "rms": -17.44,
+   "group": "hit",
+   "desc": "陨星命中：戟刃重斩 + 长金属鸣（重击：更沉更久）"
+  },
+  "hit_ryusei_light": {
+   "dur": 0.38,
+   "peak": -2.7,
+   "rms": -18.81,
+   "group": "hit",
+   "desc": "陨星命中：戟刃重斩 + 长金属鸣（轻击）"
+  },
+  "hit_shimohane_heavy": {
+   "dur": 0.568,
+   "peak": -1.5,
+   "rms": -16.85,
+   "group": "hit",
+   "desc": "霜羽命中：箭矢入体 + 冰晶碎裂（重击：更沉更久）"
+  },
+  "hit_shimohane_light": {
+   "dur": 0.32,
+   "peak": -2.7,
+   "rms": -21.38,
+   "group": "hit",
+   "desc": "霜羽命中：箭矢入体 + 冰晶碎裂（轻击）"
+  },
+  "hit_shimotsuki_heavy": {
+   "dur": 0.628,
+   "peak": -1.5,
+   "rms": -16.52,
+   "group": "hit",
+   "desc": "霜月命中：冰裂脆响 + 冰晶迸散 + 钢刃（重击：更沉更久）"
+  },
+  "hit_shimotsuki_light": {
+   "dur": 0.36,
+   "peak": -2.7,
+   "rms": -19.93,
+   "group": "hit",
+   "desc": "霜月命中：冰裂脆响 + 冰晶迸散 + 钢刃（轻击）"
+  },
+  "hit_suzaku_heavy": {
+   "dur": 0.528,
+   "peak": -1.5,
+   "rms": -18.25,
+   "group": "hit",
+   "desc": "铜雀命中：弩箭钉入 + 机关脆响（重击：更沉更久）"
+  },
+  "hit_suzaku_light": {
+   "dur": 0.3,
+   "peak": -2.7,
+   "rms": -20.54,
+   "group": "hit",
+   "desc": "铜雀命中：弩箭钉入 + 机关脆响（轻击）"
+  },
+  "hit_yofukuro_heavy": {
+   "dur": 0.608,
+   "peak": -1.5,
+   "rms": -15.45,
+   "group": "hit",
+   "desc": "夜枭命中：双镰交错 + 链响（重击：更沉更久）"
+  },
+  "hit_yofukuro_light": {
+   "dur": 0.36,
+   "peak": -2.7,
+   "rms": -18.8,
+   "group": "hit",
+   "desc": "夜枭命中：双镰交错 + 链响（轻击）"
+  },
+  "beam": {
+   "dur": 0.668,
+   "peak": -3,
+   "rms": -17.28,
+   "group": "special",
+   "desc": "飞行剑气：明亮能量束 —— 高频嗡鸣 + 空气电离 + 低频推力"
+  },
+  "charge_release": {
+   "dur": 0.7,
+   "peak": -2.4,
+   "rms": -17.92,
+   "group": "special",
+   "desc": "蓄力释放：能量骤放 + 剑气出鞘的亮响与低频爆发"
+  },
+  "charge_start": {
+   "dur": 0.508,
+   "peak": -4.4,
+   "rms": -17.8,
+   "group": "special",
+   "desc": "蓄力起手：倒吸一口气 + 上升能量 + 刃尖清鸣"
+  },
+  "counter_hit": {
+   "dur": 0.628,
+   "peak": -1.6,
+   "rms": -20.38,
+   "group": "special",
+   "desc": "弹反命中：明亮锐利的钢击 + 火花 + 弹性闷响"
+  },
+  "counter_swing": {
+   "dur": 0.38,
+   "peak": -4.2,
+   "rms": -20.51,
+   "group": "special",
+   "desc": "弹反斩：极快的亮刃回斩，带清亮玻璃泛音"
+  },
+  "dive_swing": {
+   "dur": 0.548,
+   "peak": -3.8,
+   "rms": -18.71,
+   "group": "special",
+   "desc": "下劈/俯冲斩：由高到低的急促破空 + 落地前重压"
+  },
+  "empty": {
+   "dur": 0.2,
+   "peak": -5.8,
+   "rms": -19.51,
+   "group": "special",
+   "desc": "精力不足/无剑气：干涩短促的\"空\"提示 —— 木鱼轻敲 + 下坠闷音"
+  },
+  "eswing_riposte": {
+   "dur": 0.548,
+   "peak": -3.4,
+   "rms": -19.66,
+   "group": "special",
+   "desc": "敌方弹反还击：反向亮刃 + 沉重钢击 + 低吼"
+  },
+  "execute_hit": {
+   "dur": 0.97,
+   "peak": -1.2,
+   "rms": -16.64,
+   "group": "special",
+   "desc": "处决命中：厚重终结一击 —— 深低频 + 金属撕裂 + 碎屑 + 长混响"
+  },
+  "execute_swing": {
+   "dur": 0.68,
+   "peak": -3.7,
+   "rms": -18.55,
+   "group": "special",
+   "desc": "处决斩起手：蓄势倒吸 + 沉重上挑斩风 + 低频压迫"
+  },
+  "fanout": {
+   "dur": 0.648,
+   "peak": -4,
+   "rms": -20.7,
+   "group": "special",
+   "desc": "飞扇脱手：旋转扇叶破空 —— 周期性旋翼调制 + 纸羽翻飞"
+  },
+  "frostwave": {
+   "dur": 0.76,
+   "peak": -2.6,
+   "rms": -17.31,
+   "group": "special",
+   "desc": "霜月波：冰霜剑气横扫 —— 冷风 + 冰晶碎裂 + 冰铃"
+  },
+  "grab_windup": {
+   "dur": 0.508,
+   "peak": -4,
+   "rms": -16.84,
+   "group": "special",
+   "desc": "抓取起手：沉重低吼 + 手臂扑风 + 锁链预响"
+  },
+  "hit_arrow": {
+   "dur": 0.36,
+   "peak": -2.6,
+   "rms": -16.63,
+   "group": "special",
+   "desc": "箭矢命中：锐利入体 + 箭杆震颤 + 轻冰晶（可叠特性层）"
+  },
+  "hit_fan": {
+   "dur": 0.32,
+   "peak": -2.7,
+   "rms": -19.58,
+   "group": "special",
+   "desc": "飞扇命中：扇骨重拍 + 纸面脆响 + 羽片散落"
+  },
+  "hit_fan_return": {
+   "dur": 0.38,
+   "peak": -2.5,
+   "rms": -18.46,
+   "group": "special",
+   "desc": "飞扇回旋命中：回旋风声上扬 + 扇骨拍击 + 清亮回响"
+  },
+  "hit_ult": {
+   "dur": 0.99,
+   "peak": -1.2,
+   "rms": -16.57,
+   "group": "special",
+   "desc": "奥义命中：全库最重的终结爆点 —— 深低频 + 金属 + 元素 + 长混响"
+  },
+  "hit_wave": {
+   "dur": 0.46,
+   "peak": -2.2,
+   "rms": -16.9,
+   "group": "special",
+   "desc": "剑气/能量波命中：明亮能量爆点 + 高频泛音 + 低频推力"
+  },
+  "infernowave": {
+   "dur": 0.84,
+   "peak": -2.3,
+   "rms": -15.54,
+   "group": "special",
+   "desc": "双焰浪：火焰冲击波 —— 低吼火啸 + 爆破 + 余烬"
+  },
+  "tired": {
+   "dur": 0.568,
+   "peak": -4.8,
+   "rms": -18.66,
+   "group": "special",
+   "desc": "精力耗尽：喘息呼气 + 卸力下滑 + 布料"
+  },
+  "ult_ready": {
+   "dur": 0.7,
+   "peak": -2.9,
+   "rms": -18.54,
+   "group": "special",
+   "desc": "剑气蓄满：清亮上扬的琶音 + 金铃 + 光尘"
+  },
+  "zap": {
+   "dur": 0.88,
+   "peak": -1.4,
+   "rms": -14.52,
+   "group": "special",
+   "desc": "落雷：炸裂雷击 —— 电弧爆裂 + 雷声滚落 + 余电嘶鸣"
+  },
+  "fx_dark": {
+   "dur": 0.38,
+   "peak": -6,
+   "rms": -15.75,
+   "group": "fx",
+   "desc": "特性层·暗：短促虚空低鸣 + 反向吸气（叠加在通用命中上）"
+  },
+  "fx_frost": {
+   "dur": 0.32,
+   "peak": -6,
+   "rms": -22.94,
+   "group": "fx",
+   "desc": "特性层·冰：短促冰裂 + 冰晶闪响（叠加在通用命中上）"
+  },
+  "fx_lightning": {
+   "dur": 0.3,
+   "peak": -5.6,
+   "rms": -21.99,
+   "group": "fx",
+   "desc": "特性层·雷：短促电裂 + 高频嘶响（叠加在通用命中上）"
+  },
+  "fx_pull": {
+   "dur": 0.34,
+   "peak": -5.8,
+   "rms": -20.11,
+   "group": "fx",
+   "desc": "特性层·拉拽：锁链绷紧 + 钩拉（叠加在通用命中上）"
+  },
+  "fx_sun": {
+   "dur": 0.36,
+   "peak": -6.2,
+   "rms": -22.61,
+   "group": "fx",
+   "desc": "特性层·日：金铃清响 + 高频光尘（叠加在通用命中上）"
+  },
+  "hurt_grab": {
+   "dur": 0.488,
+   "peak": -2.3,
+   "rms": -15.64,
+   "group": "hurt",
+   "desc": "玩家被抓取：箍紧挤压 + 布料撕扯 + 低吼 + 挣扎闷哼"
+  },
+  "hurt_hazard": {
+   "dur": 0.548,
+   "peak": -2.2,
+   "rms": -15.36,
+   "group": "hurt",
+   "desc": "玩家受法阵/环境伤害：元素灼/电/冰刺 + 身体冲击 + 闷哼"
+  },
+  "hurt_heavy": {
+   "dur": 0.568,
+   "peak": -1.6,
+   "rms": -14.93,
+   "group": "hurt",
+   "desc": "玩家受击（重）：沉重闷击 + 胸腔低频 + 忍痛闷哼 + 护具震响"
+  },
+  "hurt_light": {
+   "dur": 0.34,
+   "peak": -2.6,
+   "rms": -14.96,
+   "group": "hurt",
+   "desc": "玩家受击（轻）：闷痛身体撞击 + 短促闷哼 + 布料摩擦"
+  },
+  "hurt_shot": {
+   "dur": 0.38,
+   "peak": -2.5,
+   "rms": -16.37,
+   "group": "hurt",
+   "desc": "玩家中箭/中弩：箭矢钉入闷响 + 锐利贯穿 + 短促痛哼"
+  },
+  "hurt_ult": {
+   "dur": 0.92,
+   "peak": -1.2,
+   "rms": -14.87,
+   "group": "hurt",
+   "desc": "玩家受击（奥义）：轰然重创 —— 深低频爆击 + 长闷哼 + 耳鸣余波"
+  },
+  "clash": {
+   "dur": 0.93,
+   "peak": -1.2,
+   "rms": -19.32,
+   "group": "defend",
+   "desc": "拼刀：厚重的大金属对撞 —— 双钢板长鸣 + 低频冲击 + 火星四溅"
+  },
+  "eguard": {
+   "dur": 0.32,
+   "peak": -4.2,
+   "rms": -19.02,
+   "group": "defend",
+   "desc": "敌人格挡：更低更闷的厚重挡格，带一点野兽低鸣"
+  },
+  "eparry": {
+   "dur": 0.628,
+   "peak": -2,
+   "rms": -19.25,
+   "group": "defend",
+   "desc": "敌人弹反你：更闷更重的\"被弹开\" —— 钝重金属 + 下沉钢鸣 + 闷响"
+  },
+  "guard": {
+   "dur": 0.28,
+   "peak": -4,
+   "rms": -22.02,
+   "group": "defend",
+   "desc": "玩家格挡：闷而短的金属挡格，低亮度、收得快"
+  },
+  "guardbreak_enemy": {
+   "dur": 0.72,
+   "peak": -1.7,
+   "rms": -18.99,
+   "group": "defend",
+   "desc": "敌人被破防：护架炸裂 —— 清脆钢裂 + 高亮碎片 + 沉重冲击"
+  },
+  "guardbreak_player": {
+   "dur": 0.668,
+   "peak": -1.9,
+   "rms": -16.13,
+   "group": "defend",
+   "desc": "玩家被破防：护架崩裂 —— 金属断裂 + 下沉失稳 + 闷击"
+  },
+  "parry": {
+   "dur": 0.7,
+   "peak": -1.6,
+   "rms": -21.61,
+   "group": "defend",
+   "desc": "玩家弹反：全库最亮最脆的打铁 —— 高频钢鸣 + 火花 + 清亮余韵"
+  },
+  "perceive": {
+   "dur": 0.8,
+   "peak": -3,
+   "rms": -19.13,
+   "group": "defend",
+   "desc": "识破：踩刀/看破的慢镜 —— 金属刮擦 + 时间凝滞 + 清亮提示音"
+  },
+  "slam": {
+   "dur": 0.78,
+   "peak": -1.7,
+   "rms": -13.61,
+   "group": "defend",
+   "desc": "崩地/落地重击：震地深低频 + 碎石飞溅 + 冲击波"
+  },
+  "stagger": {
+   "dur": 0.628,
+   "peak": -2.5,
+   "rms": -14.55,
+   "group": "defend",
+   "desc": "破势：架势崩溃 —— 沉重失衡闷击 + 下沉失力音 + 踉跄脚步"
+  },
+  "bait": {
+   "dur": 0.46,
+   "peak": -3.7,
+   "rms": -18.35,
+   "group": "move",
+   "desc": "骗招成功：诱敌的轻巧双音 + 回风 + 得手上扬"
+  },
+  "blink": {
+   "dur": 0.42,
+   "peak": -4,
+   "rms": -19.82,
+   "group": "move",
+   "desc": "瞬步/闪现：暗影收束 + 玻璃般闪现 + 余影"
+  },
+  "dash_back": {
+   "dur": 0.3,
+   "peak": -5.2,
+   "rms": -20.35,
+   "group": "move",
+   "desc": "后撤：反向下沉风 + 蹬地后滑"
+  },
+  "dash_fwd": {
+   "dur": 0.3,
+   "peak": -5,
+   "rms": -19.25,
+   "group": "move",
+   "desc": "前冲：短促上步风 + 蹬地 + 轻推"
+  },
+  "djump": {
+   "dur": 0.34,
+   "peak": -5.2,
+   "rms": -21.56,
+   "group": "move",
+   "desc": "空中二段跳：轻巧蹬空 + 双旋风 + 羽片"
+  },
+  "edash": {
+   "dur": 0.28,
+   "peak": -5.8,
+   "rms": -20.06,
+   "group": "move",
+   "desc": "敌人冲刺：更低更轻的暗风步"
+  },
+  "estep": {
+   "dur": 0.15,
+   "peak": -12,
+   "rms": -22.72,
+   "group": "move",
+   "desc": "敌人脚步：更轻更沉、带一点暗色"
+  },
+  "evade": {
+   "dur": 0.7,
+   "peak": -3.6,
+   "rms": -19.83,
+   "group": "move",
+   "desc": "完美闪避：慢镜风身 + 清亮提示 + 轻盈落地"
+  },
+  "feint": {
+   "dur": 0.24,
+   "peak": -5.2,
+   "rms": -22.85,
+   "group": "move",
+   "desc": "收手/虚招：短促轻风 + 极轻的刃尖回响"
+  },
+  "jump": {
+   "dur": 0.3,
+   "peak": -5.4,
+   "rms": -21.02,
+   "group": "move",
+   "desc": "起跳：蹬地 + 布料与上升气流"
+  },
+  "land": {
+   "dur": 0.28,
+   "peak": -4.6,
+   "rms": -19.34,
+   "group": "move",
+   "desc": "落地：脚掌着地闷响 + 沙土摩擦"
+  },
+  "step_a": {
+   "dur": 0.16,
+   "peak": -9.6,
+   "rms": -23.42,
+   "group": "move",
+   "desc": "跑步脚步 A（左脚）：轻而实的着地 + 沙土"
+  },
+  "step_b": {
+   "dur": 0.16,
+   "peak": -10.2,
+   "rms": -22.84,
+   "group": "move",
+   "desc": "跑步脚步 B（右脚）：略高略轻的着地 + 沙土"
+  },
+  "ult_amaterasu": {
+   "dur": 1.89,
+   "peak": -1.15,
+   "rms": -16.24,
+   "group": "ult",
+   "desc": "奥义·日轮「天照·日蚀」：金铃圣咏 + 日轮升腾 → 天照金焰 → 日蚀大爆"
+  },
+  "ult_eclipse": {
+   "dur": 1.74,
+   "peak": -1.3,
+   "rms": -14.18,
+   "group": "ult",
+   "desc": "奥义·蚀日剑「蚀日·天罚」：暗能倒吸 + 幽钟 → 蚀日剑气 → 天罚爆落"
+  },
+  "ult_eclipseTrue": {
+   "dur": 1.89,
+   "peak": -1.15,
+   "rms": -13.77,
+   "group": "ult",
+   "desc": "奥义·蚀日神剑「蚀日·终焉」：暗金和声 + 巨钟倒吸 → 终焉剑气 → 天地寂灭"
+  },
+  "ult_fan": {
+   "dur": 1.54,
+   "peak": -1.4,
+   "rms": -18.12,
+   "group": "ult",
+   "desc": "奥义·扇子「回风·千羽」：箫音起风 → 千羽旋舞 → 羽风大回旋"
+  },
+  "ult_gokuen": {
+   "dur": 1.74,
+   "peak": -1.2,
+   "rms": -16.8,
+   "group": "ult",
+   "desc": "奥义·狱炎「焚天·震」：烈焰升腾 + 三连震鼓 → 焚天火柱爆燃"
+  },
+  "ult_karasu": {
+   "dur": 1.59,
+   "peak": -1.25,
+   "rms": -17.77,
+   "group": "ult",
+   "desc": "奥义·鸦羽「千羽·乱舞」：六连疾风乱斩 + 暗羽风暴 + 双刃收鸣"
+  },
+  "ult_katana": {
+   "dur": 1.49,
+   "peak": -1.3,
+   "rms": -18.32,
+   "group": "ult",
+   "desc": "奥义·太刀「月影一闪」：月下琴音起势 → 三连月刃 → 清铃收束"
+  },
+  "ult_kyuyu": {
+   "dur": 1.94,
+   "peak": -1.1,
+   "rms": -14.51,
+   "group": "ult",
+   "desc": "奥义·九幽「九幽·震狱」：九幽巨钟 + 三连崩地 → 地狱震落 + 万钧沉响"
+  },
+  "ult_meiyaku": {
+   "dur": 1.74,
+   "peak": -1.3,
+   "rms": -16.25,
+   "group": "ult",
+   "desc": "奥义·冥狱「冥狱·轮回」：锁链旋涌 + 冥钟 → 巨镰轮回斩 + 锁链爆散"
+  },
+  "ult_onibi": {
+   "dur": 1.59,
+   "peak": -1.35,
+   "rms": -17.27,
+   "group": "ult",
+   "desc": "奥义·鬼灯「鬼灯·穿魂」：幽灯鬼啸 + 蓄势 → 贯穿长枪极速突刺 + 魂火"
+  },
+  "ult_onimaru": {
+   "dur": 1.69,
+   "peak": -1.2,
+   "rms": -17.09,
+   "group": "ult",
+   "desc": "奥义·鬼丸「赤焰·裂地」：太鼓 + 兽吼 → 熔火重斩 → 地裂爆轰"
+  },
+  "ult_raikiri": {
+   "dur": 1.64,
+   "peak": -1.25,
+   "rms": -13.13,
+   "group": "ult",
+   "desc": "奥义·雷切「雷切·奔雷」：蓄雷嗡鸣 → 连环落雷 → 奔雷炸裂"
+  },
+  "ult_rekkigan": {
+   "dur": 1.69,
+   "peak": -1.2,
+   "rms": -15.54,
+   "group": "ult",
+   "desc": "奥义·裂岩「裂岩·崩山」：三连震鼓 + 巨斧劈山 → 山岩崩裂 + 尘浪"
+  },
+  "ult_ryusei": {
+   "dur": 1.74,
+   "peak": -1.2,
+   "rms": -17.73,
+   "group": "ult",
+   "desc": "奥义·陨星「陨星·坠」：陨星呼啸下落 → 戟刃贯地 → 星陨冲击波"
+  },
+  "ult_shimohane": {
+   "dur": 1.64,
+   "peak": -1.35,
+   "rms": -16.44,
+   "group": "ult",
+   "desc": "奥义·霜羽「霜羽·箭雨」：连珠弓弦 → 冰箭成雨 → 冰晶倾泻"
+  },
+  "ult_shimotsuki": {
+   "dur": 1.64,
+   "peak": -1.35,
+   "rms": -17.63,
+   "group": "ult",
+   "desc": "奥义·霜月「霜月·寒」：寒风倒吸 → 冰轮斩 → 冰晶爆散 + 冷钟"
+  },
+  "ult_suzaku": {
+   "dur": 1.59,
+   "peak": -1.35,
+   "rms": -18.15,
+   "group": "ult",
+   "desc": "奥义·铜雀「铜雀·万箭」：机括连响 + 连珠弩箭 → 万箭齐发 + 铜铃"
+  },
+  "ult_yofukuro": {
+   "dur": 1.69,
+   "peak": -1.25,
+   "rms": -17.3,
+   "group": "ult",
+   "desc": "奥义·夜枭「夜枭·旋舞」：暗夜旋轮 + 双镰回旋 → 交叉连斩 + 链刃爆响"
+  },
+  "ult_enemy_glacier": {
+   "dur": 1.64,
+   "peak": -1.3,
+   "rms": -14.92,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·冰封：寒风骤起 → 冰川崩裂 → 冰封爆碎 + 冷钟"
+  },
+  "ult_enemy_inferno": {
+   "dur": 1.64,
+   "peak": -1.25,
+   "rms": -15.64,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·炼狱：兽吼蓄势 → 火海翻涌 → 连环爆燃"
+  },
+  "ult_enemy_judgment": {
+   "dur": 1.79,
+   "peak": -1.2,
+   "rms": -15.65,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·天罚：审判巨钟 + 圣咏和声 → 光柱裁决 → 轰鸣落定"
+  },
+  "ult_enemy_pierce": {
+   "dur": 1.49,
+   "peak": -1.35,
+   "rms": -20.01,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·贯穿：低吼蓄势 → 极速突进枪风 → 贯穿爆点"
+  },
+  "ult_enemy_quake": {
+   "dur": 1.74,
+   "peak": -1.15,
+   "rms": -15.59,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·崩地：地鸣蓄势 + 三连震鼓 → 崩天裂地 + 深低频坍塌"
+  },
+  "ult_enemy_reap": {
+   "dur": 1.64,
+   "peak": -1.3,
+   "rms": -16.48,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·收割：锁链狂舞 + 冥钟 → 巨镰连掠 → 魂魄收割"
+  },
+  "ult_enemy_solar": {
+   "dur": 1.74,
+   "peak": -1.25,
+   "rms": -16.99,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·蚀日：暗金圣咏 + 巨钟 → 蚀日黑焰 → 日蚀爆落"
+  },
+  "ult_enemy_tempest": {
+   "dur": 1.64,
+   "peak": -1.3,
+   "rms": -14.81,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·暴风：狂风倒卷 → 连环雷击 + 暴雨 → 风暴眼炸裂"
+  },
+  "ult_enemy_volley": {
+   "dur": 1.59,
+   "peak": -1.35,
+   "rms": -15.04,
+   "group": "ult_enemy",
+   "desc": "敌方奥义·箭雨：机括连发 + 弓弦密响 → 箭雨倾泻 + 闷雷"
+  },
+  "cast_arrow": {
+   "dur": 0.42,
+   "peak": -5.1,
+   "rms": -21.62,
+   "group": "cast",
+   "desc": "法阵·箭雨 起手：拉弓满弦 + 轻弦震 + 箭风"
+  },
+  "cast_beam": {
+   "dur": 0.46,
+   "peak": -4.6,
+   "rms": -18.06,
+   "group": "cast",
+   "desc": "法阵·蚀月光束 起手：能量蓄束嗡鸣上扬 + 高频电离"
+  },
+  "cast_blade": {
+   "dur": 0.4,
+   "peak": -4.8,
+   "rms": -21.49,
+   "group": "cast",
+   "desc": "法阵·刃 起手：金属利刃上弦 + 清亮刃鸣"
+  },
+  "cast_blossom": {
+   "dur": 0.42,
+   "peak": -5,
+   "rms": -17.95,
+   "group": "cast",
+   "desc": "法阵·血樱 起手：琴拨一瓣 + 花瓣翻飞 + 轻刃"
+  },
+  "cast_bolt": {
+   "dur": 0.42,
+   "peak": -4.6,
+   "rms": -18.99,
+   "group": "cast",
+   "desc": "法阵·落雷 起手：电荷聚集嗡鸣 + 电弧噼啪上扬"
+  },
+  "cast_chain": {
+   "dur": 0.44,
+   "peak": -4.9,
+   "rms": -19.26,
+   "group": "cast",
+   "desc": "法阵·锁链 起手：锁链绞紧上扬 + 低鸣"
+  },
+  "cast_eclipse": {
+   "dur": 0.46,
+   "peak": -4.8,
+   "rms": -16.91,
+   "group": "cast",
+   "desc": "法阵·蚀月 起手：暗能倒吸 + 幽钟 + 深低频"
+  },
+  "cast_fire": {
+   "dur": 0.42,
+   "peak": -4.8,
+   "rms": -17.63,
+   "group": "cast",
+   "desc": "法阵·火 起手：火苗点燃 + 上扬火舌 + 余烬"
+  },
+  "cast_frost": {
+   "dur": 0.42,
+   "peak": -5,
+   "rms": -21.95,
+   "group": "cast",
+   "desc": "法阵·霜 起手：霜息 + 冷铃 + 玻璃微光"
+  },
+  "cast_gear": {
+   "dur": 0.42,
+   "peak": -4.9,
+   "rms": -23.27,
+   "group": "cast",
+   "desc": "法阵·机关刃 起手：棘轮上弦（连串机括）+ 齿轮紧鸣"
+  },
+  "cast_ghost": {
+   "dur": 0.46,
+   "peak": -5,
+   "rms": -21.52,
+   "group": "cast",
+   "desc": "法阵·鬼火 起手：阴森气声 + 幽咽上滑 + 远铃"
+  },
+  "cast_ice": {
+   "dur": 0.42,
+   "peak": -5,
+   "rms": -21.34,
+   "group": "cast",
+   "desc": "法阵·冰 起手：冷气上卷 + 三连冰晶升调"
+  },
+  "cast_lava": {
+   "dur": 0.46,
+   "peak": -4.8,
+   "rms": -19.45,
+   "group": "cast",
+   "desc": "法阵·熔岩 起手：地底翻滚气泡 + 低压闷响 + 嘶气"
+  },
+  "cast_lily": {
+   "dur": 0.44,
+   "peak": -5,
+   "rms": -20.05,
+   "group": "cast",
+   "desc": "法阵·彼岸花 起手：柔和水铃 + 温暖和声绽放"
+  },
+  "cast_meteor": {
+   "dur": 0.46,
+   "peak": -4.7,
+   "rms": -17.37,
+   "group": "cast",
+   "desc": "法阵·陨石 起手：陨星尖啸下落 + 低鸣渐强"
+  },
+  "cast_night": {
+   "dur": 0.46,
+   "peak": -5,
+   "rms": -17.24,
+   "group": "cast",
+   "desc": "法阵·夜 起手：夜风低鸣 + 幽暗和声 + 远钟"
+  },
+  "cast_quake": {
+   "dur": 0.46,
+   "peak": -4.7,
+   "rms": -14.2,
+   "group": "cast",
+   "desc": "法阵·震地 起手：地鸣渐起 + 轻震鼓 + 碎石抖动"
+  },
+  "cast_rain": {
+   "dur": 0.42,
+   "peak": -5.2,
+   "rms": -21.35,
+   "group": "cast",
+   "desc": "法阵·落星/雨 起手：零星雨点 + 轻风上扬 + 清铃"
+  },
+  "cast_shard": {
+   "dur": 0.36,
+   "peak": -5.2,
+   "rms": -22.4,
+   "group": "cast",
+   "desc": "法阵·晶片 起手：高频玻璃碎点 + 细锐上扫"
+  },
+  "cast_star": {
+   "dur": 0.42,
+   "peak": -5.2,
+   "rms": -22.43,
+   "group": "cast",
+   "desc": "法阵·星 起手：高音星铃闪烁 + 光尘上扬"
+  },
+  "cast_sun": {
+   "dur": 0.44,
+   "peak": -4.7,
+   "rms": -20.56,
+   "group": "cast",
+   "desc": "法阵·日蚀光柱 起手：暖金铃升调 + 日辉和声 + 光尘"
+  },
+  "cast_sword": {
+   "dur": 0.42,
+   "peak": -4.8,
+   "rms": -19.63,
+   "group": "cast",
+   "desc": "法阵·万剑 起手：多柄利刃依次出鞘（三连升调刃鸣）"
+  },
+  "cast_wind": {
+   "dur": 0.42,
+   "peak": -5.2,
+   "rms": -19.16,
+   "group": "cast",
+   "desc": "法阵·风 起手：上扬风旋 + 轻柔箫音"
+  },
+  "erupt_arrow": {
+   "dur": 0.8,
+   "peak": -2.3,
+   "rms": -15.93,
+   "group": "erupt",
+   "desc": "法阵·箭雨 爆发：箭雨齐落 —— 连珠弦响 + 密集入地 + 轻震"
+  },
+  "erupt_beam": {
+   "dur": 0.84,
+   "peak": -2,
+   "rms": -15.89,
+   "group": "erupt",
+   "desc": "法阵·蚀月光束 爆发：光束轰出 —— 明亮能量束 + 电离 + 低频推力"
+  },
+  "erupt_blade": {
+   "dur": 0.76,
+   "peak": -2.1,
+   "rms": -17.44,
+   "group": "erupt",
+   "desc": "法阵·刃 爆发：万刃齐落 —— 连环钢刃 + 金属爆点"
+  },
+  "erupt_blossom": {
+   "dur": 0.8,
+   "peak": -2.2,
+   "rms": -16.77,
+   "group": "erupt",
+   "desc": "法阵·血樱 爆发：血樱绽放 —— 锐利花刃 + 花瓣风暴 + 重拍"
+  },
+  "erupt_bolt": {
+   "dur": 0.84,
+   "peak": -1.9,
+   "rms": -16.29,
+   "group": "erupt",
+   "desc": "法阵·落雷 爆发：天雷劈落 + 滚雷 + 余电四溅"
+  },
+  "erupt_chain": {
+   "dur": 0.78,
+   "peak": -2.1,
+   "rms": -16.64,
+   "group": "erupt",
+   "desc": "法阵·锁链 爆发：锁链鞭笞砸落 + 铁索爆响 + 拖拽"
+  },
+  "erupt_eclipse": {
+   "dur": 0.88,
+   "peak": -2,
+   "rms": -14.63,
+   "group": "erupt",
+   "desc": "法阵·蚀月 爆发：蚀月坠落 —— 虚空爆裂 + 幽钟 + 暗潮吞噬"
+  },
+  "erupt_fire": {
+   "dur": 0.83,
+   "peak": -2,
+   "rms": -13.63,
+   "group": "erupt",
+   "desc": "法阵·火 爆发：火焰爆燃 + 火舌翻卷 + 余烬飘散"
+  },
+  "erupt_frost": {
+   "dur": 0.78,
+   "peak": -2.4,
+   "rms": -18.99,
+   "group": "erupt",
+   "desc": "法阵·霜 爆发：霜华绽放 —— 冷爆 + 冰晶绽放 + 霜铃"
+  },
+  "erupt_gear": {
+   "dur": 0.8,
+   "peak": -2.2,
+   "rms": -18.26,
+   "group": "erupt",
+   "desc": "法阵·机关刃 爆发：机关刃阵启动 —— 棘轮急转 + 金属刃阵横扫 + 机械重击"
+  },
+  "erupt_ghost": {
+   "dur": 0.84,
+   "peak": -2.2,
+   "rms": -16.74,
+   "group": "erupt",
+   "desc": "法阵·鬼火 爆发：鬼火喷涌 —— 幽咽呼啸 + 鬼铃 + 阴爆"
+  },
+  "erupt_ice": {
+   "dur": 0.8,
+   "peak": -2.2,
+   "rms": -17.48,
+   "group": "erupt",
+   "desc": "法阵·冰 爆发：冰锥炸裂 + 冰晶风暴 + 冷爆"
+  },
+  "erupt_lava": {
+   "dur": 0.88,
+   "peak": -1.9,
+   "rms": -14.54,
+   "group": "erupt",
+   "desc": "法阵·熔岩 爆发：熔岩喷涌 + 重低爆 + 喷气 + 岩浆泡裂"
+  },
+  "erupt_lily": {
+   "dur": 0.83,
+   "peak": -2.4,
+   "rms": -18.72,
+   "group": "erupt",
+   "desc": "法阵·彼岸花 爆发：曼珠沙华盛放 —— 温暖和弦绽放 + 花铃 + 花瓣旋飞"
+  },
+  "erupt_meteor": {
+   "dur": 0.93,
+   "peak": -1.8,
+   "rms": -15.29,
+   "group": "erupt",
+   "desc": "法阵·陨石 爆发：陨石轰落 —— 极重深低爆 + 火浪 + 碎石 + 冲击波"
+  },
+  "erupt_night": {
+   "dur": 0.84,
+   "peak": -2.2,
+   "rms": -14.96,
+   "group": "erupt",
+   "desc": "法阵·夜 爆发：夜色吞没 —— 暗潮冲击 + 夜钟 + 幽风"
+  },
+  "erupt_quake": {
+   "dur": 0.88,
+   "peak": -1.9,
+   "rms": -14.32,
+   "group": "erupt",
+   "desc": "法阵·震地 爆发：地裂山崩 —— 深低爆 + 碎石迸溅 + 冲击波"
+  },
+  "erupt_rain": {
+   "dur": 0.83,
+   "peak": -2.5,
+   "rms": -18.61,
+   "group": "erupt",
+   "desc": "法阵·落星/雨 爆发：星雨倾泻 —— 密雨敲击 + 落星滑落 + 微光"
+  },
+  "erupt_shard": {
+   "dur": 0.7,
+   "peak": -2.4,
+   "rms": -15.77,
+   "group": "erupt",
+   "desc": "法阵·晶片 爆发：无数玻璃晶片炸散 + 尖锐爆点"
+  },
+  "erupt_star": {
+   "dur": 0.78,
+   "peak": -2.3,
+   "rms": -17.1,
+   "group": "erupt",
+   "desc": "法阵·星 爆发：星光炸散 —— 星铃齐鸣 + 光尘喷涌 + 空灵爆点"
+  },
+  "erupt_sun": {
+   "dur": 0.84,
+   "peak": -2.2,
+   "rms": -17.32,
+   "group": "erupt",
+   "desc": "法阵·日蚀光柱 爆发：光柱贯落 —— 金铃齐鸣 + 日辉爆燃 + 暖爆"
+  },
+  "erupt_sword": {
+   "dur": 0.83,
+   "peak": -2.1,
+   "rms": -15.44,
+   "group": "erupt",
+   "desc": "法阵·万剑 爆发：万剑穿落 —— 密集钢刃 + 钉地重音 + 剑鸣"
+  },
+  "erupt_wind": {
+   "dur": 0.73,
+   "peak": -2.5,
+   "rms": -16.32,
+   "group": "erupt",
+   "desc": "法阵·风 爆发：狂风炸开 + 旋流 + 风刃"
+  },
+  "warn_fan": {
+   "dur": 0.32,
+   "peak": -3.7,
+   "rms": -21.02,
+   "group": "warn",
+   "desc": "预警·反：反击/弹反预警的双清音 + 亮钢泛音"
+  },
+  "warn_po": {
+   "dur": 0.34,
+   "peak": -3.8,
+   "rms": -21.2,
+   "group": "warn",
+   "desc": "预警·破：破防来袭的锐利双金属警示 + 紧迫低频"
+  },
+  "warn_tou": {
+   "dur": 0.38,
+   "peak": -3.9,
+   "rms": -15.81,
+   "group": "warn",
+   "desc": "预警·投：抓取/投技的野兽低吼 + 沉重扑风 + 锁链预响"
+  },
+  "warn_tu": {
+   "dur": 0.32,
+   "peak": -4,
+   "rms": -18.71,
+   "group": "warn",
+   "desc": "预警·突：突进来袭的急促上扬破空 + 发令轻点"
+  },
+  "awaken": {
+   "dur": 0.97,
+   "peak": -2.1,
+   "rms": -16.96,
+   "group": "flow",
+   "desc": "二阶段觉醒：暗能上涌 + 太鼓 + 低鸣 + 清铃宣告"
+  },
+  "awaken_final": {
+   "dur": 1.42,
+   "peak": -1.4,
+   "rms": -17.46,
+   "group": "flow",
+   "desc": "终焉觉醒：大钟 + 合唱式暗金和声 + 雷鼓 + 上扬狂潮（最终阶段宣告）"
+  },
+  "death_enemy": {
+   "dur": 0.83,
+   "peak": -2.3,
+   "rms": -15.39,
+   "group": "flow",
+   "desc": "敌人倒下：重物倒地 + 护甲/锁链散落 + 下坠余音"
+  },
+  "death_player": {
+   "dur": 0.93,
+   "peak": -2,
+   "rms": -15.36,
+   "group": "flow",
+   "desc": "玩家倒下：沉重倒地 + 长闷哼 + 低沉下坠 + 布甲落尘"
+  },
+  "dummy_reset": {
+   "dur": 0.48,
+   "peak": -4.2,
+   "rms": -19.84,
+   "group": "flow",
+   "desc": "木桩重置：木桩回位闷响 + 草绳摩擦 + 短清音"
+  },
+  "finish": {
+   "dur": 1.02,
+   "peak": -1.2,
+   "rms": -17.09,
+   "group": "flow",
+   "desc": "KO 定格重音：终结轰击 + 长金属余鸣 + 倒吸定格 + 深低频（非胜利音乐）"
+  },
+  "pickup": {
+   "dur": 0.83,
+   "peak": -2.7,
+   "rms": -16.38,
+   "group": "flow",
+   "desc": "夺武入手：上扬号角式琶音 + 金铃 + 光尘（武器特质感）"
+  },
+  "reset": {
+   "dur": 0.488,
+   "peak": -4.4,
+   "rms": -20.63,
+   "group": "flow",
+   "desc": "重置：柔和下收风 + 木扣 + 清音归位"
+  },
+  "revive": {
+   "dur": 0.648,
+   "peak": -3,
+   "rms": -16.61,
+   "group": "flow",
+   "desc": "训练复活/回满：木桩回弹 + 温暖上行琶音 + 光尘"
+  },
+  "round": {
+   "dur": 0.83,
+   "peak": -2.6,
+   "rms": -19.84,
+   "group": "flow",
+   "desc": "回合开始：太鼓 + 清铃 + 短促扬风"
+  },
+  "start": {
+   "dur": 1.12,
+   "peak": -1.5,
+   "rms": -16.4,
+   "group": "flow",
+   "desc": "开战：大太鼓 + 拔刀清鸣 + 金铃/低鸣 + 上扬气势（气势起点）"
+  },
+  "swap": {
+   "dur": 0.36,
+   "peak": -4.2,
+   "rms": -22.83,
+   "group": "flow",
+   "desc": "换武器：翻腕出鞘 + 轻金属鸣 + 布料/木扣"
+  },
+  "uiDiff": {
+   "dur": 0.12,
+   "peak": -11,
+   "rms": -22.59,
+   "group": "ui",
+   "desc": "UI · 切换难度：稍高的木琴双点（A5）"
+  },
+  "uiFull": {
+   "dur": 0.11,
+   "peak": -11,
+   "rms": -26.88,
+   "group": "ui",
+   "desc": "UI · 全屏：轻巧上推气声 + 单枚玻璃泡音（F#6）+ 细木扣"
+  },
+  "uiHelpClose": {
+   "dur": 0.13,
+   "peak": -11.6,
+   "rms": -25.78,
+   "group": "ui",
+   "desc": "UI · 关闭操作说明：纸面合拢 + 低木扣（E5→A4）"
+  },
+  "uiHelpOpen": {
+   "dur": 0.14,
+   "peak": -11.2,
+   "rms": -26.74,
+   "group": "ui",
+   "desc": "UI · 打开操作说明：纸卷展开 + 轻清音上行"
+  },
+  "uiHome": {
+   "dur": 0.16,
+   "peak": -10.8,
+   "rms": -21.28,
+   "group": "ui",
+   "desc": "UI · 返回主页：温暖下行三音（A5→F#5→D5）+ 木扣"
+  },
+  "uiLevel": {
+   "dur": 0.14,
+   "peak": -10.4,
+   "rms": -19.95,
+   "group": "ui",
+   "desc": "UI · 选关卡片/经典对决：清亮琴拨双音（E5→B5）+ 轻木扣"
+  },
+  "uiMapClose": {
+   "dur": 0.14,
+   "peak": -11.2,
+   "rms": -23.76,
+   "group": "ui",
+   "desc": "UI · 关闭选关：地图收拢 + 低音区双音下行（B4→F#4）"
+  },
+  "uiMapOpen": {
+   "dur": 0.16,
+   "peak": -10.8,
+   "rms": -24.11,
+   "group": "ui",
+   "desc": "UI · 打开选关：地图摊开 + 双音上扬"
+  },
+  "uiMode": {
+   "dur": 0.12,
+   "peak": -11,
+   "rms": -24.1,
+   "group": "ui",
+   "desc": "UI · 切换模式：温润木琴单音（D5）+ 轻木扣"
+  },
+  "uiNext": {
+   "dur": 0.18,
+   "peak": -9.8,
+   "rms": -20.79,
+   "group": "ui",
+   "desc": "UI · 下一关：昂扬上行三连音（A5→C#6→E6）+ 金铃轻响"
+  },
+  "uiPause": {
+   "dur": 0.14,
+   "peak": -11.4,
+   "rms": -23.59,
+   "group": "ui",
+   "desc": "UI · 暂停：两枚低沉木扣（D5→G4）+ 气息收束"
+  },
+  "uiResume": {
+   "dur": 0.14,
+   "peak": -10.8,
+   "rms": -22.92,
+   "group": "ui",
+   "desc": "UI · 恢复：两枚上行木琴音（D5→A5）+ 轻鼓点"
+  },
+  "uiRetry": {
+   "dur": 0.15,
+   "peak": -10.6,
+   "rms": -23,
+   "group": "ui",
+   "desc": "UI · 重新对战：轻快回卷 + 上行双音（E5→B5）"
+  },
+  "uiSkip": {
+   "dur": 0.11,
+   "peak": -11.2,
+   "rms": -26.25,
+   "group": "ui",
+   "desc": "UI · 跳过本课：干脆的双木扣（快节奏）"
+  },
+  "uiSoundOff": {
+   "dur": 0.14,
+   "peak": -10.8,
+   "rms": -23.41,
+   "group": "ui",
+   "desc": "UI · 关闭声音：柔和下行双音（G5→D5）+ 闷一点收尾"
+  },
+  "uiSoundOn": {
+   "dur": 0.14,
+   "peak": -10.6,
+   "rms": -24.82,
+   "group": "ui",
+   "desc": "UI · 开启声音：清亮上行双音铃（C6→E6）+ 空气感"
+  },
+  "uiStart": {
+   "dur": 0.18,
+   "peak": -9.4,
+   "rms": -20.14,
+   "group": "ui",
+   "desc": "UI · 开始（闯关/训练/对决）：清亮三连音 + 木琴重音 + 轻鼓点"
+  }
+ },
+ "format": "aac",
+ "m4a": {
+  "awaken": "m4a/awaken.m4a",
+  "awaken_final": "m4a/awaken_final.m4a",
+  "bait": "m4a/bait.m4a",
+  "beam": "m4a/beam.m4a",
+  "blink": "m4a/blink.m4a",
+  "cast_arrow": "m4a/cast_arrow.m4a",
+  "cast_beam": "m4a/cast_beam.m4a",
+  "cast_blade": "m4a/cast_blade.m4a",
+  "cast_blossom": "m4a/cast_blossom.m4a",
+  "cast_bolt": "m4a/cast_bolt.m4a",
+  "cast_chain": "m4a/cast_chain.m4a",
+  "cast_eclipse": "m4a/cast_eclipse.m4a",
+  "cast_fire": "m4a/cast_fire.m4a",
+  "cast_frost": "m4a/cast_frost.m4a",
+  "cast_gear": "m4a/cast_gear.m4a",
+  "cast_ghost": "m4a/cast_ghost.m4a",
+  "cast_ice": "m4a/cast_ice.m4a",
+  "cast_lava": "m4a/cast_lava.m4a",
+  "cast_lily": "m4a/cast_lily.m4a",
+  "cast_meteor": "m4a/cast_meteor.m4a",
+  "cast_night": "m4a/cast_night.m4a",
+  "cast_quake": "m4a/cast_quake.m4a",
+  "cast_rain": "m4a/cast_rain.m4a",
+  "cast_shard": "m4a/cast_shard.m4a",
+  "cast_star": "m4a/cast_star.m4a",
+  "cast_sun": "m4a/cast_sun.m4a",
+  "cast_sword": "m4a/cast_sword.m4a",
+  "cast_wind": "m4a/cast_wind.m4a",
+  "charge_release": "m4a/charge_release.m4a",
+  "charge_start": "m4a/charge_start.m4a",
+  "clash": "m4a/clash.m4a",
+  "counter_hit": "m4a/counter_hit.m4a",
+  "counter_swing": "m4a/counter_swing.m4a",
+  "dash_back": "m4a/dash_back.m4a",
+  "dash_fwd": "m4a/dash_fwd.m4a",
+  "death_enemy": "m4a/death_enemy.m4a",
+  "death_player": "m4a/death_player.m4a",
+  "dive_swing": "m4a/dive_swing.m4a",
+  "djump": "m4a/djump.m4a",
+  "dummy_reset": "m4a/dummy_reset.m4a",
+  "edash": "m4a/edash.m4a",
+  "eguard": "m4a/eguard.m4a",
+  "empty": "m4a/empty.m4a",
+  "eparry": "m4a/eparry.m4a",
+  "erupt_arrow": "m4a/erupt_arrow.m4a",
+  "erupt_beam": "m4a/erupt_beam.m4a",
+  "erupt_blade": "m4a/erupt_blade.m4a",
+  "erupt_blossom": "m4a/erupt_blossom.m4a",
+  "erupt_bolt": "m4a/erupt_bolt.m4a",
+  "erupt_chain": "m4a/erupt_chain.m4a",
+  "erupt_eclipse": "m4a/erupt_eclipse.m4a",
+  "erupt_fire": "m4a/erupt_fire.m4a",
+  "erupt_frost": "m4a/erupt_frost.m4a",
+  "erupt_gear": "m4a/erupt_gear.m4a",
+  "erupt_ghost": "m4a/erupt_ghost.m4a",
+  "erupt_ice": "m4a/erupt_ice.m4a",
+  "erupt_lava": "m4a/erupt_lava.m4a",
+  "erupt_lily": "m4a/erupt_lily.m4a",
+  "erupt_meteor": "m4a/erupt_meteor.m4a",
+  "erupt_night": "m4a/erupt_night.m4a",
+  "erupt_quake": "m4a/erupt_quake.m4a",
+  "erupt_rain": "m4a/erupt_rain.m4a",
+  "erupt_shard": "m4a/erupt_shard.m4a",
+  "erupt_star": "m4a/erupt_star.m4a",
+  "erupt_sun": "m4a/erupt_sun.m4a",
+  "erupt_sword": "m4a/erupt_sword.m4a",
+  "erupt_wind": "m4a/erupt_wind.m4a",
+  "estep": "m4a/estep.m4a",
+  "eswing_amaterasu": "m4a/eswing_amaterasu.m4a",
+  "eswing_eclipse": "m4a/eswing_eclipse.m4a",
+  "eswing_eclipseTrue": "m4a/eswing_eclipseTrue.m4a",
+  "eswing_fan": "m4a/eswing_fan.m4a",
+  "eswing_gokuen": "m4a/eswing_gokuen.m4a",
+  "eswing_karasu": "m4a/eswing_karasu.m4a",
+  "eswing_katana": "m4a/eswing_katana.m4a",
+  "eswing_kyuyu": "m4a/eswing_kyuyu.m4a",
+  "eswing_meiyaku": "m4a/eswing_meiyaku.m4a",
+  "eswing_onibi": "m4a/eswing_onibi.m4a",
+  "eswing_onimaru": "m4a/eswing_onimaru.m4a",
+  "eswing_raikiri": "m4a/eswing_raikiri.m4a",
+  "eswing_rekkigan": "m4a/eswing_rekkigan.m4a",
+  "eswing_riposte": "m4a/eswing_riposte.m4a",
+  "eswing_ryusei": "m4a/eswing_ryusei.m4a",
+  "eswing_shimohane": "m4a/eswing_shimohane.m4a",
+  "eswing_shimotsuki": "m4a/eswing_shimotsuki.m4a",
+  "eswing_suzaku": "m4a/eswing_suzaku.m4a",
+  "eswing_yofukuro": "m4a/eswing_yofukuro.m4a",
+  "evade": "m4a/evade.m4a",
+  "execute_hit": "m4a/execute_hit.m4a",
+  "execute_swing": "m4a/execute_swing.m4a",
+  "fanout": "m4a/fanout.m4a",
+  "feint": "m4a/feint.m4a",
+  "finish": "m4a/finish.m4a",
+  "frostwave": "m4a/frostwave.m4a",
+  "fx_dark": "m4a/fx_dark.m4a",
+  "fx_frost": "m4a/fx_frost.m4a",
+  "fx_lightning": "m4a/fx_lightning.m4a",
+  "fx_pull": "m4a/fx_pull.m4a",
+  "fx_sun": "m4a/fx_sun.m4a",
+  "grab_windup": "m4a/grab_windup.m4a",
+  "guard": "m4a/guard.m4a",
+  "guardbreak_enemy": "m4a/guardbreak_enemy.m4a",
+  "guardbreak_player": "m4a/guardbreak_player.m4a",
+  "hit_amaterasu_heavy": "m4a/hit_amaterasu_heavy.m4a",
+  "hit_amaterasu_light": "m4a/hit_amaterasu_light.m4a",
+  "hit_arrow": "m4a/hit_arrow.m4a",
+  "hit_eclipseTrue_heavy": "m4a/hit_eclipseTrue_heavy.m4a",
+  "hit_eclipseTrue_light": "m4a/hit_eclipseTrue_light.m4a",
+  "hit_eclipse_heavy": "m4a/hit_eclipse_heavy.m4a",
+  "hit_eclipse_light": "m4a/hit_eclipse_light.m4a",
+  "hit_fan": "m4a/hit_fan.m4a",
+  "hit_fan_heavy": "m4a/hit_fan_heavy.m4a",
+  "hit_fan_light": "m4a/hit_fan_light.m4a",
+  "hit_fan_return": "m4a/hit_fan_return.m4a",
+  "hit_gokuen_heavy": "m4a/hit_gokuen_heavy.m4a",
+  "hit_gokuen_light": "m4a/hit_gokuen_light.m4a",
+  "hit_karasu_heavy": "m4a/hit_karasu_heavy.m4a",
+  "hit_karasu_light": "m4a/hit_karasu_light.m4a",
+  "hit_katana_heavy": "m4a/hit_katana_heavy.m4a",
+  "hit_katana_light": "m4a/hit_katana_light.m4a",
+  "hit_kyuyu_heavy": "m4a/hit_kyuyu_heavy.m4a",
+  "hit_kyuyu_light": "m4a/hit_kyuyu_light.m4a",
+  "hit_meiyaku_heavy": "m4a/hit_meiyaku_heavy.m4a",
+  "hit_meiyaku_light": "m4a/hit_meiyaku_light.m4a",
+  "hit_onibi_heavy": "m4a/hit_onibi_heavy.m4a",
+  "hit_onibi_light": "m4a/hit_onibi_light.m4a",
+  "hit_onimaru_heavy": "m4a/hit_onimaru_heavy.m4a",
+  "hit_onimaru_light": "m4a/hit_onimaru_light.m4a",
+  "hit_raikiri_heavy": "m4a/hit_raikiri_heavy.m4a",
+  "hit_raikiri_light": "m4a/hit_raikiri_light.m4a",
+  "hit_rekkigan_heavy": "m4a/hit_rekkigan_heavy.m4a",
+  "hit_rekkigan_light": "m4a/hit_rekkigan_light.m4a",
+  "hit_ryusei_heavy": "m4a/hit_ryusei_heavy.m4a",
+  "hit_ryusei_light": "m4a/hit_ryusei_light.m4a",
+  "hit_shimohane_heavy": "m4a/hit_shimohane_heavy.m4a",
+  "hit_shimohane_light": "m4a/hit_shimohane_light.m4a",
+  "hit_shimotsuki_heavy": "m4a/hit_shimotsuki_heavy.m4a",
+  "hit_shimotsuki_light": "m4a/hit_shimotsuki_light.m4a",
+  "hit_suzaku_heavy": "m4a/hit_suzaku_heavy.m4a",
+  "hit_suzaku_light": "m4a/hit_suzaku_light.m4a",
+  "hit_ult": "m4a/hit_ult.m4a",
+  "hit_wave": "m4a/hit_wave.m4a",
+  "hit_yofukuro_heavy": "m4a/hit_yofukuro_heavy.m4a",
+  "hit_yofukuro_light": "m4a/hit_yofukuro_light.m4a",
+  "hurt_grab": "m4a/hurt_grab.m4a",
+  "hurt_hazard": "m4a/hurt_hazard.m4a",
+  "hurt_heavy": "m4a/hurt_heavy.m4a",
+  "hurt_light": "m4a/hurt_light.m4a",
+  "hurt_shot": "m4a/hurt_shot.m4a",
+  "hurt_ult": "m4a/hurt_ult.m4a",
+  "infernowave": "m4a/infernowave.m4a",
+  "jump": "m4a/jump.m4a",
+  "land": "m4a/land.m4a",
+  "parry": "m4a/parry.m4a",
+  "perceive": "m4a/perceive.m4a",
+  "pickup": "m4a/pickup.m4a",
+  "reset": "m4a/reset.m4a",
+  "revive": "m4a/revive.m4a",
+  "round": "m4a/round.m4a",
+  "slam": "m4a/slam.m4a",
+  "stagger": "m4a/stagger.m4a",
+  "start": "m4a/start.m4a",
+  "step_a": "m4a/step_a.m4a",
+  "step_b": "m4a/step_b.m4a",
+  "swap": "m4a/swap.m4a",
+  "swing_amaterasu": "m4a/swing_amaterasu.m4a",
+  "swing_amaterasu_heavy": "m4a/swing_amaterasu_heavy.m4a",
+  "swing_eclipse": "m4a/swing_eclipse.m4a",
+  "swing_eclipseTrue": "m4a/swing_eclipseTrue.m4a",
+  "swing_eclipseTrue_heavy": "m4a/swing_eclipseTrue_heavy.m4a",
+  "swing_eclipse_heavy": "m4a/swing_eclipse_heavy.m4a",
+  "swing_fan": "m4a/swing_fan.m4a",
+  "swing_fan_heavy": "m4a/swing_fan_heavy.m4a",
+  "swing_gokuen": "m4a/swing_gokuen.m4a",
+  "swing_gokuen_heavy": "m4a/swing_gokuen_heavy.m4a",
+  "swing_karasu": "m4a/swing_karasu.m4a",
+  "swing_karasu_heavy": "m4a/swing_karasu_heavy.m4a",
+  "swing_katana": "m4a/swing_katana.m4a",
+  "swing_katana_heavy": "m4a/swing_katana_heavy.m4a",
+  "swing_kyuyu": "m4a/swing_kyuyu.m4a",
+  "swing_kyuyu_heavy": "m4a/swing_kyuyu_heavy.m4a",
+  "swing_meiyaku": "m4a/swing_meiyaku.m4a",
+  "swing_meiyaku_heavy": "m4a/swing_meiyaku_heavy.m4a",
+  "swing_onibi": "m4a/swing_onibi.m4a",
+  "swing_onibi_heavy": "m4a/swing_onibi_heavy.m4a",
+  "swing_onimaru": "m4a/swing_onimaru.m4a",
+  "swing_onimaru_heavy": "m4a/swing_onimaru_heavy.m4a",
+  "swing_raikiri": "m4a/swing_raikiri.m4a",
+  "swing_raikiri_heavy": "m4a/swing_raikiri_heavy.m4a",
+  "swing_rekkigan": "m4a/swing_rekkigan.m4a",
+  "swing_rekkigan_heavy": "m4a/swing_rekkigan_heavy.m4a",
+  "swing_ryusei": "m4a/swing_ryusei.m4a",
+  "swing_ryusei_heavy": "m4a/swing_ryusei_heavy.m4a",
+  "swing_shimohane": "m4a/swing_shimohane.m4a",
+  "swing_shimohane_heavy": "m4a/swing_shimohane_heavy.m4a",
+  "swing_shimotsuki": "m4a/swing_shimotsuki.m4a",
+  "swing_shimotsuki_heavy": "m4a/swing_shimotsuki_heavy.m4a",
+  "swing_suzaku": "m4a/swing_suzaku.m4a",
+  "swing_suzaku_heavy": "m4a/swing_suzaku_heavy.m4a",
+  "swing_yofukuro": "m4a/swing_yofukuro.m4a",
+  "swing_yofukuro_heavy": "m4a/swing_yofukuro_heavy.m4a",
+  "tired": "m4a/tired.m4a",
+  "uiDiff": "m4a/uiDiff.m4a",
+  "uiFull": "m4a/uiFull.m4a",
+  "uiHelpClose": "m4a/uiHelpClose.m4a",
+  "uiHelpOpen": "m4a/uiHelpOpen.m4a",
+  "uiHome": "m4a/uiHome.m4a",
+  "uiLevel": "m4a/uiLevel.m4a",
+  "uiMapClose": "m4a/uiMapClose.m4a",
+  "uiMapOpen": "m4a/uiMapOpen.m4a",
+  "uiMode": "m4a/uiMode.m4a",
+  "uiNext": "m4a/uiNext.m4a",
+  "uiPause": "m4a/uiPause.m4a",
+  "uiResume": "m4a/uiResume.m4a",
+  "uiRetry": "m4a/uiRetry.m4a",
+  "uiSkip": "m4a/uiSkip.m4a",
+  "uiSoundOff": "m4a/uiSoundOff.m4a",
+  "uiSoundOn": "m4a/uiSoundOn.m4a",
+  "uiStart": "m4a/uiStart.m4a",
+  "ult_amaterasu": "m4a/ult_amaterasu.m4a",
+  "ult_eclipse": "m4a/ult_eclipse.m4a",
+  "ult_eclipseTrue": "m4a/ult_eclipseTrue.m4a",
+  "ult_enemy_glacier": "m4a/ult_enemy_glacier.m4a",
+  "ult_enemy_inferno": "m4a/ult_enemy_inferno.m4a",
+  "ult_enemy_judgment": "m4a/ult_enemy_judgment.m4a",
+  "ult_enemy_pierce": "m4a/ult_enemy_pierce.m4a",
+  "ult_enemy_quake": "m4a/ult_enemy_quake.m4a",
+  "ult_enemy_reap": "m4a/ult_enemy_reap.m4a",
+  "ult_enemy_solar": "m4a/ult_enemy_solar.m4a",
+  "ult_enemy_tempest": "m4a/ult_enemy_tempest.m4a",
+  "ult_enemy_volley": "m4a/ult_enemy_volley.m4a",
+  "ult_fan": "m4a/ult_fan.m4a",
+  "ult_gokuen": "m4a/ult_gokuen.m4a",
+  "ult_karasu": "m4a/ult_karasu.m4a",
+  "ult_katana": "m4a/ult_katana.m4a",
+  "ult_kyuyu": "m4a/ult_kyuyu.m4a",
+  "ult_meiyaku": "m4a/ult_meiyaku.m4a",
+  "ult_onibi": "m4a/ult_onibi.m4a",
+  "ult_onimaru": "m4a/ult_onimaru.m4a",
+  "ult_raikiri": "m4a/ult_raikiri.m4a",
+  "ult_ready": "m4a/ult_ready.m4a",
+  "ult_rekkigan": "m4a/ult_rekkigan.m4a",
+  "ult_ryusei": "m4a/ult_ryusei.m4a",
+  "ult_shimohane": "m4a/ult_shimohane.m4a",
+  "ult_shimotsuki": "m4a/ult_shimotsuki.m4a",
+  "ult_suzaku": "m4a/ult_suzaku.m4a",
+  "ult_yofukuro": "m4a/ult_yofukuro.m4a",
+  "warn_fan": "m4a/warn_fan.m4a",
+  "warn_po": "m4a/warn_po.m4a",
+  "warn_tou": "m4a/warn_tou.m4a",
+  "warn_tu": "m4a/warn_tu.m4a",
+  "zap": "m4a/zap.m4a"
+ },
+ "bank": {
+  "file": "sfx-bank.js",
+  "keys": 252,
+  "bytes": 3194680,
+  "gzipBytes": 2143401,
+  "source": "AAC 96kbps mono 44.1kHz (libfdk_aac), from WAV originals"
+ },
+ "wav": {
+  "count": 252,
+  "dir": "./"
+ }
+}
