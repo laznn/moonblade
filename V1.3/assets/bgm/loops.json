@@ -1,0 +1,103 @@
+[
+ {
+  "slot": "menu",
+  "track": "01_CROPdp7Jlem9inCw.wav",
+  "bpm": 110.15,
+  "bars": 8,
+  "start": 2.409,
+  "loop_s": 17.431,
+  "xfade_ms": 90,
+  "grid_strength": 152.1,
+  "rms_dbfs": -17.5,
+  "peak_dbfs": -2.46,
+  "seam_jump": 0.0266
+ },
+ {
+  "slot": "training",
+  "track": "01_CROPdp7Jlem9inCw.wav",
+  "bpm": 110.25,
+  "bars": 8,
+  "start": 66.676,
+  "loop_s": 17.415,
+  "xfade_ms": 90,
+  "grid_strength": 136,
+  "rms_dbfs": -17.5,
+  "peak_dbfs": -1.78,
+  "seam_jump": 0.0092
+ },
+ {
+  "slot": "field",
+  "track": "02_IcxbuKmP1BdiZMK6.wav",
+  "bpm": 147.3,
+  "bars": 8,
+  "start": 14.028,
+  "loop_s": 13.035,
+  "xfade_ms": 70,
+  "grid_strength": 100,
+  "rms_dbfs": -17.51,
+  "peak_dbfs": -1.5,
+  "seam_jump": 0.0184
+ },
+ {
+  "slot": "tense",
+  "track": "03_F8CuzKYyeC0vfMtm.m4a",
+  "source": "instrumental",
+  "bpm": 147,
+  "bars": 8,
+  "start": 19.297,
+  "loop_s": 13.061224489795919,
+  "xfade_ms": 74
+ },
+ {
+  "slot": "final",
+  "track": "03_F8CuzKYyeC0vfMtm.wav",
+  "bpm": 147.65,
+  "bars": 8,
+  "start": 6.26,
+  "loop_s": 13.004,
+  "xfade_ms": 70,
+  "grid_strength": 69,
+  "rms_dbfs": -17.5,
+  "peak_dbfs": -2.06,
+  "seam_jump": 0.0091
+ },
+ {
+  "slot": "sanzu",
+  "track": "04_Ksg5CXnhQXKaCTeJ.wav",
+  "bpm": 187.9,
+  "bars": 12,
+  "start": 6.012,
+  "loop_s": 15.327,
+  "xfade_ms": 60,
+  "grid_strength": 96.7,
+  "rms_dbfs": -17.5,
+  "peak_dbfs": -2.63,
+  "seam_jump": 0.0048
+ },
+ {
+  "slot": "kurogane",
+  "track": "04_Ksg5CXnhQXKaCTeJ.wav",
+  "bpm": 188.35,
+  "bars": 12,
+  "start": 40.501,
+  "loop_s": 15.291,
+  "xfade_ms": 60,
+  "grid_strength": 152.9,
+  "rms_dbfs": -17.5,
+  "peak_dbfs": -2.55,
+  "seam_jump": 0.0139
+ },
+ {
+  "slot": "kyuyu",
+  "track": "03_F8CuzKYyeC0vfMtm.wav",
+  "bpm": 196.25,
+  "bars": 12,
+  "start": 41.277,
+  "loop_s": 14.675,
+  "xfade_ms": 60,
+  "grid_strength": 176.3,
+  "rms_dbfs": -17.5,
+  "peak_dbfs": -2.02,
+  "seam_jump": 0.0002
+ }
+]
